@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.20',
+    date: '2026-12-01',
+    items: [
+      { type: 'opt', text: '代理请求失败后换下一个可用代理重试一次' },
+    ],
+  },
+  {
     version: '0.1.19',
     date: '2026-12-01',
     items: [
