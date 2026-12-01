@@ -2,7 +2,7 @@
 //
 // 流程（只有一条路径，不做任何降级）：
 //   1. 拉取 proxifly CN 代理列表（jsdelivr 单源）
-//   2. 候选代理分成 3 组，1 秒内全部嗅探完（百度，只保留 300ms 内有响应的）
+//   2. 候选代理分成 3 组，2 秒内全部嗅探完（百度，只保留 500ms 内有响应的）
 //   3. 嗅探结果按耗时升序，只用最快的那个代理打目标；失败不换下一个，直接报错
 //   4. 代理池整体缓存 5 分钟，过期后重新拉取并重新嗅探
 //   5. 网络层失败的代理标记失效（10 分钟内不再使用）
@@ -134,12 +134,12 @@ async function attempt(proxyUrl, target, headers) {
 
 // 嗅探目标：默认百度首页（可用 env.PROBE_URL 覆盖）
 const PROBE_URL = procEnv.PROBE_URL || 'https://www.baidu.com/'
-/** 只保留 300ms 内能响应的代理 */
-const PROBE_MAX_MS = 300
+/** 只保留 500ms 内能响应的代理 */
+const PROBE_MAX_MS = 500
 /** 候选代理分成 3 组并行嗅探 */
 const PROBE_GROUPS = 3
-/** 全部嗅探必须在这 1 秒内完成，超时的直接放弃 */
-const PROBE_TOTAL_MS = 1000
+/** 全部嗅探必须在这 2 秒内完成，超时的直接放弃 */
+const PROBE_TOTAL_MS = 2000
 
 /** 拉取代理列表（jsdelivr 单源），失败直接抛错 */
 async function fetchList(code) {
@@ -168,7 +168,7 @@ async function fetchList(code) {
 
 /**
  * 用单个代理嗅探百度：PROBE_MAX_MS 内拿到响应才算可用
- * @returns {Promise<number>} 响应耗时（ms），失败返回 0
+ * @returns {Promise<{ ms: number, reason: string }>} 成功时 ms 为耗时、reason 为空；失败时 ms 为 0、reason 为具体原因
  */
 async function probeOne(proxyUrl) {
   const agent = new ProxyAgent(proxyUrl)
@@ -183,40 +183,51 @@ async function probeOne(proxyUrl) {
       headers: { 'User-Agent': UA, 'Accept': 'text/html' },
     })
     if (res.status <= 0)
-      return 0
+      return { ms: 0, reason: 'empty-status' }
     // 不吃 body，直接释放连接
     res.body?.cancel().catch(() => {})
-    return Date.now() - startedAt
-  } catch {
-    return 0
+    return { ms: Date.now() - startedAt, reason: '' }
+  } catch (err) {
+    return { ms: 0, reason: describeError(err) }
   } finally {
     clearTimeout(timer)
     agent.close().catch(() => {})
   }
 }
 
-/** 候选分成 3 组并行嗅探，整体 1 秒内完成；只返回 300ms 内有响应的代理及耗时 */
+/** 候选分成 3 组并行嗅探，整体 2 秒内完成；只返回 500ms 内有响应的代理及耗时 */
 async function probeProxies(list) {
   const deadline = Date.now() + PROBE_TOTAL_MS
   const groups = Array.from({ length: PROBE_GROUPS }, () => [])
   list.forEach((proxy, index) => groups[index % PROBE_GROUPS].push(proxy))
 
-  const results = await Promise.all(groups.map(async (group) => {
+  const results = await Promise.all(groups.map(async (group, groupIndex) => {
     const ok = []
+    const reasons = new Map()
     await Promise.all(group.map(async (proxy) => {
       if (Date.now() >= deadline)
         return
-      const ms = await probeOne(proxy)
-      if (ms > 0)
+      const { ms, reason } = await probeOne(proxy)
+      if (ms > 0) {
         ok.push({ proxy, ms })
+        return
+      }
+      const key = reason || 'unknown'
+      reasons.set(key, (reasons.get(key) || 0) + 1)
     }))
+    // 每组单独给出失败原因分布，便于判断是代理 IP 不可用还是被超时取消
+    const failed = [...reasons.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([reason, count]) => `${reason}x${count}`)
+      .join(', ') || '-'
+    console.info(`[proxy-pool] 组${groupIndex + 1}/${PROBE_GROUPS} 候选=${group.length} 通过=${ok.length} 失败=${failed}`)
     return ok
   }))
 
   return results.flat()
 }
 
-/** 拉取候选代理并嗅探，只返回 300ms 内有响应的代理（按耗时升序）；任一环节失败直接抛错 */
+/** 拉取候选代理并嗅探，只返回 500ms 内有响应的代理（按耗时升序）；任一环节失败直接抛错 */
 async function buildList() {
   const candidates = shuffle([...new Set(await fetchList(PROXY_COUNTRY))])
     .filter(proxy => !isDead(proxy))
@@ -280,7 +291,7 @@ async function raceProxies(target, options = {}) {
     'Accept-Language': 'zh-CN,zh;q=0.9',
   }
 
-  // 取嗅探最快的代理（已按 300ms 内的耗时升序），跳过已标记失效的
+  // 取嗅探最快的代理（已按 500ms 内的耗时升序），跳过已标记失效的
   const list = (await getRawList(false)).filter(item => !isDead(item.proxy))
   if (list.length === 0)
     throw new Error(`没有可用代理（${state.dead.size} 个已标记失效，等待 ${Math.round(DEAD_TTL_MS / 60000)} 分钟后再试）`)
