@@ -1,6 +1,6 @@
-import { requireActiveUser, requireAdmin } from './auth.js'
-import { jsonResp } from './http.js'
-import { pushNotification } from './notify.js'
+import { requireActiveUser, requireAdmin } from './auth'
+import { jsonResp } from './http'
+import { pushNotification } from './notify'
 
 export const ADMIN_MESSAGE_MAX_LENGTH = 500
 

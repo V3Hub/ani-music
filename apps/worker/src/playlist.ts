@@ -1,7 +1,7 @@
-import { requireActiveUser, requireAdmin } from './auth.js'
-import { MAX_PLAYLIST_COUNT } from './config.js'
-import { mapSongRow, trimOldestIfFull } from './db.js'
-import { jsonResp } from './http.js'
+import { requireActiveUser, requireAdmin } from './auth'
+import { MAX_PLAYLIST_COUNT } from './config'
+import { mapSongRow, trimOldestIfFull } from './db'
+import { jsonResp } from './http'
 
 export async function handleGetFavorites(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)

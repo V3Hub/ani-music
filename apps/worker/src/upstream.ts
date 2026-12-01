@@ -1,4 +1,4 @@
-import { APP_CONFIG } from './config.js'
+import { APP_CONFIG } from './config'
 
 /**
  * bugu 上游按 Cloudflare / Vercel 出口 IP 段封禁，

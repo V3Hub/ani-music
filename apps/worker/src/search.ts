@@ -1,5 +1,5 @@
-import { jsonResp } from './http.js'
-import { buildSearchApiUrl, buildSongApiUrl } from './upstream.js'
+import { jsonResp } from './http'
+import { buildSearchApiUrl, buildSongApiUrl } from './upstream'
 
 export function normalizeSearchResults(source, data) {
   switch (source) {
@@ -47,7 +47,7 @@ export async function handleSearchMusic(request, _env) {
   const url = new URL(request.url)
   const keyword = url.searchParams.get('keyword')?.trim() || ''
   const page = Math.max(1, Number(url.searchParams.get('page')) || 1)
-  const num = Math.min(30, Math.max(1, Number(url.searchParams.get('num')) || 10))
+  const num = Math.max(1, Number(url.searchParams.get('num')) || 30)
   const source = url.searchParams.get('source') || ''
   if (!keyword) {
     return jsonResp({ code: 400, msg: 'keyword 不能为空' })
@@ -67,7 +67,7 @@ export async function handleSearchMusic(request, _env) {
         'Referer': new URL(api).origin,
       },
     })
-    const data = await fetchRes.json()
+    const data: any = await fetchRes.json()
     return jsonResp({ code: 200, data: normalizeSearchResults(source, data) })
   } catch (err) {
     console.error('搜索接口异常', { source, keyword, api, err: err.message })
@@ -101,7 +101,7 @@ export async function handleSongStreamRedirect(request, _env) {
         'Referer': new URL(apiUrl).origin,
       },
     })
-    const data = await fetchRes.json()
+    const data: any = await fetchRes.json()
     switch (source) {
       case 'netease': {
         const originUrl = data?.[0]?.url

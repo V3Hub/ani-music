@@ -1,4 +1,4 @@
-import { jsonResp } from './http.js'
+import { jsonResp } from './http'
 
 export const themeColorCache = new Map()
 export const FALLBACK_PALETTE = ['#7a3b3b', '#3b5a7a', '#4c3b7a', '#7a6a3b', '#3b7a5a', '#7a3b6a']

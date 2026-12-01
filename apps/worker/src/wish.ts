@@ -1,7 +1,7 @@
-import { requireActiveUser, requireAdmin } from './auth.js'
-import { toEpochMs } from './comment.js'
-import { jsonResp } from './http.js'
-import { clearNotifications, pushNotification } from './notify.js'
+import { requireActiveUser, requireAdmin } from './auth'
+import { toEpochMs } from './comment'
+import { jsonResp } from './http'
+import { clearNotifications, pushNotification } from './notify'
 
 // ==================== 心愿墙 ====================
 /** 心愿墙：wish / wish_like / wish_message 三张表由人工建表；只展示最近 30 天的心愿 */

@@ -1,5 +1,5 @@
-import { requireActiveUser, requireAdmin } from './auth.js'
-import { jsonResp } from './http.js'
+import { requireActiveUser, requireAdmin } from './auth'
+import { jsonResp } from './http'
 
 export function normalizeTag(raw) {
   const tag = String(raw || '').replace(/\s+/g, ' ').trim()

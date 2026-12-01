@@ -1,8 +1,8 @@
-import { isBanActive, requireAdmin } from './auth.js'
-import { APP_CONFIG } from './config.js'
-import { deleteUserCascade } from './db.js'
-import { jsonResp } from './http.js'
-import { sha256Hex } from './user.js'
+import { isBanActive, requireAdmin } from './auth'
+import { APP_CONFIG } from './config'
+import { deleteUserCascade } from './db'
+import { jsonResp } from './http'
+import { sha256Hex } from './user'
 
 /** 用户 id → base64 展示串（与音源 id 的展示形式保持一致） */
 function encodeUserId(id) {
@@ -47,7 +47,7 @@ export async function handleAdminListUsers(request, env) {
   if (keyword) {
     const like = `%${keyword}%`
     const conditions = ['username LIKE ?', 'nickname LIKE ?', 'phone LIKE ?', 'email LIKE ?']
-    const args = [like, like, like, like]
+    const args: Array<string | number> = [like, like, like, like]
     // 搜索词能解析成 id（base64 或纯数字）时，额外按 id 精确匹配
     const idMatch = decodeUserId(keyword)
     if (idMatch > 0) {

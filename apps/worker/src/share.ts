@@ -1,6 +1,6 @@
-import { requireActiveUser } from './auth.js'
-import { APP_CONFIG } from './config.js'
-import { jsonResp } from './http.js'
+import { requireActiveUser } from './auth'
+import { APP_CONFIG } from './config'
+import { jsonResp } from './http'
 
 export const SHARE_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
 export const SHARE_PAYLOAD_LEN = 4

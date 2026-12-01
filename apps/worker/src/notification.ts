@@ -1,6 +1,6 @@
-import { requireActiveUser } from './auth.js'
-import { toEpochMs } from './comment.js'
-import { jsonResp } from './http.js'
+import { requireActiveUser } from './auth'
+import { toEpochMs } from './comment'
+import { jsonResp } from './http'
 
 export function mapNotificationRow(row) {
   return {

@@ -1,8 +1,16 @@
-import { MAX_PLAYLIST_COUNT } from './config.js'
-import { clearNotifications } from './notify.js'
+import { MAX_PLAYLIST_COUNT } from './config'
+import { clearNotifications } from './notify'
 
-export function mapSongRow(item, options = {}) {
-  const song = {
+/** 歌曲行映射选项 */
+export interface MapSongRowOptions {
+  /** 附带歌词字段 lrc */
+  withLyric?: boolean
+  /** 附带收藏状态与收藏数 */
+  withFavorite?: boolean
+}
+
+export function mapSongRow(item: any, options: MapSongRowOptions = {}) {
+  const song: any = {
     id: item.id,
     singer: item.artist || '',
     title: item.title || '',

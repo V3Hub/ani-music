@@ -1,4 +1,5 @@
-import { applyEnvOverrides, headers } from './config.js'
+import type { Env } from './config'
+import { applyEnvOverrides, headers } from './config'
 import {
   findIpBan,
   getClientIp,
@@ -7,16 +8,16 @@ import {
   isHumanRequest,
   isUserAlive,
   requestUserIds,
-} from './auth.js'
-import { deleteUserCascade } from './db.js'
-import { jsonResp } from './http.js'
-import { PUBLIC_PATHS, ROUTES } from './router.js'
+} from './auth'
+import { deleteUserCascade } from './db'
+import { jsonResp } from './http'
+import { PUBLIC_PATHS, ROUTES } from './router'
 
 export default {
   /**
    * Worker 入口：先做爬虫与来源校验、token 校验，再按 path + method 分发到各业务方法
    */
-  async fetch(request, env, ctx) {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
     // 允许用环境变量覆盖敏感常量（未配置时使用内置默认值）
     applyEnvOverrides(env)
     if (request.method === 'OPTIONS') {
@@ -78,7 +79,7 @@ export default {
     }
   },
   /** 定时任务：清理 30 天内无任何活动的非 VIP 用户（热度在推荐接口实时统计） */
-  async scheduled(event, env, _ctx) {
+  async scheduled(event: ScheduledEvent, env: Env, _ctx: ExecutionContext) {
     const DB = env.DB
     try {
       // 清理 30 天内没有任何活动的非 VIP 用户（VIP 与有歌单/收藏等记录的用户保留）

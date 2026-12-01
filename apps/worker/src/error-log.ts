@@ -1,5 +1,5 @@
-import { getUserIdFromToken, requireAdmin } from './auth.js'
-import { jsonResp } from './http.js'
+import { getUserIdFromToken, requireAdmin } from './auth'
+import { jsonResp } from './http'
 
 export async function handleReportErrorLog(request, env) {
   const contentLength = Number(request.headers.get('content-length') || 0)

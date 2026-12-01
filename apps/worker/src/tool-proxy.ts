@@ -1,5 +1,5 @@
-import { APP_CONFIG } from './config.js'
-import { jsonResp } from './http.js'
+import { APP_CONFIG } from './config'
+import { jsonResp } from './http'
 
 /**
  * 工具接口：GET /api/tool/proxy?url=<目标地址>

@@ -1,3 +1,19 @@
+/** Worker 运行时绑定与环境变量 */
+export interface Env {
+  /** D1 数据库 */
+  DB: D1Database
+  /** KV 缓存（热点榜等） */
+  HOT_KV: KVNamespace
+  /** token 签名 / 密码哈希密钥（wrangler secret） */
+  SECRET_KEY: string
+  /** 来源白名单，逗号分隔 */
+  ALLOWED_ORIGINS?: string
+  /** Vercel 反代地址 */
+  PROXY_URL?: string
+  /** 热点榜缓存 TTL（秒，字符串） */
+  HOT_CACHE_TTL?: string
+}
+
 /** 统一响应头（CORS + JSON） */
 export const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -32,7 +48,7 @@ export const APP_CONFIG = {
  * HOT_CACHE_TTL 缺失 → 由 getHotCacheTtl 单独处理。
  * @param {object} env Worker 环境变量
  */
-export function applyEnvOverrides(env) {
+export function applyEnvOverrides(env?: Env | null) {
   if (!env) return
 
   // —— 敏感必需项 ——
@@ -57,7 +73,7 @@ export function applyEnvOverrides(env) {
 }
 
 /** 读取热点榜缓存 TTL：env 缺失回退 300，非法值收敛到 [10, 3600] */
-export function getHotCacheTtl(env) {
+export function getHotCacheTtl(env?: Env) {
   const ttl = Number(env?.HOT_CACHE_TTL)
   if (!Number.isFinite(ttl) || ttl <= 0) return DEFAULT_HOT_CACHE_TTL
   return Math.min(3600, Math.max(10, Math.floor(ttl)))

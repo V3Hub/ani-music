@@ -1,7 +1,7 @@
-import { requireActiveUser } from './auth.js'
-import { getHotCacheTtl } from './config.js'
-import { mapSongRow, trimOldestIfFull } from './db.js'
-import { jsonResp } from './http.js'
+import { requireActiveUser } from './auth'
+import { getHotCacheTtl } from './config'
+import { mapSongRow, trimOldestIfFull } from './db'
+import { jsonResp } from './http'
 
 export const HOT_MODE_PROFILES = {
   default: { playedPenalty: 10, playedBonus: 0, affinityWeight: 2, freshWeight: 1, genres: [] },

@@ -1,4 +1,4 @@
-import { headers } from './config.js'
+import { headers } from './config'
 
 export function jsonResp(data, status = 200) {
   return Response.json(data, { headers, status })

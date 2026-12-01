@@ -1,7 +1,7 @@
-import { requireActiveUser } from './auth.js'
-import { jsonResp } from './http.js'
-import { pushNotification } from './notify.js'
-import { getUserIdentity } from './wish.js'
+import { requireActiveUser } from './auth'
+import { jsonResp } from './http'
+import { pushNotification } from './notify'
+import { getUserIdentity } from './wish'
 
 export const USER_MESSAGE_MAX_LENGTH = 200
 

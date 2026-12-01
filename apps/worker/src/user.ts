@@ -1,6 +1,6 @@
-import { formatBanUntil, generateToken, getClientIp, getUserIdFromToken, isBanActive, requireActiveUser } from './auth.js'
-import { APP_CONFIG } from './config.js'
-import { jsonResp } from './http.js'
+import { formatBanUntil, generateToken, getClientIp, getUserIdFromToken, isBanActive, requireActiveUser } from './auth'
+import { APP_CONFIG } from './config'
+import { jsonResp } from './http'
 
 /**
  * 自动登录 POST /api/user/auto

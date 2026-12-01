@@ -1,7 +1,7 @@
-import { requireActiveUser } from './auth.js'
-import { mapSongRow } from './db.js'
-import { jsonResp } from './http.js'
-import { buildSongApiUrl } from './upstream.js'
+import { requireActiveUser } from './auth'
+import { mapSongRow } from './db'
+import { jsonResp } from './http'
+import { buildSongApiUrl } from './upstream'
 
 export async function handleUpsertSong(request, env) {
   const body = await request.json().catch(() => ({}))
@@ -32,7 +32,7 @@ export async function handleUpsertSong(request, env) {
   const releaseTime = null
   if (apiUrl) {
     try {
-      const upstream = await fetch(apiUrl, {
+      const upstream: any = await fetch(apiUrl, {
         method: 'GET',
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',

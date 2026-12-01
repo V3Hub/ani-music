@@ -1,7 +1,7 @@
-import { requireActiveUser, requireAdmin } from './auth.js'
-import { jsonResp } from './http.js'
-import { clearNotifications, pushNotification } from './notify.js'
-import { getUserIdentity } from './wish.js'
+import { requireActiveUser, requireAdmin } from './auth'
+import { jsonResp } from './http'
+import { clearNotifications, pushNotification } from './notify'
+import { getUserIdentity } from './wish'
 
 export const COMMENT_MAX_LENGTH = 500
 export const COMMENT_PAGE_SIZE = 20

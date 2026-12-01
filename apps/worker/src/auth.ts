@@ -1,5 +1,5 @@
-import { APP_CONFIG } from './config.js'
-import { jsonResp } from './http.js'
+import { APP_CONFIG } from './config'
+import { jsonResp } from './http'
 
 /**
  * 生成用户 token：base64(userId) + SHA-256(userId + SECRET_KEY) 签名
