@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.15',
+    date: '2026-12-01',
+    items: [
+      { type: 'opt', text: '后端服务源码迁移为类型化脚本并补全类型标注' },
+    ],
+  },
+  {
     version: '0.1.14',
     date: '2026-11-27',
     items: [
