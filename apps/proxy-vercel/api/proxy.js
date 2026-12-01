@@ -17,9 +17,6 @@ const { raceProxies } = require('../lib/proxy-pool')
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 
 const DIRECT_TIMEOUT_MS = 15000
-const PROXY_DEADLINE_MS = 20000
-const PROXY_ATTEMPT_MS = 8000
-const PROXY_BATCH_SIZE = 25
 
 module.exports = async function handler(req, res) {
   const url = new URL(req.url, `https://${req.headers.host || 'localhost'}`)
@@ -48,12 +45,7 @@ module.exports = async function handler(req, res) {
 
   try {
     const result = china
-      ? await raceProxies(target, {
-          deadlineMs: PROXY_DEADLINE_MS,
-          attemptMs: PROXY_ATTEMPT_MS,
-          batchSize: PROXY_BATCH_SIZE,
-          headers: buildHeaders(parsed),
-        })
+      ? await raceProxies(target, { headers: buildHeaders(parsed) })
       : await fetchDirect(target, parsed)
 
     res.statusCode = result.status
