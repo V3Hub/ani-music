@@ -3,7 +3,7 @@
 // 流程（只有一条路径，不做任何降级）：
 //   1. 拉取 proxifly CN 代理列表（jsdelivr 单源）
 //   2. 候选代理分成 3 组，2 秒内全部嗅探完（百度，只保留 800ms 内有响应的）
-//   3. 嗅探结果按耗时升序，只用最快的那个代理打目标；失败不换下一个，直接报错
+//   3. 嗅探结果按耗时升序，先试最快的代理；失败换下一个可用代理，再失败直接报错
 //   4. 代理池整体缓存 5 分钟，过期后重新拉取并重新嗅探
 //   5. 网络层失败的代理标记失效（10 分钟内不再使用）
 //
@@ -143,6 +143,9 @@ const PROBE_GROUPS = 3
 /** 全部嗅探必须在这 2 秒内完成，超时的直接放弃 */
 const PROBE_TOTAL_MS = 2000
 
+/** 请求失败后换下一个代理的次数（只换一次，再失败直接报错） */
+const RETRY_MAX = 1
+
 /** 拉取代理列表（jsdelivr 单源），失败直接抛错 */
 async function fetchList(code) {
   const [url] = listUrls(code)
@@ -272,7 +275,8 @@ async function getRawList(force = false) {
 }
 
 /**
- * 通过 CN 代理请求目标地址：只用嗅探最快的代理，失败不换下一个，直接抛错
+ * 通过 CN 代理请求目标地址：优先用嗅探最快的代理
+ * 失败（含 HTTP/2 流重置等网络层错误）就换下一个可用代理重试一次，仍失败直接抛错
  *
  * @param {string} target 目标 URL
  * @param {object} [options]
@@ -301,23 +305,35 @@ async function raceProxies(target, options = {}) {
   if (list.length === 0)
     throw new Error(`没有可用代理（${state.dead.size} 个已标记失效，等待 ${Math.round(DEAD_TTL_MS / 60000)} 分钟后再试）`)
 
-  const fastest = list[0]
-  state.attempts += 1
+  // 最多尝试 RETRY_MAX + 1 个代理：失败换下一个，再失败直接报错
+  const maxTries = Math.min(list.length, RETRY_MAX + 1)
+  let lastErr = null
 
-  let res
-  try {
-    res = await attempt(fastest.proxy, target, reqHeaders)
-  } catch (err) {
-    // 网络层失败 → 标记失效，下次直接忽略；本次不再尝试其他代理
-    markDead(fastest.proxy)
-    throw new Error(`代理请求失败（${fastest.proxy}，嗅探 ${fastest.ms}ms：${describeError(err)}）`)
+  for (let i = 0; i < maxTries; i++) {
+    const item = list[i]
+    state.attempts += 1
+    let res
+    try {
+      res = await attempt(item.proxy, target, reqHeaders)
+    } catch (err) {
+      // 网络层失败 → 标记失效，下次直接忽略
+      markDead(item.proxy)
+      lastErr = err
+      if (i + 1 < maxTries) {
+        console.info(`[proxy-pool] 代理失败，换下一个 host=${host} proxy=${item.proxy} reason=${describeError(err)}`)
+        continue
+      }
+      break
+    }
+    if (!isAcceptable(res.status))
+      throw new Error(`代理响应不可接受（${item.proxy} 返回 HTTP ${res.status}，目标 ${host}）`)
+    console.info(`[proxy-pool] OK host=${host} proxy=${item.proxy} status=${res.status}`)
+    return res
   }
 
-  if (!isAcceptable(res.status))
-    throw new Error(`代理响应不可接受（${fastest.proxy} 返回 HTTP ${res.status}，目标 ${host}）`)
-
-  console.info(`[proxy-pool] OK host=${host} proxy=${fastest.proxy} status=${res.status}`)
-  return res
+  if (maxTries === 1)
+    throw new Error(`代理请求失败且没有其他可用代理（${list[0].proxy}，嗅探 ${list[0].ms}ms：${describeError(lastErr)}）`)
+  throw new Error(`代理请求失败（已换 ${maxTries} 个，最后一个：${describeError(lastErr)}）`)
 }
 
 module.exports = {
