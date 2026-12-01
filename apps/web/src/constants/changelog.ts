@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.17',
+    date: '2026-12-01',
+    items: [
+      { type: 'opt', text: '代理池改为三组并行嗅探并取消目标访问超时' },
+    ],
+  },
+  {
     version: '0.1.16',
     date: '2026-12-01',
     items: [
