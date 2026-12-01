@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.18',
+    date: '2026-12-01',
+    items: [
+      { type: 'opt', text: '代理嗅探放宽为两秒内完成并输出分组失败原因' },
+    ],
+  },
+  {
     version: '0.1.17',
     date: '2026-12-01',
     items: [
