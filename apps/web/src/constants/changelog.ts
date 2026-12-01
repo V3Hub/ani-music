@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.16',
+    date: '2026-12-01',
+    items: [
+      { type: 'opt', text: '接口标识改为防刷签名短码，设置弹框返回后自动恢复' },
+    ],
+  },
+  {
     version: '0.1.15',
     date: '2026-12-01',
     items: [
