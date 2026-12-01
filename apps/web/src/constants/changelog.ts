@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.19',
+    date: '2026-12-01',
+    items: [
+      { type: 'opt', text: '代理嗅探阈值放宽至 800 毫秒并修复超时归类' },
+    ],
+  },
+  {
     version: '0.1.18',
     date: '2026-12-01',
     items: [
