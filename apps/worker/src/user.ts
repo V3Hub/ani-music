@@ -1,6 +1,7 @@
 import { formatBanUntil, generateToken, getClientIp, getUserIdFromToken, isBanActive, requireActiveUser } from './auth'
 import { APP_CONFIG } from './config'
 import { jsonResp } from './http'
+import { decodeId, encodeId, ID_KIND } from './id'
 
 /**
  * 自动登录 POST /api/user/auto
@@ -59,7 +60,7 @@ export async function sha256Hex(text) {
 /** users 行 → 前端用户信息（头像以 base64 / data URL 形式原样下发） */
 export function mapUserProfile(row) {
   return {
-    id: row.id,
+    id: encodeId(ID_KIND.user, row.id),
     username: row.username || '',
     nickname: row.nickname || '',
     avatar: row.avatar_url || '',
@@ -113,7 +114,7 @@ export async function handleUserLogin(request, env) {
   // 密码校验通过的账号才可能是候选，避免泄露其他人的用户名
   let matched = (results || []).filter(row => row?.id && row.password === hashed)
   // 前端已选择具体账号时只保留该账号
-  const pickedId = Number(body.userId) || 0
+  const pickedId = decodeId(ID_KIND.user, body.userId)
   if (pickedId)
     matched = matched.filter(row => row.id === pickedId)
 
@@ -127,7 +128,7 @@ export async function handleUserLogin(request, env) {
       data: {
         needChoose: true,
         accounts: matched.map(row => ({
-          id: row.id,
+          id: encodeId(ID_KIND.user, row.id),
           username: row.username || '',
           nickname: row.nickname || '',
           avatar: row.avatar_url || '',
@@ -238,7 +239,7 @@ export async function handleUpdateUserProfile(request, env) {
 export async function handleGetPublicUserProfile(request, env) {
   const { userId: currentUserId, errResp } = await requireActiveUser(request, env)
   if (errResp) return errResp
-  const targetId = Number(new URL(request.url).searchParams.get('id'))
+  const targetId = decodeId(ID_KIND.user, new URL(request.url).searchParams.get('id'))
   if (!targetId)
     return jsonResp({ code: 400, msg: '参数错误' })
 
@@ -263,7 +264,7 @@ export async function handleGetPublicUserProfile(request, env) {
     code: 200,
     msg: '获取成功',
     data: {
-      id: row.id,
+      id: encodeId(ID_KIND.user, row.id),
       nickname: row.nickname || '',
       avatar: row.avatar_url || '',
       vipLevel: Number(row.vip_level) || 0,

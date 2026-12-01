@@ -12,7 +12,7 @@ const { env: procEnv } = require('node:process')
 const { fetch: undiciFetch } = require('undici')
 
 const { isChinaTarget } = require('../lib/cn-detector')
-const { raceProxies, getCacheStats } = require('../lib/proxy-pool')
+const { raceProxies } = require('../lib/proxy-pool')
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 
@@ -115,9 +115,6 @@ function copyHeaders(res, upstreamHeaders, usedProxy) {
   res.setHeader('Access-Control-Allow-Origin', '*')
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('X-Proxy-Routed', usedProxy ? `proxy:${usedProxy}` : 'direct')
-
-  if (procEnv.DEBUG_PROXY === '1')
-    res.setHeader('X-Proxy-Pool', JSON.stringify(getCacheStats()))
 }
 
 function json(res, obj, status = 200) {

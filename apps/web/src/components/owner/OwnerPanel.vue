@@ -126,7 +126,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'openFavorite'): void
   (e: 'openHistory'): void
-  (e: 'openPlaylist', id: number): void
+  (e: 'openPlaylist', id: string): void
   (e: 'createPlaylist'): void
   (e: 'openSettings'): void
   (e: 'openNotifications'): void

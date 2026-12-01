@@ -233,15 +233,15 @@ const props = defineProps<{
   /** 本地保存的历史登录账号 */
   accounts: SavedAccount[]
   /** 当前登录用户 id，用于标记「当前」账号 */
-  currentUserId?: number
+  currentUserId?: string
 }>()
 
 const emit = defineEmits<{
   (e: 'confirmSource', sourceValue: string): void
   (e: 'setSleepTimer', minutes: number): void
   (e: 'logout'): void
-  (e: 'switchAccount', userId: number): void
-  (e: 'removeAccount', userId: number): void
+  (e: 'switchAccount', userId: string): void
+  (e: 'removeAccount', userId: string): void
   (e: 'about'): void
   (e: 'adminReview'): void
   (e: 'adminErrorLogs'): void

@@ -104,7 +104,7 @@ function bindEvents() {
 let lastRecordedSongId: number | string | null = null
 
 /** 各听歌模式本次会话已播放过的歌曲：一轮 30 首放完后换新批次时排除，避免重复 */
-const modePlayedIds = new Map<string, Set<number>>()
+const modePlayedIds = new Map<string, Set<string>>()
 /** 正在换批次：避免 ended 连续触发导致并发请求 */
 let switchingBatch = false
 
@@ -113,8 +113,8 @@ function recordModePlayed(songId: number | string) {
   const source = playerStore.queueSource
   if (source?.type !== 'mode')
     return
-  const played = modePlayedIds.get(source.mode) || new Set<number>()
-  played.add(Number(songId))
+  const played = modePlayedIds.get(source.mode) || new Set<string>()
+  played.add(String(songId))
   modePlayedIds.set(source.mode, played)
 }
 
@@ -171,7 +171,7 @@ async function loadNextModeBatch(mode: string) {
   if (switchingBatch)
     return
   switchingBatch = true
-  const played = modePlayedIds.get(mode) || new Set<number>()
+  const played = modePlayedIds.get(mode) || new Set<string>()
   try {
     let songs = await getRecommendList(mode, [...played])
     if (songs.length < 5 && played.size) {

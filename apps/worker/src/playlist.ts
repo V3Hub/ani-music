@@ -2,6 +2,12 @@ import { requireActiveUser, requireAdmin } from './auth'
 import { MAX_PLAYLIST_COUNT } from './config'
 import { mapSongRow, trimOldestIfFull } from './db'
 import { jsonResp } from './http'
+import { decodeId, encodeId, ID_KIND } from './id'
+
+/** 歌单行统一编码：主键与作者 id 不对外暴露明文 */
+function encodePlaylistRow(row) {
+  return { ...row, id: encodeId(ID_KIND.playlist, row.id), user_id: encodeId(ID_KIND.user, row.user_id) }
+}
 
 export async function handleGetFavorites(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)
@@ -28,7 +34,7 @@ export async function handleAddFavorite(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)
   if (errResp) return errResp
   const body = await request.json().catch(() => ({}))
-  const { songId } = body
+  const songId = decodeId(ID_KIND.song, body.songId)
   // 参数校验
   if (!songId) {
     return jsonResp({ code: 400, msg: 'userId、songId 不能为空' })
@@ -61,7 +67,7 @@ export async function handleRemoveFavorite(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)
   if (errResp) return errResp
   const body = await request.json().catch(() => ({}))
-  const { songId } = body
+  const songId = decodeId(ID_KIND.song, body.songId)
   if (!songId) {
     return jsonResp({ code: 400, msg: 'userId、songId 不能为空' })
   }
@@ -116,7 +122,7 @@ export async function handleGetMyPlaylists(request, env) {
     .bind(userId, userId, userId)
     .all()
   results.forEach(item => (item.owner = Boolean(item.owner)))
-  return jsonResp({ code: 200, msg: '获取成功', data: results })
+  return jsonResp({ code: 200, msg: '获取成功', data: results.map(encodePlaylistRow) })
 }
 
 /** 创建歌单 POST /api/playlist/create */
@@ -134,14 +140,14 @@ export async function handleCreatePlaylist(request, env) {
   if (!res.success) {
     return jsonResp({ code: 500, msg: '创建失败' })
   }
-  return jsonResp({ code: 200, msg: '创建成功', data: { id: res.meta.last_row_id } })
+  return jsonResp({ code: 200, msg: '创建成功', data: { id: encodeId(ID_KIND.playlist, res.meta.last_row_id) } })
 }
 /** 收藏他人歌单 POST /api/subPlaylist/create，不能收藏自己创建的歌单 */
 export async function handleSubscribePlaylist(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)
   if (errResp) return errResp
   const body = await request.json()
-  const { id } = body
+  const id = decodeId(ID_KIND.playlist, body.id)
   if (!id) return jsonResp({ code: 400, msg: '歌单id不能为空' })
   const DB = env.DB
   const row = await DB.prepare(`SELECT user_id FROM user_playlist WHERE id = ?`).bind(id).first()
@@ -164,12 +170,12 @@ export async function handleSubscribePlaylist(request, env) {
 /** 歌单详情 GET /api/playlist/detail?id=xx：歌曲列表 + 收藏状态 */
 export async function handleGetPlaylistDetail(request, env) {
   const url = new URL(request.url)
-  const id = url.searchParams.get('id')?.trim() || ''
+  const id = decodeId(ID_KIND.playlist, url.searchParams.get('id'))
   if (!id) return jsonResp({ code: 400, msg: '缺少歌单id' })
   const DB = env.DB
   const { results } = await DB.prepare(
     `
-    SELECT ps.id as rel_id, ps.song_id, ps.sort,
+    SELECT ps.song_id, ps.sort,
     s.*
     FROM playlist_song ps
     LEFT JOIN songs s ON ps.song_id = s.id
@@ -184,7 +190,9 @@ export async function handleGetPlaylistDetail(request, env) {
 }
 /** 歌单添加歌曲 POST /api/playlist/add-song：新歌追加到末尾 */
 export async function handleAddPlaylistSong(request, env) {
-  const { playlistId, id } = await request.json()
+  const body = await request.json()
+  const playlistId = decodeId(ID_KIND.playlist, body.playlistId)
+  const id = decodeId(ID_KIND.song, body.id)
   if (!playlistId || !id) return jsonResp({ code: 400, msg: '参数不全' })
   const DB = env.DB
   const maxRow = await DB.prepare(
@@ -211,7 +219,9 @@ export async function handleAddPlaylistSong(request, env) {
 
 /** 歌单歌曲排序 POST /api/playlist/sort-song：仅歌单拥有者可用，按数组顺序批量更新 sort */
 export async function handleSortPlaylistSongs(request, env) {
-  const { playlistId, list } = await request.json()
+  const body = await request.json()
+  const playlistId = decodeId(ID_KIND.playlist, body.playlistId)
+  const list = body.list
   if (!playlistId || !Array.isArray(list)) return jsonResp({ code: 400, msg: '参数不全' })
   const DB = env.DB
   const { userId, errResp } = await requireActiveUser(request, env)
@@ -221,7 +231,7 @@ export async function handleSortPlaylistSongs(request, env) {
   if (String(owner.user_id) !== String(userId))
     return jsonResp({ code: 403, msg: '仅歌单拥有者可调整顺序' })
   const stmt = DB.prepare(`UPDATE playlist_song SET sort = ? WHERE song_id = ? AND playlist_id = ?`)
-  const batch = list.map((item, index) => stmt.bind(index + 1, item.id, playlistId))
+  const batch = list.map((item, index) => stmt.bind(index + 1, decodeId(ID_KIND.song, item.id), playlistId))
   // 拥有者手动整理顺序后，之前的播放失败降序标记全部作废，避免残留 original_sort 干扰后续降序/恢复
   batch.push(DB.prepare('UPDATE playlist_song SET original_sort = NULL WHERE playlist_id = ?').bind(playlistId))
   await DB.batch(batch)
@@ -230,7 +240,9 @@ export async function handleSortPlaylistSongs(request, env) {
 
 /** 歌单歌曲降序 POST /api/playlist/demote-song：播放失败的歌曲移到歌单末尾，返回新 sort 值供恢复时校验 */
 export async function handleDemotePlaylistSong(request, env) {
-  const { playlistId, id } = await request.json().catch(() => ({}))
+  const body = await request.json().catch(() => ({}))
+  const playlistId = decodeId(ID_KIND.playlist, body.playlistId)
+  const id = decodeId(ID_KIND.song, body.id)
   if (!playlistId || !id) return jsonResp({ code: 400, msg: '参数不全' })
   const DB = env.DB
   const row = await DB.prepare(
@@ -254,7 +266,10 @@ export async function handleDemotePlaylistSong(request, env) {
  * 可选传入 expectedSort（乐观锁），只有当前 sort 仍等于 expectedSort 才恢复，避免覆盖他人编辑
  */
 export async function handlePromotePlaylistSong(request, env) {
-  const { playlistId, id, expectedSort } = await request.json().catch(() => ({}))
+  const body = await request.json().catch(() => ({}))
+  const playlistId = decodeId(ID_KIND.playlist, body.playlistId)
+  const id = decodeId(ID_KIND.song, body.id)
+  const { expectedSort } = body
   if (!playlistId || !id) return jsonResp({ code: 400, msg: '参数不全' })
   const DB = env.DB
   // 带 expectedSort 时用它做条件更新：没人动过这首歌才恢复
@@ -281,7 +296,9 @@ export async function handlePromotePlaylistSong(request, env) {
 
 /** 歌单移除歌曲 POST /api/playlist/remove-song */
 export async function handleRemovePlaylistSong(request, env) {
-  const { playlistId, id } = await request.json()
+  const body = await request.json()
+  const playlistId = decodeId(ID_KIND.playlist, body.playlistId)
+  const id = decodeId(ID_KIND.song, body.id)
   if (!playlistId || !id) return jsonResp({ code: 500, msg: '参数不全' })
   const DB = env.DB
   await DB.prepare(`DELETE FROM playlist_song WHERE song_id=? AND playlist_id=?`)
@@ -295,7 +312,8 @@ export async function handleRemovePlaylistSong(request, env) {
 export async function handleDeletePlaylist(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)
   if (errResp) return errResp
-  const { id } = await request.json()
+  const body = await request.json()
+  const id = decodeId(ID_KIND.playlist, body.id)
   if (!id) return jsonResp({ code: 400, msg: '缺少歌单id' })
   const DB = env.DB
   const adminId = await requireAdmin(request, env)
@@ -310,7 +328,8 @@ export async function handleDeletePlaylist(request, env) {
 export async function handleUnsubscribePlaylist(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)
   if (errResp) return errResp
-  const { id } = await request.json()
+  const body = await request.json()
+  const id = decodeId(ID_KIND.playlist, body.id)
   if (!id) return jsonResp({ code: 400, msg: '缺少歌单id' })
   const DB = env.DB
   await DB.prepare(`DELETE FROM user_playlist_sub WHERE id=? AND user_id=?`).bind(id, userId).run()
@@ -358,7 +377,7 @@ export async function handleGetDiscoverPlaylists(request, env) {
     .bind(userId, MAX_PLAYLIST_COUNT)
     .all()
   results.forEach(item => (item.owner = Boolean(item.owner)))
-  return jsonResp({ code: 200, msg: '获取发现歌单列表成功', data: results })
+  return jsonResp({ code: 200, msg: '获取发现歌单列表成功', data: results.map(encodePlaylistRow) })
 }
 
 /** 搜索歌单 GET /api/playlist/search?keyword=xx：仅按歌单名称模糊匹配，最多返回 30 条 */
@@ -407,14 +426,14 @@ export async function handleSearchPlaylists(request, env) {
     .bind(userId, `%${keyword}%`)
     .all()
   results.forEach(item => (item.owner = Boolean(item.owner)))
-  return jsonResp({ code: 200, msg: '搜索歌单成功', data: results })
+  return jsonResp({ code: 200, msg: '搜索歌单成功', data: results.map(encodePlaylistRow) })
 }
 
 /** 歌单信息 GET /api/playlist/info?id=xx：分享链接打开时使用，返回单条歌单信息 */
 export async function handleGetPlaylistInfo(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)
   if (errResp) return errResp
-  const id = Number(new URL(request.url).searchParams.get('id'))
+  const id = decodeId(ID_KIND.playlist, new URL(request.url).searchParams.get('id'))
   if (!id) {
     return jsonResp({ code: 400, msg: '歌单不存在' })
   }
@@ -458,7 +477,7 @@ export async function handleGetPlaylistInfo(request, env) {
     return jsonResp({ code: 404, msg: '歌单不存在' })
   }
   item.owner = Boolean(item.owner)
-  return jsonResp({ code: 200, msg: '获取歌单信息成功', data: item })
+  return jsonResp({ code: 200, msg: '获取歌单信息成功', data: encodePlaylistRow(item) })
 }
 
 /**

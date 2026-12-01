@@ -196,7 +196,7 @@ function openUserProfile(userId: string | number) {
 let rotateTimer: ReturnType<typeof setInterval> | undefined
 let touchStartX = 0
 /** 正在请求中的点赞，避免连点导致状态错乱 */
-const pendingLikes = new Set<number>()
+const pendingLikes = new Set<string>()
 
 /** 点赞最多的三条固定展示 */
 const topWishes = computed(() => wishes.value.slice(0, 3))
@@ -323,13 +323,13 @@ function openDetail(wish: Wish) {
 }
 
 /** 管理员删除心愿后从列表移除 */
-function handleWishDeleted(id: number) {
+function handleWishDeleted(id: string) {
   wishes.value = wishes.value.filter(item => item.id !== id)
   activeWish.value = null
 }
 
 function handleDetailChange(payload: {
-  id: number
+  id: string
   liked?: boolean
   likeCount?: number
   messageCount?: number

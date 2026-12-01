@@ -1,6 +1,7 @@
 import { requireActiveUser } from './auth'
 import { mapSongRow } from './db'
 import { jsonResp } from './http'
+import { decodeId, ID_KIND } from './id'
 import { buildSongApiUrl } from './upstream'
 
 export async function handleUpsertSong(request, env) {
@@ -114,7 +115,7 @@ export async function handleGetSongDetail(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)
   if (errResp) return errResp
   const url = new URL(request.url)
-  const id = url.searchParams.get('id') || ''
+  const id = decodeId(ID_KIND.song, url.searchParams.get('id'))
   if (!id) {
     return jsonResp({ code: 400, msg: '资源不存在' })
   }

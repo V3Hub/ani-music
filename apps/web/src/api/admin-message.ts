@@ -2,15 +2,15 @@ import { request } from '@/utils/request'
 
 /** 管理员对某条留言的回复 */
 export interface AdminMessageReply {
-  id: number
-  parent_id: number
+  id: string
+  parent_id: string
   content: string
   create_time: string
 }
 
 /** 用户发出的一条留言（含其下回复） */
 export interface AdminMessageItem {
-  id: number
+  id: string
   content: string
   create_time: string
   replies: AdminMessageReply[]
@@ -18,7 +18,7 @@ export interface AdminMessageItem {
 
 /** 管理员收件箱里的一行 = 一条用户留言 */
 export interface AdminInboxItem {
-  id: number
+  id: string
   user_id: string
   nickname?: string | null
   avatar_url?: string | null
@@ -32,7 +32,7 @@ export interface AdminInboxItem {
 /** 管理员查看单条留言详情 */
 export interface AdminMessageDetail {
   message: {
-    id: number
+    id: string
     user_id: string
     content: string
     create_time: string
@@ -44,8 +44,8 @@ export interface AdminMessageDetail {
 }
 
 /** 用户给管理员留言 */
-export async function addAdminMessage(content: string): Promise<{ id: number }> {
-  return request.post<{ id: number }>('/api/admin/message/add', { content })
+export async function addAdminMessage(content: string): Promise<{ id: string }> {
+  return request.post<{ id: string }>('/api/admin/message/add', { content })
 }
 
 /** 用户拉取自己的留言列表（每条带管理员回复） */
@@ -61,18 +61,18 @@ export async function getAdminInbox(keyword = ''): Promise<AdminInboxItem[]> {
 }
 
 /** 管理员：查看某条留言详情与其回复 */
-export async function getAdminMessageDetail(id: number): Promise<AdminMessageDetail> {
+export async function getAdminMessageDetail(id: string): Promise<AdminMessageDetail> {
   return request.get<AdminMessageDetail>('/api/admin/message/detail', {
     params: { id },
   })
 }
 
 /** 用户删除自己的留言（连带管理员回复） */
-export async function deleteAdminMessage(id: number): Promise<void> {
+export async function deleteAdminMessage(id: string): Promise<void> {
   await request.post('/api/admin/message/delete', { id })
 }
 
 /** 管理员：回复某条留言 */
-export async function replyAdminMessage(messageId: number, content: string): Promise<void> {
+export async function replyAdminMessage(messageId: string, content: string): Promise<void> {
   await request.post('/api/admin/inbox/reply', { messageId, content })
 }

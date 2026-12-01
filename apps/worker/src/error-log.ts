@@ -1,5 +1,6 @@
 import { getUserIdFromToken, requireAdmin } from './auth'
 import { jsonResp } from './http'
+import { decodeId, encodeId, ID_KIND } from './id'
 
 export async function handleReportErrorLog(request, env) {
   const contentLength = Number(request.headers.get('content-length') || 0)
@@ -92,7 +93,11 @@ export async function handleAdminListErrorLogs(request, env) {
   return jsonResp({
     code: 200,
     data: {
-      list: results || [],
+      list: (results || []).map(row => ({
+        ...row,
+        id: encodeId(ID_KIND.errorLog, row.id),
+        user_id: row.user_id ? encodeId(ID_KIND.user, row.user_id) : null,
+      })),
       total: Number(totalRow?.total) || 0,
       page,
       pageSize,
@@ -106,7 +111,7 @@ export async function handleAdminUpdateErrorLogStatus(request, env) {
   if (!adminId)
     return jsonResp({ code: 403, msg: '无管理员权限' }, 403)
   const body = await request.json().catch(() => ({}))
-  const id = Number(body.id)
+  const id = decodeId(ID_KIND.errorLog, body.id)
   const status = String(body.status || '')
   if (!id || !['new', 'resolved'].includes(status))
     return jsonResp({ code: 400, msg: '参数不完整' })
@@ -120,7 +125,7 @@ export async function handleAdminDeleteErrorLog(request, env) {
   if (!adminId)
     return jsonResp({ code: 403, msg: '无管理员权限' }, 403)
   const body = await request.json().catch(() => ({}))
-  const id = Number(body.id)
+  const id = decodeId(ID_KIND.errorLog, body.id)
   if (!id)
     return jsonResp({ code: 400, msg: '缺少日志 id' })
   await env.DB.prepare('DELETE FROM error_log WHERE id = ?').bind(id).run()

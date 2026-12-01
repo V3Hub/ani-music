@@ -1,12 +1,13 @@
 import { APP_CONFIG } from './config'
 import { jsonResp } from './http'
+import { decodeId, encodeId, ID_KIND } from './id'
 
 /**
- * 生成用户 token：base64(userId) + SHA-256(userId + SECRET_KEY) 签名
- * 同一 userId 每次生成的 token 都一致，便于直接复用
+ * 生成用户 token：base64(编码后的 userId) + SHA-256(编码 id + SECRET_KEY) 签名
+ * 同一 userId 每次生成的 token 都一致，便于直接复用；token 里不出现明文自增 id
  */
 export async function generateToken(userId) {
-  const payload = `${userId}`
+  const payload = encodeId(ID_KIND.user, userId)
   const payloadB64 = btoa(payload)
   const encoder = new TextEncoder()
   const hashData = encoder.encode(payload + APP_CONFIG.secretKey)
@@ -33,8 +34,8 @@ export async function getUserIdFromToken(request) {
   } catch {
     return null
   }
-  const userId = parseInt(payloadRaw)
-  if (Number.isNaN(userId)) return null
+  const userId = decodeId(ID_KIND.user, payloadRaw)
+  if (!userId) return null
   const encoder = new TextEncoder()
   const hashData = encoder.encode(payloadRaw + APP_CONFIG.secretKey)
   const hashBuffer = await crypto.subtle.digest('SHA-256', hashData)

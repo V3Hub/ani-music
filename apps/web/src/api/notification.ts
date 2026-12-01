@@ -50,14 +50,14 @@ export async function getUnreadNotificationCount(): Promise<number> {
 }
 
 /** 标记已读：传 id 标记单条，不传标记全部 */
-export async function markNotificationsRead(id?: number): Promise<number> {
+export async function markNotificationsRead(id?: string): Promise<number> {
   const data = await request.post<{ count: number }>('/api/notification/read', id ? { id } : {})
   refreshUnreadCount()
   return Number(data?.count) || 0
 }
 
 /** 删除通知：传 id 删单条；scope='read' 清空已读；scope='all' 清空全部（仅自己收到的） */
-export async function deleteNotifications(id?: number, scope?: 'read' | 'all'): Promise<number> {
+export async function deleteNotifications(id?: string, scope?: 'read' | 'all'): Promise<number> {
   const body: Record<string, unknown> = {}
   if (id) body.id = id
   else if (scope === 'read') body.read = 1

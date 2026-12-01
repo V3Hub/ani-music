@@ -86,7 +86,7 @@ export function useSongCarousel() {
     if (idx < 0) return
 
     const requestId = ++syncVersion
-    if (swiper.params.loop)
+    if (swiper.params?.loop)
       swiper.slideToLoop(idx, duration)
     else
       swiper.slideTo(idx, duration)
@@ -94,7 +94,7 @@ export function useSongCarousel() {
     // 过渡完成后二次校验位置：防止过渡中又有新切歌导致封面停在旧 slide
     setTimeout(() => {
       if (requestId !== syncVersion) return
-      const curIdx = swiper.params.loop ? swiper.realIndex : swiper.activeIndex
+      const curIdx = swiper.params?.loop ? swiper.realIndex : swiper.activeIndex
       if (curIdx !== idx) {
         swiper.slideToLoop(idx, 0)
       }

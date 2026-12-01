@@ -3,8 +3,8 @@ export type ErrorLogStatus = 'new' | 'resolved'
 
 /** 接口错误日志条目 */
 export interface ErrorLogItem {
-  id: number
-  user_id?: number | null
+  id: string
+  user_id?: string | null
   username?: string
   /** 出错接口路径 */
   url: string

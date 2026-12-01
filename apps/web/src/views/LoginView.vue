@@ -126,7 +126,7 @@ async function submit() {
 }
 
 /** userId 为空时先按账号密码匹配；命中多个账号则弹出选择，选中后带上 userId 重新登录 */
-async function doLogin(userId?: number) {
+async function doLogin(userId?: string) {
   const name = username.value.trim()
   if (!name || !password.value) {
     showToast('请输入账号和密码')
@@ -156,7 +156,7 @@ async function doLogin(userId?: number) {
   }
 }
 
-function loginAs(userId: number) {
+function loginAs(userId: string) {
   chooseVisible.value = false
   doLogin(userId)
 }

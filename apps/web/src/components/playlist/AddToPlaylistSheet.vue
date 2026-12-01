@@ -75,7 +75,7 @@ defineProps<{
 
 const emit = defineEmits<{
   (e: 'update:visible', value: boolean): void
-  (e: 'select', target: number | 'favorite'): void
+  (e: 'select', target: string | 'favorite'): void
   (e: 'create'): void
 }>()
 

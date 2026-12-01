@@ -2,11 +2,12 @@
 //
 // 流程（只有一条路径，不做任何降级）：
 //   1. 拉取 proxifly CN 代理列表（jsdelivr 单源，内存缓存 5 分钟）
-//   2. 并发嗅探筛掉死代理，只有真正能出网的才进池
-//   3. 小批量并发打目标，谁先成功用谁，其余放弃
+//   2. 用百度做嗅探，只保留 300ms 内有响应的代理，并按响应耗时升序排列
+//   3. 优先用最快的代理打目标，失败后顺序往后试，首个成功即返回
 //   4. 胜出代理按目标 host 缓存 30 分钟，后续同类请求优先复用
+//   5. 网络层失败的代理标记失效（10 分钟内不再使用）
 //
-// 任何一步失败都直接抛错，由调用方记日志，不静默降级
+// 任何一步失败都直接抛错并带上具体错误原因，由调用方记日志，不静默降级
 
 const { env: procEnv } = require('node:process')
 const { ProxyAgent, fetch: undiciFetch } = require('undici')
@@ -15,6 +16,8 @@ const { ProxyAgent, fetch: undiciFetch } = require('undici')
 const LIST_TTL_MS = 5 * 60 * 1000
 /** 单个目标 host 的胜出代理缓存时长 */
 const WINNER_TTL_MS = 30 * 60 * 1000
+/** 失效代理的忽略时长：期间不再参与嗅探与竞速 */
+const DEAD_TTL_MS = 10 * 60 * 1000
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 
@@ -56,21 +59,41 @@ function listUrls(code) {
   ]
 }
 
-/** 竞速默认参数：整体预算 20s，单代理 8s，每批 25 并发 */
+/** 竞速默认参数：整体预算 20s，单代理 8s，每批 5 并发（按嗅探耗时从快到慢取） */
 const DEFAULTS = {
   deadlineMs: 20000,
   attemptMs: 8000,
-  // 并发不能太高：冷启动容器开 100 条外连会把 socket/NAT 打爆，全部挂到超时
-  batchSize: 25,
+  // 只取最快的一小批并发打目标，谁先成功用谁，避免冷启动时开太多外连
+  batchSize: 5,
 }
 
 const state = {
+  /** 嗅探通过的代理：[{ proxy, ms }]，按 ms 升序 */
   raw: [],
   rawFetchedAt: 0,
   fetching: false,
   attempts: 0,
-  rotate: 0,
   winners: new Map(),
+  /** 失效代理：proxy -> 失效截止时间戳，期间忽略 */
+  dead: new Map(),
+}
+
+/** 标记代理失效，在 DEAD_TTL_MS 内不再使用 */
+function markDead(proxy) {
+  if (proxy)
+    state.dead.set(proxy, Date.now() + DEAD_TTL_MS)
+}
+
+/** 判断代理是否仍在失效期内；顺带清理过期项 */
+function isDead(proxy) {
+  const until = state.dead.get(proxy)
+  if (!until)
+    return false
+  if (Date.now() >= until) {
+    state.dead.delete(proxy)
+    return false
+  }
+  return true
 }
 
 /** 进行中的列表拉取（并发请求共享同一个 Promise） */
@@ -88,11 +111,11 @@ function describeError(err) {
   return (cause && cause.message) || (err && err.message) || 'unknown'
 }
 
-/** 把失败原因聚合成 `timeoutx58, ECONNREFUSEDx2` 这种一眼能看的摘要 */
+/** 把失败原因聚合成 `timeoutx58, ECONNREFUSEDx2` 这种一眼能看的摘要（错误格式：`代理地址 原因`） */
 function summarizeErrors(errors) {
   const counts = new Map()
   for (const line of errors) {
-    const reason = line.slice(line.lastIndexOf(' ') + 1)
+    const reason = line.slice(line.indexOf(' ') + 1)
     counts.set(reason, (counts.get(reason) || 0) + 1)
   }
   return [...counts.entries()]
@@ -163,9 +186,10 @@ function firstSuccess(promises) {
   })
 }
 
-// 嗅探目标：默认腾讯首页（可用 env.PROBE_URL 覆盖）
-const PROBE_URL = procEnv.PROBE_URL || 'https://www.qq.com/'
-const PROBE_TIMEOUT_MS = 1500
+// 嗅探目标：默认百度首页（可用 env.PROBE_URL 覆盖）
+const PROBE_URL = procEnv.PROBE_URL || 'https://www.baidu.com/'
+/** 只保留 300ms 内能响应的代理 */
+const PROBE_MAX_MS = 300
 const PROBE_CONCURRENCY = 40
 /** 嗅探阶段最多占用多少毫秒，剩下的预算留给竞速 */
 const PROBE_BUDGET_MS = 5000
@@ -195,11 +219,15 @@ async function fetchList(code) {
     .map(p => `${p.protocol}://${p.ip}:${p.port}`)
 }
 
-/** 用单个代理嗅探目标站点，能拿到任意响应即视为可用 */
+/**
+ * 用单个代理嗅探百度：PROBE_MAX_MS 内拿到响应才算可用
+ * @returns {Promise<number>} 响应耗时（ms），失败返回 0
+ */
 async function probeOne(proxyUrl) {
   const agent = new ProxyAgent(proxyUrl)
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS)
+  const startedAt = Date.now()
+  const timer = setTimeout(() => controller.abort(), PROBE_MAX_MS)
   try {
     const res = await undiciFetch(PROBE_URL, {
       dispatcher: agent,
@@ -207,16 +235,20 @@ async function probeOne(proxyUrl) {
       redirect: 'manual',
       headers: { 'User-Agent': UA, 'Accept': 'text/html' },
     })
-    return res.status > 0
+    if (res.status <= 0)
+      return 0
+    // 不吃 body，直接释放连接
+    res.body?.cancel().catch(() => {})
+    return Date.now() - startedAt
   } catch {
-    return false
+    return 0
   } finally {
     clearTimeout(timer)
     agent.close().catch(() => {})
   }
 }
 
-/** 并发嗅探，只返回能出网的代理；到 deadline 提前收工 */
+/** 并发嗅探，只返回 300ms 内有响应的代理及耗时；到 deadline 提前收工 */
 async function probeProxies(list, deadline) {
   const ok = []
   let cursor = 0
@@ -225,8 +257,9 @@ async function probeProxies(list, deadline) {
   async function worker() {
     while (cursor < list.length && Date.now() < stopAt) {
       const proxy = list[cursor++]
-      if (await probeOne(proxy))
-        ok.push(proxy)
+      const ms = await probeOne(proxy)
+      if (ms > 0)
+        ok.push({ proxy, ms })
     }
   }
 
@@ -234,18 +267,21 @@ async function probeProxies(list, deadline) {
   return ok
 }
 
-/** 拉取候选代理并嗅探，只返回真正能出网的代理；任一环节失败直接抛错 */
+/** 拉取候选代理并嗅探，只返回 300ms 内有响应的代理（按耗时升序）；任一环节失败直接抛错 */
 async function buildList(deadline) {
-  const candidates = shuffle([...new Set(await fetchList(PROXY_COUNTRY))]).slice(0, CANDIDATE_CAP)
+  const candidates = shuffle([...new Set(await fetchList(PROXY_COUNTRY))])
+    .filter(proxy => !isDead(proxy))
+    .slice(0, CANDIDATE_CAP)
   if (candidates.length === 0)
     throw new Error('候选代理为空')
 
   const probeDeadline = Math.min(deadline || Infinity, Date.now() + PROBE_BUDGET_MS)
   const verified = await probeProxies(candidates, probeDeadline)
-  console.info(`[proxy-pool] 候选=${candidates.length} 嗅探通过=${verified.length}`)
+  verified.sort((a, b) => a.ms - b.ms)
+  console.info(`[proxy-pool] 候选=${candidates.length} 嗅探通过=${verified.length} 最快=${verified[0] ? `${verified[0].ms}ms` : '-'}`)
 
   if (verified.length === 0)
-    throw new Error(`嗅探全部失败（候选 ${candidates.length} 个）`)
+    throw new Error(`嗅探全部失败（候选 ${candidates.length} 个，均未在 ${PROBE_MAX_MS}ms 内响应）`)
 
   return verified
 }
@@ -305,48 +341,52 @@ async function raceProxies(target, options = {}) {
 
   // 1. 命中缓存的胜出代理 → 单次尝试，省掉竞速开销
   const winner = state.winners.get(host)
-  if (winner && Date.now() - winner.ts < WINNER_TTL_MS) {
+  if (winner && Date.now() - winner.ts < WINNER_TTL_MS && !isDead(winner.proxy)) {
     try {
       const res = await attempt(winner.proxy, target, reqHeaders, Math.min(attemptMs, Math.max(1000, remainMs())))
       state.attempts += 1
       if (isAcceptable(res.status))
         return res
     } catch {
-      // 缓存代理已失效，继续走竞速
+      // 缓存代理网络层不可用：标记失效，走下面的竞速
+      markDead(winner.proxy)
     }
     state.winners.delete(host)
   }
 
-  // 2. 竞速：每次请求把取样窗口向后轮转一批，避免 5 分钟内反复只试同一批
-  const raw = await getRawList(false, deadline)
-  const slot = Math.max(1, Math.ceil(raw.length / batchSize))
-  const offset = (state.rotate++ % slot) * batchSize
-  const queue = raw.slice(offset).concat(raw.slice(0, offset))
+  // 2. 取嗅探最快的一批（已按 300ms 内的耗时升序），跳过已标记失效的
+  const raw = (await getRawList(false, deadline)).filter(item => !isDead(item.proxy))
+
+  if (raw.length === 0)
+    throw new Error(`没有可用代理（${state.dead.size} 个已标记失效，等待 ${Math.round(DEAD_TTL_MS / 60000)} 分钟后再试）`)
 
   const errors = []
   let tried = 0
   let cursor = 0
 
-  while (cursor < queue.length) {
+  while (cursor < raw.length) {
     const remain = remainMs()
     if (remain <= 1000)
       break
-    const batch = queue.slice(cursor, cursor + batchSize)
+    const batch = raw.slice(cursor, cursor + batchSize)
     cursor += batch.length
     const perAttempt = Math.min(attemptMs, remain)
 
-    const result = await firstSuccess(batch.map((proxyUrl) => {
+    const result = await firstSuccess(batch.map((item) => {
       tried += 1
-      return attempt(proxyUrl, target, reqHeaders, perAttempt)
+      return attempt(item.proxy, target, reqHeaders, perAttempt)
         .then((res) => {
           state.attempts += 1
           if (isAcceptable(res.status))
             return { ok: true, res }
-          return { ok: false, err: `${proxyUrl} HTTP ${res.status}` }
+          // 能连通但目标拒绝：不算代理失效，只记原因
+          return { ok: false, proxy: item.proxy, reason: `HTTP ${res.status}`, fatal: false }
         })
         .catch(err => ({
           ok: false,
-          err: `${proxyUrl} ${describeError(err)}`,
+          proxy: item.proxy,
+          reason: describeError(err),
+          fatal: true,
         }))
     }))
 
@@ -355,25 +395,19 @@ async function raceProxies(target, options = {}) {
       console.info(`[proxy-pool] OK host=${host} proxy=${result.res.proxy} status=${result.res.status}`)
       return result.res
     }
-    errors.push(...result.errors)
+    // 网络层失败 → 标记失效，下次直接忽略
+    for (const item of result.errors) {
+      if (item.fatal)
+        markDead(item.proxy)
+      errors.push(`${item.proxy} ${item.reason}`)
+    }
   }
 
   throw new Error(`代理竞速失败（尝试 ${tried} 个: ${summarizeErrors(errors)}）示例: ${errors.slice(0, 2).join(' | ')}`)
 }
 
-function getCacheStats() {
-  return {
-    listCount: state.raw.length,
-    listAgeMs: state.rawFetchedAt ? Date.now() - state.rawFetchedAt : null,
-    fetching: state.fetching,
-    attempts: state.attempts,
-    winners: state.winners.size,
-  }
-}
-
 module.exports = {
   raceProxies,
   getRawList,
-  getCacheStats,
   LIST_TTL_MS,
 }

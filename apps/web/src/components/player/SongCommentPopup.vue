@@ -385,7 +385,7 @@ async function submit() {
     const created = await addSongComment({
       songId: song.id,
       content,
-      parentId: replyTarget.value?.id ?? 0,
+      parentId: replyTarget.value?.id ?? '',
     })
     draft.value = ''
     emitCount(total.value + 1)

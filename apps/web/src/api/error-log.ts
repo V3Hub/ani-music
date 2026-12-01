@@ -9,12 +9,12 @@ export function getAdminErrorLogs(query: ErrorLogQuery = {}) {
 }
 
 /** 管理员：标记单条日志处理状态 */
-export function updateErrorLogStatus(id: number, status: ErrorLogStatus) {
+export function updateErrorLogStatus(id: string, status: ErrorLogStatus) {
   return request.post<null>('/api/admin/error-log/status', { id, status })
 }
 
 /** 管理员：删除单条日志 */
-export function deleteErrorLog(id: number) {
+export function deleteErrorLog(id: string) {
   return request.post<null>('/api/admin/error-log/delete', { id })
 }
 

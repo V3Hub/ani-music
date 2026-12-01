@@ -1,6 +1,6 @@
 /** 用户信息：头像以 base64 / data URL 形式存储在 users.avatar_url */
 export interface UserProfile {
-  id: number
+  id: string
   username: string
   nickname: string
   avatar: string
@@ -18,7 +18,7 @@ export interface LoginResult {
 
 /** 登录命中多个账号时的候选账号 */
 export interface LoginCandidate {
-  id: number
+  id: string
   username: string
   nickname: string
   avatar: string
@@ -30,7 +30,7 @@ export type LoginResponse = LoginResult | { needChoose: true, accounts: LoginCan
 
 /** 本地保存的可切换账号 */
 export interface SavedAccount {
-  userId: number
+  userId: string
   username: string
   nickname: string
   avatar: string
@@ -52,9 +52,9 @@ export interface RegistrationProgress {
 
 /** 管理员审批列表项 */
 export interface RegistrationItem extends RegistrationProgress {
-  id: number
+  id: string
   /** 提交申请的 userToken 对应用户 id（必填） */
-  user_id: number
+  user_id: string
   phone?: string
   email?: string
   payment_screenshot?: string

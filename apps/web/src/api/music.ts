@@ -106,7 +106,7 @@ export async function addSongToPlayRecord(songId: number | string): Promise<bool
   }
 }
 
-export async function removeSongFromPlayRecord(songId: number): Promise<boolean> {
+export async function removeSongFromPlayRecord(songId: string): Promise<boolean> {
   try {
     await request.post('/api/playRecord/remove', { songId })
     return true
@@ -144,7 +144,7 @@ export async function getPlaylistDetail(id: number | string): Promise<Song[]> {
   return attachLyrics(data || [])
 }
 
-export async function addSongToPlaylist(id: number, playlistId: number): Promise<boolean> {
+export async function addSongToPlaylist(id: string, playlistId: string): Promise<boolean> {
   try {
     await request.post('/api/playlist/add-song', { id, playlistId })
     return true
@@ -153,7 +153,7 @@ export async function addSongToPlaylist(id: number, playlistId: number): Promise
   }
 }
 
-export async function removeSongFromPlaylist(id: number, playlistId: number): Promise<boolean> {
+export async function removeSongFromPlaylist(id: string, playlistId: string): Promise<boolean> {
   try {
     await request.post('/api/playlist/remove-song', { id, playlistId })
     return true
@@ -163,7 +163,7 @@ export async function removeSongFromPlaylist(id: number, playlistId: number): Pr
 }
 
 /** 播放失败后把歌曲降到歌单末尾，返回降序后的 sort 值供后续恢复时做乐观锁校验 */
-export async function demoteSongInPlaylist(id: number | string, playlistId: number): Promise<number | null> {
+export async function demoteSongInPlaylist(id: number | string, playlistId: string): Promise<number | null> {
   try {
     const res = await request.post<{ demotedSort: number }>('/api/playlist/demote-song', { id, playlistId })
     return res?.demotedSort ?? null
@@ -176,7 +176,7 @@ export async function demoteSongInPlaylist(id: number | string, playlistId: numb
 /** 播放成功后恢复被降序歌曲的原始排序位置，expectedSort 为乐观锁（不传则退化为无条件恢复） */
 export async function promoteSongInPlaylist(
   id: number | string,
-  playlistId: number,
+  playlistId: string,
   expectedSort?: number,
 ): Promise<void> {
   try {
@@ -187,14 +187,14 @@ export async function promoteSongInPlaylist(
 }
 
 /** 歌单拥有者手动调整歌曲顺序，list 为调整后的完整歌曲数组 */
-export async function sortPlaylistSongs(playlistId: number, list: Song[]): Promise<void> {
+export async function sortPlaylistSongs(playlistId: string, list: Song[]): Promise<void> {
   await request.post('/api/playlist/sort-song', {
     playlistId,
     list: list.map(song => ({ id: song.id })),
   })
 }
 
-export async function deletePlaylist(id: number): Promise<boolean> {
+export async function deletePlaylist(id: string): Promise<boolean> {
   try {
     await request.post('/api/playlist/delete', { id })
     return true
@@ -203,7 +203,7 @@ export async function deletePlaylist(id: number): Promise<boolean> {
   }
 }
 
-export async function deleteSubPlaylist(id: number): Promise<boolean> {
+export async function deleteSubPlaylist(id: string): Promise<boolean> {
   try {
     await request.post('/api/subPlaylist/delete', { id })
     return true
@@ -234,8 +234,8 @@ export async function createShareToken(type: 'song' | 'playlist', id: number | s
 }
 
 /** 解析分享 token */
-export async function resolveShareToken(token: string): Promise<{ type: 'song' | 'playlist', id: number }> {
-  return request.get<{ type: 'song' | 'playlist', id: number }>('/api/share/resolve', { params: { token } })
+export async function resolveShareToken(token: string): Promise<{ type: 'song' | 'playlist', id: string }> {
+  return request.get<{ type: 'song' | 'playlist', id: string }>('/api/share/resolve', { params: { token } })
 }
 
 /** 查询歌曲分享人数 */
@@ -263,7 +263,7 @@ export async function reportPlaylistShare(id: number | string): Promise<{ count:
 /** 评论列表；传 parentId 时返回该顶层评论下的回复 */
 export async function getSongComments(params: {
   songId: number | string
-  parentId?: number
+  parentId?: string
   sort?: 'default' | 'latest'
   page?: number
   pageSize?: number
@@ -280,18 +280,18 @@ export async function getSongCommentCount(songId: number | string): Promise<{ co
 export async function addSongComment(payload: {
   songId: number | string
   content: string
-  parentId?: number
+  parentId?: string
 }): Promise<SongComment> {
   return request.post<SongComment>('/api/song/comment', payload)
 }
 
 /** 点赞 / 取消点赞 */
-export async function toggleCommentLike(id: number): Promise<{ liked: boolean, likeCount: number }> {
+export async function toggleCommentLike(id: string): Promise<{ liked: boolean, likeCount: number }> {
   return request.post<{ liked: boolean, likeCount: number }>('/api/song/comment/like', { id })
 }
 
 /** 删除自己的评论（连同回复），返回删除条数 */
-export async function deleteSongComment(id: number): Promise<{ count: number }> {
+export async function deleteSongComment(id: string): Promise<{ count: number }> {
   return request.post<{ count: number }>('/api/song/comment/delete', { id })
 }
 
@@ -305,7 +305,7 @@ export async function getSongDetail(id: number | string): Promise<Song> {
 
 /** 后端解析出的封面主题色（worker 内自行解码图片，无第三方依赖） */
 export interface SongThemeColor {
-  id: number
+  id: string
   pic: string
   color: string
   rgb: [number, number, number]

@@ -163,8 +163,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:visible': [value: boolean]
-  'change': [payload: { id: number, liked?: boolean, likeCount?: number, messageCount?: number }]
-  'deleted': [id: number]
+  'change': [payload: { id: string, liked?: boolean, likeCount?: number, messageCount?: number }]
+  'deleted': [id: string]
   'closed': []
 }>()
 

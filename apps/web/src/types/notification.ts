@@ -2,7 +2,7 @@
 export type NotificationType = 'comment_reply' | 'wish_message' | 'user_message' | 'admin_message' | 'admin_reply'
 
 export interface UserNotification {
-  id: number
+  id: string
   type: NotificationType
   /** 触发者 users.id */
   senderId: string
@@ -13,11 +13,11 @@ export interface UserNotification {
   /** 回复 / 留言内容 */
   content: string
   /** comment_reply 时为 song_id，wish_message 时为 wish_id */
-  targetId: number
+  targetId: string
   /** 歌曲名 / 心愿内容摘要 */
   targetTitle: string
   /** comment_reply 时为被回复评论的 id，用于"在通知上直接回复"时作为 parentId */
-  refId?: number
+  refId?: string
   /** comment_reply 时被回复的那条评论原文，用于展示「回复的对象」 */
   refContent?: string
   read: boolean

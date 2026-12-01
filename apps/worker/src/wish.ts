@@ -1,6 +1,7 @@
 import { requireActiveUser, requireAdmin } from './auth'
 import { toEpochMs } from './comment'
 import { jsonResp } from './http'
+import { decodeId, encodeId, ID_KIND } from './id'
 import { clearNotifications, pushNotification } from './notify'
 
 // ==================== 心愿墙 ====================
@@ -23,8 +24,8 @@ export async function getUserIdentity(env, userId) {
 /** 心愿行 → 前端结构 */
 export function mapWishRow(row, userId) {
   return {
-    id: row.id,
-    userId: String(row.user_id),
+    id: encodeId(ID_KIND.wish, row.id),
+    userId: encodeId(ID_KIND.user, row.user_id),
     nickname: row.nickname || '',
     avatar: row.avatar || '',
     vipLevel: Number(row.vip_level) || 0,
@@ -40,9 +41,9 @@ export function mapWishRow(row, userId) {
 /** 留言行 → 前端结构 */
 export function mapWishMessageRow(row, userId) {
   return {
-    id: row.id,
-    wishId: row.wish_id,
-    userId: String(row.user_id),
+    id: encodeId(ID_KIND.wishMessage, row.id),
+    wishId: encodeId(ID_KIND.wish, row.wish_id),
+    userId: encodeId(ID_KIND.user, row.user_id),
     nickname: row.nickname || '',
     avatar: row.avatar || '',
     vipLevel: Number(row.vip_level) || 0,
@@ -111,8 +112,8 @@ export async function handleAddWish(request, env) {
     code: 200,
     msg: '许愿成功',
     data: {
-      id: result.meta?.last_row_id,
-      userId: String(userId),
+      id: encodeId(ID_KIND.wish, result.meta?.last_row_id),
+      userId: encodeId(ID_KIND.user, userId),
       nickname: identity.nickname,
       avatar: identity.avatar,
       vipLevel: identity.vipLevel,
@@ -134,7 +135,7 @@ export async function handleToggleWishLike(request, env) {
     return jsonResp({ code: 401, msg: '登录后才能点赞' }, 401)
   }
   const body = await request.json().catch(() => ({}))
-  const id = Number(body.id)
+  const id = decodeId(ID_KIND.wish, body.id)
   if (!id) {
     return jsonResp({ code: 400, msg: '参数错误' })
   }
@@ -165,7 +166,7 @@ export async function handleToggleWishLike(request, env) {
 export async function handleGetWishMessages(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)
   if (errResp) return errResp
-  const wishId = Number(new URL(request.url).searchParams.get('wishId'))
+  const wishId = decodeId(ID_KIND.wish, new URL(request.url).searchParams.get('wishId'))
   if (!wishId) {
     return jsonResp({ code: 400, msg: '参数错误' })
   }
@@ -195,7 +196,7 @@ export async function handleAddWishMessage(request, env) {
     return jsonResp({ code: 401, msg: '登录后才能留言' }, 401)
   }
   const body = await request.json().catch(() => ({}))
-  const wishId = Number(body.wishId)
+  const wishId = decodeId(ID_KIND.wish, body.wishId)
   const content = String(body.content || '').trim()
   if (!wishId || !content) {
     return jsonResp({ code: 400, msg: '留言内容不能为空' })
@@ -232,9 +233,9 @@ export async function handleAddWishMessage(request, env) {
     code: 200,
     msg: '留言成功',
     data: {
-      id: result.meta?.last_row_id,
-      wishId,
-      userId: String(userId),
+      id: encodeId(ID_KIND.wishMessage, result.meta?.last_row_id),
+      wishId: encodeId(ID_KIND.wish, wishId),
+      userId: encodeId(ID_KIND.user, userId),
       nickname: identity.nickname,
       avatar: identity.avatar,
       vipLevel: identity.vipLevel,
@@ -252,7 +253,7 @@ export async function handleDeleteWish(request, env) {
   if (!adminId)
     return jsonResp({ code: 403, msg: '无管理员权限' }, 403)
   const body = await request.json().catch(() => ({}))
-  const id = Number(body.id)
+  const id = decodeId(ID_KIND.wish, body.id)
   if (!id)
     return jsonResp({ code: 400, msg: '参数错误' })
   const DB = env.DB

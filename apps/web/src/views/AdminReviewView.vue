@@ -271,7 +271,7 @@ const maxDate = new Date()
 
 const list = ref<RegistrationItem[]>([])
 const loading = ref(false)
-const actingId = ref<number | null>(null)
+const actingId = ref<string | null>(null)
 
 const rejectVisible = ref(false)
 const rejectTarget = ref<RegistrationItem | null>(null)

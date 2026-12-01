@@ -42,7 +42,7 @@ export async function shareSong(song: Song | null | undefined): Promise<number |
 }
 
 /** 分享歌单：复制「歌单名 + 链接」，成功后上报分享人数并返回最新人数 */
-export async function sharePlaylist(playlist: { id: number, name: string } | null | undefined): Promise<number | null> {
+export async function sharePlaylist(playlist: { id: string, name: string } | null | undefined): Promise<number | null> {
   if (!playlist?.id) {
     showToast('暂无可分享歌单')
     return null

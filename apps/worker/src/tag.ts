@@ -1,5 +1,6 @@
 import { requireActiveUser, requireAdmin } from './auth'
 import { jsonResp } from './http'
+import { decodeId, encodeId, ID_KIND } from './id'
 
 export function normalizeTag(raw) {
   const tag = String(raw || '').replace(/\s+/g, ' ').trim()
@@ -30,7 +31,7 @@ export async function handleGetSongTags(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)
   if (errResp) return errResp
   const url = new URL(request.url)
-  const songId = Number(url.searchParams.get('songId') || url.searchParams.get('id'))
+  const songId = decodeId(ID_KIND.song, url.searchParams.get('songId') || url.searchParams.get('id'))
   if (!songId) return jsonResp({ code: 400, msg: 'songId不能为空' })
 
   const { results } = await env.DB.prepare(
@@ -57,7 +58,7 @@ export async function handleAddSongTag(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)
   if (errResp) return errResp
   const body = await request.json().catch(() => ({}))
-  const songId = Number(body.songId)
+  const songId = decodeId(ID_KIND.song, body.songId)
   const tag = normalizeTag(body.tag)
   if (!songId) return jsonResp({ code: 400, msg: 'songId不能为空' })
   if (!tag) return jsonResp({ code: 400, msg: '标签需为 1-12 个字符' })
@@ -81,7 +82,7 @@ export async function handleDeleteSongTag(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)
   if (errResp) return errResp
   const body = await request.json().catch(() => ({}))
-  const songId = Number(body.songId)
+  const songId = decodeId(ID_KIND.song, body.songId)
   const tag = normalizeTag(body.tag)
   if (!songId || !tag) return jsonResp({ code: 400, msg: '参数不完整' })
 
@@ -128,7 +129,12 @@ export async function handleAdminListSongTags(request, env) {
   return jsonResp({
     code: 200,
     data: {
-      list: results || [],
+      list: (results || []).map(row => ({
+        ...row,
+        id: encodeId(ID_KIND.songTag, row.id),
+        song_id: encodeId(ID_KIND.song, row.song_id),
+        user_id: encodeId(ID_KIND.user, row.user_id),
+      })),
       total: Number(totalRow?.total) || 0,
       page,
       pageSize,
@@ -142,7 +148,7 @@ export async function handleAdminDeleteSongTag(request, env) {
   if (!adminId)
     return jsonResp({ code: 403, msg: '无管理员权限' }, 403)
   const body = await request.json().catch(() => ({}))
-  const id = Number(body.id)
+  const id = decodeId(ID_KIND.songTag, body.id)
   if (!id) return jsonResp({ code: 400, msg: '参数不完整' })
   await env.DB.prepare('DELETE FROM song_tag WHERE id = ?').bind(id).run()
   return jsonResp({ code: 200, msg: '已删除' })

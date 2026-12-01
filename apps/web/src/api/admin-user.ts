@@ -4,9 +4,9 @@ import { request } from '@/utils/request'
 export type BanDays = 0 | 7 | 30 | 90 | 180 | 365
 
 export interface AdminUserItem {
-  id: number
-  /** 用户 id 的 base64 展示串 */
-  id_code: string
+  id: string
+  /** 兼容旧字段：与 id 相同的编码串 */
+  id_code?: string
   username: string
   nickname: string
   avatar_url: string
@@ -51,22 +51,22 @@ export function getAdminUsers(filter: UserFilter = {}) {
 }
 
 /** 管理员：封禁用户（days = 0 永久） */
-export function banUser(id: number, reason?: string, days: number = 0) {
+export function banUser(id: string, reason?: string, days: number = 0) {
   return request.post<void>('/api/admin/user/ban', { id, reason, days })
 }
 
 /** 管理员：解封用户 */
-export function unbanUser(id: number) {
+export function unbanUser(id: string) {
   return request.post<void>('/api/admin/user/unban', { id })
 }
 
 /** 管理员：重置密码，可指定新密码（默认 123456） */
-export function resetUserPassword(id: number, password?: string) {
+export function resetUserPassword(id: string, password?: string) {
   return request.post<{ password: string }>('/api/admin/user/reset-password', { id, password })
 }
 
 /** 管理员：删除用户（级联清理） */
-export function deleteUser(id: number) {
+export function deleteUser(id: string) {
   return request.post<void>('/api/admin/user/delete', { id })
 }
 

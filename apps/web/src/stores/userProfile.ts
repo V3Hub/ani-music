@@ -8,8 +8,8 @@ import { ref } from 'vue'
 import { useUserStore } from './user'
 
 export const useUserProfileStore = defineStore('userProfile', () => {
-  /** 用户 id（仅登录后有值） */
-  const id = ref(0)
+  /** 用户 id（编码串，仅登录后有值） */
+  const id = ref('')
   const username = ref('')
   const nickname = ref('')
   /** 原样保存数据库里的头像值（base64 / data URL），展示时交给 resolveAvatar */
@@ -20,7 +20,7 @@ export const useUserProfileStore = defineStore('userProfile', () => {
   const vipLevel = ref(0)
 
   function applyProfile(profile?: UserProfile | null) {
-    id.value = profile?.id || 0
+    id.value = profile?.id || ''
     username.value = profile?.username || ''
     nickname.value = profile?.nickname || ''
     avatar.value = profile?.avatar || ''

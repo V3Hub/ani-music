@@ -1,4 +1,5 @@
 import { jsonResp } from './http'
+import { decodeId, encodeId, ID_KIND } from './id'
 
 export const themeColorCache = new Map()
 export const FALLBACK_PALETTE = ['#7a3b3b', '#3b5a7a', '#4c3b7a', '#7a6a3b', '#3b7a5a', '#7a3b6a']
@@ -11,8 +12,8 @@ export const FALLBACK_PALETTE = ['#7a3b3b', '#3b5a7a', '#4c3b7a', '#7a6a3b', '#3
  */
 export async function handleUpdateSongMeta(request, env) {
   const body = await request.json().catch(() => ({}))
-  const id = body.id
-  if (id === undefined || id === null || id === '') return jsonResp({ code: 400, msg: 'id不能为空' })
+  const id = decodeId(ID_KIND.song, body.id)
+  if (!id) return jsonResp({ code: 400, msg: 'id不能为空' })
 
   const DB = env.DB
   const song = await DB.prepare('SELECT id, duration FROM songs WHERE id = ?').bind(id).first()
@@ -35,7 +36,7 @@ export async function handleUpdateSongMeta(request, env) {
     updated = true
   }
 
-  return jsonResp({ code: 200, msg: updated ? '上报成功' : '无需更新', data: { id } })
+  return jsonResp({ code: 200, msg: updated ? '上报成功' : '无需更新', data: { id: encodeId(ID_KIND.song, id) } })
 }
 
 /**
@@ -45,11 +46,11 @@ export async function handleUpdateSongMeta(request, env) {
  */
 export async function handleGetSongThemeColor(request, env) {
   const url = new URL(request.url)
-  const id = url.searchParams.get('id') || ''
+  const id = decodeId(ID_KIND.song, url.searchParams.get('id'))
   if (!id) return jsonResp({ code: 400, msg: 'id不能为空' })
 
-  if (themeColorCache.has(id)) {
-    return jsonResp({ code: 200, msg: '请求成功', data: themeColorCache.get(id) })
+  if (themeColorCache.has(String(id))) {
+    return jsonResp({ code: 200, msg: '请求成功', data: themeColorCache.get(String(id)) })
   }
 
   const row = await env.DB.prepare('SELECT id, cover_url, theme_color FROM songs WHERE id = ?').bind(id).first()
@@ -59,9 +60,9 @@ export async function handleGetSongThemeColor(request, env) {
 
   // 库里已有客户端上报的主题色：直接复用，省掉封面下载 + 解码
   if (row.theme_color) {
-    const data = { id: row.id, pic, color: row.theme_color, rgb: hexToRgb(row.theme_color), fallback: false }
+    const data = { id: encodeId(ID_KIND.song, row.id), pic, color: row.theme_color, rgb: hexToRgb(row.theme_color), fallback: false }
     if (themeColorCache.size > 500) themeColorCache.clear()
-    themeColorCache.set(id, data)
+    themeColorCache.set(String(id), data)
     return jsonResp({ code: 200, msg: '请求成功', data })
   }
 
@@ -75,11 +76,11 @@ export async function handleGetSongThemeColor(request, env) {
     fallback = true
   }
 
-  const data = { id: row.id, pic, color, rgb: hexToRgb(color), fallback }
+  const data = { id: encodeId(ID_KIND.song, row.id), pic, color, rgb: hexToRgb(color), fallback }
   // 失败结果不缓存，下次重试；成功结果按 isolate 缓存
   if (!fallback) {
     if (themeColorCache.size > 500) themeColorCache.clear()
-    themeColorCache.set(id, data)
+    themeColorCache.set(String(id), data)
   }
   return jsonResp({ code: 200, msg: '请求成功', data })
 }

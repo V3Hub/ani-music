@@ -1,5 +1,6 @@
 import { requireActiveUser, requireAdmin } from './auth'
 import { jsonResp } from './http'
+import { decodeId, encodeId, ID_KIND } from './id'
 import { clearNotifications, pushNotification } from './notify'
 import { getUserIdentity } from './wish'
 
@@ -21,14 +22,14 @@ export function toEpochMs(value) {
 
 export function mapCommentRow(row, liked, currentUserId) {
   return {
-    id: row.id,
-    songId: row.song_id,
-    userId: row.user_id,
+    id: encodeId(ID_KIND.comment, row.id),
+    songId: encodeId(ID_KIND.song, row.song_id),
+    userId: encodeId(ID_KIND.user, row.user_id),
     nickname: row.nickname || '',
     avatar: row.avatar || '',
     vipLevel: Number(row.vip_level) || 0,
     content: row.content,
-    parentId: row.parent_id,
+    parentId: row.parent_id ? encodeId(ID_KIND.comment, row.parent_id) : '',
     likeCount: row.like_count,
     replyCount: row.reply_count || 0,
     liked: !!liked,
@@ -42,8 +43,8 @@ export async function handleGetComments(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)
   if (errResp) return errResp
   const url = new URL(request.url)
-  const songId = Number(url.searchParams.get('songId'))
-  const parentId = Number(url.searchParams.get('parentId') || 0)
+  const songId = decodeId(ID_KIND.song, url.searchParams.get('songId'))
+  const parentId = decodeId(ID_KIND.comment, url.searchParams.get('parentId'))
   const sort = url.searchParams.get('sort') === 'latest' ? 'latest' : 'default'
   const page = Math.max(1, Number(url.searchParams.get('page')) || 1)
   const pageSize = Math.min(50, Math.max(1, Number(url.searchParams.get('pageSize')) || COMMENT_PAGE_SIZE))
@@ -95,7 +96,7 @@ export async function handleGetComments(request, env) {
 
 /** 评论总数 GET /api/song/comment/count?songId=1（含回复） */
 export async function handleGetCommentCount(request, env) {
-  const songId = Number(new URL(request.url).searchParams.get('songId'))
+  const songId = decodeId(ID_KIND.song, new URL(request.url).searchParams.get('songId'))
   if (!songId) {
     return jsonResp({ code: 400, msg: '参数错误' })
   }
@@ -111,9 +112,9 @@ export async function handleAddComment(request, env) {
     return jsonResp({ code: 401, msg: '登录后才能评论' }, 401)
   }
   const body = await request.json().catch(() => ({}))
-  const songId = Number(body.songId)
+  const songId = decodeId(ID_KIND.song, body.songId)
   const content = String(body.content || '').trim()
-  let parentId = Number(body.parentId) || 0
+  let parentId = decodeId(ID_KIND.comment, body.parentId)
   /** 被回复评论的作者，用于站内通知 */
   let replyToUserId = ''
   if (!songId || !content) {
@@ -149,21 +150,21 @@ export async function handleAddComment(request, env) {
       content,
       targetId: songId,
       targetTitle: songRow?.title || '',
-      refId: Number(body.parentId) || 0,
+      refId: decodeId(ID_KIND.comment, body.parentId),
     })
   }
   return jsonResp({
     code: 200,
     msg: '评论成功',
     data: {
-      id: result.meta?.last_row_id,
-      songId,
-      userId: String(userId),
+      id: encodeId(ID_KIND.comment, result.meta?.last_row_id),
+      songId: encodeId(ID_KIND.song, songId),
+      userId: encodeId(ID_KIND.user, userId),
       nickname: identity.nickname,
       avatar: identity.avatar,
       vipLevel: identity.vipLevel,
       content,
-      parentId,
+      parentId: parentId ? encodeId(ID_KIND.comment, parentId) : '',
       likeCount: 0,
       replyCount: 0,
       liked: false,
@@ -181,7 +182,7 @@ export async function handleToggleCommentLike(request, env) {
     return jsonResp({ code: 401, msg: '登录后才能点赞' }, 401)
   }
   const body = await request.json().catch(() => ({}))
-  const id = Number(body.id)
+  const id = decodeId(ID_KIND.comment, body.id)
   if (!id) {
     return jsonResp({ code: 400, msg: '参数错误' })
   }
@@ -214,7 +215,7 @@ export async function handleDeleteComment(request, env) {
     return jsonResp({ code: 401, msg: '登录后才能删除评论' }, 401)
   }
   const body = await request.json().catch(() => ({}))
-  const id = Number(body.id)
+  const id = decodeId(ID_KIND.comment, body.id)
   if (!id) {
     return jsonResp({ code: 400, msg: '参数错误' })
   }

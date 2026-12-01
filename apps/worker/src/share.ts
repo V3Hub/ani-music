@@ -1,6 +1,7 @@
 import { requireActiveUser } from './auth'
 import { APP_CONFIG } from './config'
 import { jsonResp } from './http'
+import { decodeId, encodeId, ID_KIND } from './id'
 
 export const SHARE_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
 export const SHARE_PAYLOAD_LEN = 4
@@ -71,7 +72,8 @@ export async function parseShareToken(token) {
 export async function handleCreateShareToken(request) {
   const url = new URL(request.url)
   const type = url.searchParams.get('type')
-  const id = Number(url.searchParams.get('id'))
+  const kind = type === 'playlist' ? ID_KIND.playlist : type === 'song' ? ID_KIND.song : null
+  const id = kind ? decodeId(kind, url.searchParams.get('id')) : 0
   if ((type !== 'song' && type !== 'playlist') || !id) {
     return jsonResp({ code: 400, msg: '参数错误' })
   }
@@ -89,7 +91,11 @@ export async function handleResolveShareToken(request) {
   if (!parsed) {
     return jsonResp({ code: 400, msg: '分享链接无效或已失效' })
   }
-  return jsonResp({ code: 200, msg: '解析分享 token 成功', data: parsed })
+  return jsonResp({
+    code: 200,
+    msg: '解析分享 token 成功',
+    data: { type: parsed.type, id: encodeId(parsed.type === 'playlist' ? ID_KIND.playlist : ID_KIND.song, parsed.id) },
+  })
 }
 
 /**
@@ -100,7 +106,7 @@ export async function handleResolveShareToken(request) {
 
 /** 查询歌曲分享人数 GET /api/song/share?id=1 */
 export async function handleGetSongShareCount(request, env) {
-  const id = Number(new URL(request.url).searchParams.get('id'))
+  const id = decodeId(ID_KIND.song, new URL(request.url).searchParams.get('id'))
   if (!id) {
     return jsonResp({ code: 400, msg: '参数错误' })
   }
@@ -113,7 +119,7 @@ export async function handleReportSongShare(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)
   if (errResp) return errResp
   const body = await request.json().catch(() => ({}))
-  const id = Number(body && body.id)
+  const id = decodeId(ID_KIND.song, body && body.id)
   if (!id) {
     return jsonResp({ code: 400, msg: '参数错误' })
   }
@@ -126,7 +132,7 @@ export async function handleReportSongShare(request, env) {
 
 /** 查询歌单分享人数 GET /api/playlist/share?id=1 */
 export async function handleGetPlaylistShareCount(request, env) {
-  const id = Number(new URL(request.url).searchParams.get('id'))
+  const id = decodeId(ID_KIND.playlist, new URL(request.url).searchParams.get('id'))
   if (!id) {
     return jsonResp({ code: 400, msg: '参数错误' })
   }
@@ -139,7 +145,7 @@ export async function handleReportPlaylistShare(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)
   if (errResp) return errResp
   const body = await request.json().catch(() => ({}))
-  const id = Number(body && body.id)
+  const id = decodeId(ID_KIND.playlist, body && body.id)
   if (!id) {
     return jsonResp({ code: 400, msg: '参数错误' })
   }

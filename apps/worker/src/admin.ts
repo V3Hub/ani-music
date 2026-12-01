@@ -2,29 +2,8 @@ import { isBanActive, requireAdmin } from './auth'
 import { APP_CONFIG } from './config'
 import { deleteUserCascade } from './db'
 import { jsonResp } from './http'
+import { decodeId, encodeId, ID_KIND } from './id'
 import { sha256Hex } from './user'
-
-/** 用户 id → base64 展示串（与音源 id 的展示形式保持一致） */
-function encodeUserId(id) {
-  return btoa(String(id))
-}
-
-/**
- * 把搜索词解析成用户 id：
- * 支持 base64（如 MTEyNzA4MjE=）和纯数字两种写法，其余返回 0
- */
-function decodeUserId(keyword) {
-  if (/^\d+$/.test(keyword))
-    return Number(keyword)
-  try {
-    const normalized = keyword.replace(/-/g, '+').replace(/_/g, '/')
-    const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')
-    const decoded = atob(padded)
-    return /^\d+$/.test(decoded) ? Number(decoded) : 0
-  } catch {
-    return 0
-  }
-}
 
 export async function handleAdminListUsers(request, env) {
   const adminId = await requireAdmin(request, env)
@@ -48,8 +27,8 @@ export async function handleAdminListUsers(request, env) {
     const like = `%${keyword}%`
     const conditions = ['username LIKE ?', 'nickname LIKE ?', 'phone LIKE ?', 'email LIKE ?']
     const args: Array<string | number> = [like, like, like, like]
-    // 搜索词能解析成 id（base64 或纯数字）时，额外按 id 精确匹配
-    const idMatch = decodeUserId(keyword)
+    // 搜索词能解析成用户 id 时，额外按 id 精确匹配
+    const idMatch = decodeId(ID_KIND.user, keyword)
     if (idMatch > 0) {
       conditions.push('id = ?')
       args.push(idMatch)
@@ -88,8 +67,7 @@ export async function handleAdminListUsers(request, env) {
   }
 
   const list = rows.map(row => ({
-    id: row.id,
-    id_code: encodeUserId(row.id),
+    id: encodeId(ID_KIND.user, row.id),
     username: row.username || '',
     nickname: row.nickname || '',
     avatar_url: row.avatar_url || '',
@@ -120,7 +98,7 @@ export async function handleAdminBanUser(request, env) {
   if (!adminId)
     return jsonResp({ code: 403, msg: '无管理员权限' }, 403)
   const body = await request.json().catch(() => ({}))
-  const id = Number(body.id) || 0
+  const id = decodeId(ID_KIND.user, body.id)
   if (!id || id === Number(adminId))
     return jsonResp({ code: 400, msg: '参数错误' })
   const reason = String(body.reason || '').trim()
@@ -145,7 +123,7 @@ export async function handleAdminUnbanUser(request, env) {
   if (!adminId)
     return jsonResp({ code: 403, msg: '无管理员权限' }, 403)
   const body = await request.json().catch(() => ({}))
-  const id = Number(body.id) || 0
+  const id = decodeId(ID_KIND.user, body.id)
   if (!id)
     return jsonResp({ code: 400, msg: '参数错误' })
 
@@ -239,7 +217,7 @@ export async function handleAdminResetPassword(request, env) {
   if (!adminId)
     return jsonResp({ code: 403, msg: '无管理员权限' }, 403)
   const body = await request.json().catch(() => ({}))
-  const id = Number(body.id) || 0
+  const id = decodeId(ID_KIND.user, body.id)
   if (!id)
     return jsonResp({ code: 400, msg: '参数错误' })
 
@@ -261,7 +239,7 @@ export async function handleAdminDeleteUser(request, env) {
   if (!adminId)
     return jsonResp({ code: 403, msg: '无管理员权限' }, 403)
   const body = await request.json().catch(() => ({}))
-  const id = Number(body.id) || 0
+  const id = decodeId(ID_KIND.user, body.id)
   if (!id || id === Number(adminId))
     return jsonResp({ code: 400, msg: '不能删除自己' })
 
@@ -311,7 +289,14 @@ export async function handleAdminListRegistrations(request, env) {
             reject_reason, create_time, review_time
      FROM registration_request ${where} ORDER BY id DESC LIMIT 200`,
   ).bind(...binds).all()
-  return jsonResp({ code: 200, data: results || [] })
+  return jsonResp({
+    code: 200,
+    data: (results || []).map(row => ({
+      ...row,
+      id: encodeId(ID_KIND.registration, row.id),
+      user_id: encodeId(ID_KIND.user, row.user_id),
+    })),
+  })
 }
 
 /**
@@ -324,7 +309,7 @@ export async function handleAdminReviewRegistration(request, env) {
   if (!adminId)
     return jsonResp({ code: 403, msg: '无管理员权限' }, 403)
   const body = await request.json().catch(() => ({}))
-  const id = Number(body.id)
+  const id = decodeId(ID_KIND.registration, body.id)
   const action = String(body.action || '')
   const rejectReason = String(body.rejectReason || '').trim()
   if (!id || !['approve', 'reject'].includes(action)) {
@@ -408,7 +393,7 @@ export async function handleAdminSetVipLevel(request, env) {
     `INSERT INTO vip_record (user_id, from_level, to_level, change_type, remark, operator_id, create_time)
      VALUES (?, ?, ?, 'admin', ?, ?, DATETIME('now'))`,
   ).bind(user.id, fromLevel, level, remark || `管理员调整等级 VIP${fromLevel} → VIP${level}`, adminId).run()
-  return jsonResp({ code: 200, msg: `已调整为 VIP${level}`, data: { userId: user.id, vipLevel: level } })
+  return jsonResp({ code: 200, msg: `已调整为 VIP${level}`, data: { userId: encodeId(ID_KIND.user, user.id), vipLevel: level } })
 }
 
 /** 管理员：用户 VIP 变更记录 GET /api/admin/user/vip-records?username=xxx */
@@ -427,7 +412,7 @@ export async function handleAdminVipRecords(request, env) {
     `SELECT id, from_level, to_level, change_type, remark, create_time
      FROM vip_record WHERE user_id = ? ORDER BY id DESC LIMIT 50`,
   ).bind(user.id).all()
-  return jsonResp({ code: 200, data: results || [] })
+  return jsonResp({ code: 200, data: (results || []).map(row => ({ ...row, id: encodeId(ID_KIND.vipRecord, row.id) })) })
 }
 
 /**

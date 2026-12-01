@@ -29,7 +29,7 @@ export function getAdminSongTags(query: AdminSongTagQuery = {}) {
 }
 
 /** 管理员：删除单条标签 */
-export function deleteAdminSongTag(id: number) {
+export function deleteAdminSongTag(id: string) {
   return request.post<null>('/api/admin/song-tag/delete', { id })
 }
 

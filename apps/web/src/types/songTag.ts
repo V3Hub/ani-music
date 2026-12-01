@@ -15,10 +15,10 @@ export interface HotSongTagItem {
 
 /** 管理员标签列表条目 */
 export interface AdminSongTagItem {
-  id: number
-  song_id: number
+  id: string
+  song_id: string
   tag: string
-  user_id: number
+  user_id: string
   username?: string
   /** 歌曲信息（关联 songs 表） */
   title?: string

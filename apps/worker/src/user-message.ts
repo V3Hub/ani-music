@@ -1,9 +1,21 @@
 import { requireActiveUser } from './auth'
 import { jsonResp } from './http'
+import { decodeId, encodeId, ID_KIND } from './id'
 import { pushNotification } from './notify'
 import { getUserIdentity } from './wish'
 
 export const USER_MESSAGE_MAX_LENGTH = 200
+
+/** direct_message 行 → 前端结构 */
+function mapMessageRow(row) {
+  return {
+    id: encodeId(ID_KIND.message, row.id),
+    parent_id: row.parent_id ? encodeId(ID_KIND.message, row.parent_id) : '',
+    from_user_id: encodeId(ID_KIND.user, row.from_user_id),
+    content: row.content,
+    create_time: row.create_time,
+  }
+}
 
 /** 给他人留言 POST /api/user/message { userId, content }：写入对方的站内通知 */
 export async function handleSendUserMessage(request, env) {
@@ -12,7 +24,7 @@ export async function handleSendUserMessage(request, env) {
   if (!userId)
     return jsonResp({ code: 401, msg: '登录后才能留言' }, 401)
   const body = await request.json().catch(() => ({}))
-  const targetId = Number(body.userId)
+  const targetId = decodeId(ID_KIND.user, body.userId)
   const content = String(body.content || '').trim()
   if (!targetId || !content)
     return jsonResp({ code: 400, msg: '留言内容不能为空' })
@@ -40,7 +52,7 @@ export async function handleSendUserMessage(request, env) {
     targetId: info.lastInsertRowid,
     targetTitle: '留言',
   })
-  return jsonResp({ code: 200, msg: '留言已送达', data: { id: info.lastInsertRowid } })
+  return jsonResp({ code: 200, msg: '留言已送达', data: { id: encodeId(ID_KIND.message, info.lastInsertRowid) } })
 }
 
 /**
@@ -53,7 +65,7 @@ export async function handleGetUserMessages(request, env) {
   if (!userId)
     return jsonResp({ code: 401, msg: '请先登录' }, 401)
 
-  const targetId = Number(new URL(request.url).searchParams.get('userId')) || 0
+  const targetId = decodeId(ID_KIND.user, new URL(request.url).searchParams.get('userId'))
   if (!targetId)
     return jsonResp({ code: 400, msg: '参数错误' })
 
@@ -89,11 +101,8 @@ export async function handleGetUserMessages(request, env) {
     code: 200,
     msg: '获取成功',
     data: messages.map(item => ({
-      id: item.id,
-      from_user_id: String(item.from_user_id),
-      content: item.content,
-      create_time: item.create_time,
-      replies: replyMap.get(Number(item.id)) || [],
+      ...mapMessageRow(item),
+      replies: (replyMap.get(Number(item.id)) || []).map(mapMessageRow),
     })),
   })
 }
@@ -106,7 +115,7 @@ export async function handleReplyUserMessage(request, env) {
     return jsonResp({ code: 401, msg: '请先登录' }, 401)
 
   const body = await request.json().catch(() => ({}))
-  const messageId = Number(body.messageId) || 0
+  const messageId = decodeId(ID_KIND.message, body.messageId)
   const content = String(body.content || '').trim()
   if (!messageId || !content)
     return jsonResp({ code: 400, msg: '回复内容不能为空' })
@@ -150,7 +159,7 @@ export async function handleDeleteUserMessage(request, env) {
     return jsonResp({ code: 401, msg: '请先登录' }, 401)
 
   const body = await request.json().catch(() => ({}))
-  const id = Number(body.id) || 0
+  const id = decodeId(ID_KIND.message, body.id)
   if (!id)
     return jsonResp({ code: 400, msg: '参数错误' })
 

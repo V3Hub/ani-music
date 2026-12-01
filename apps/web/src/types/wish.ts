@@ -1,6 +1,6 @@
 /** 心愿墙：单条心愿 */
 export interface Wish {
-  id: number
+  id: string
   userId: string
   /** 作者昵称（后端 users 表关联） */
   nickname?: string
@@ -18,8 +18,8 @@ export interface Wish {
 
 /** 心愿留言 */
 export interface WishMessage {
-  id: number
-  wishId: number
+  id: string
+  wishId: string
   userId: string
   /** 留言者昵称 */
   nickname?: string

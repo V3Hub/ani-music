@@ -14,7 +14,7 @@ import { request } from '@/utils/request'
 let pendingBootstrap: Promise<string | null> | null = null
 
 /** 账号密码登录：account 支持用户名 / 手机号 / 邮箱；命中多个账号时传 userId 指定登录哪一个 */
-export function login(account: string, password: string, userId?: number) {
+export function login(account: string, password: string, userId?: string) {
   return request.post<LoginResponse>('/api/user/login', { account, password, userId })
 }
 
@@ -48,18 +48,18 @@ export function getAdminRegistrations(query: string | AdminRegistrationQuery = '
 }
 
 /** 管理员：审批通过 / 拒绝 */
-export function reviewRegistration(id: number, action: 'approve' | 'reject', rejectReason?: string) {
+export function reviewRegistration(id: string, action: 'approve' | 'reject', rejectReason?: string) {
   return request.post<null>('/api/admin/registration/review', { id, action, rejectReason })
 }
 
 /** 管理员：调整用户 VIP 等级（1-9），变更自动写入 vip_record */
 export function setUserVipLevel(username: string, level: number, remark?: string) {
-  return request.post<{ userId: number, vipLevel: number }>('/api/admin/user/vip-level', { username, level, remark })
+  return request.post<{ userId: string, vipLevel: number }>('/api/admin/user/vip-level', { username, level, remark })
 }
 
 /** VIP 变更记录条目 */
 export interface VipRecord {
-  id: number
+  id: string
   from_level: number
   to_level: number
   change_type: string
@@ -89,7 +89,7 @@ export function changePassword(payload: { oldPassword: string, newPassword: stri
 
 /** 他人公开资料（不含手机号 / 邮箱等隐私信息） */
 export interface PublicUserProfile {
-  id: number
+  id: string
   nickname: string
   avatar: string
   vipLevel: number
@@ -110,13 +110,13 @@ export function getPublicUserProfile(id: string | number) {
 
 /** 给其他用户留言（同时写入双方的留言记录） */
 export function sendUserMessage(userId: string | number, content: string) {
-  return request.post<{ id: number } | null>('/api/user/message', { userId, content })
+  return request.post<{ id: string } | null>('/api/user/message', { userId, content })
 }
 
 /** 双方留言记录中的一条回复 */
 export interface UserMessageReply {
-  id: number
-  parent_id: number
+  id: string
+  parent_id: string
   from_user_id: string
   content: string
   create_time: string
@@ -124,7 +124,7 @@ export interface UserMessageReply {
 
 /** 一条顶层留言（含其下回复） */
 export interface UserMessageItem {
-  id: number
+  id: string
   from_user_id: string
   content: string
   create_time: string
@@ -137,12 +137,12 @@ export function getUserMessages(userId: string | number) {
 }
 
 /** 回复别人给你的留言 */
-export function replyUserMessage(messageId: number, content: string) {
+export function replyUserMessage(messageId: string, content: string) {
   return request.post<null>('/api/user/message/reply', { messageId, content })
 }
 
 /** 删除自己发出的留言（连带回复） */
-export function deleteUserMessage(id: number) {
+export function deleteUserMessage(id: string) {
   return request.post<null>('/api/user/message/delete', { id })
 }
 

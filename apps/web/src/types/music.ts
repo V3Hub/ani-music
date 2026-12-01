@@ -39,14 +39,14 @@ export type PlayMode = 'list' | 'loop'
 
 /** 歌单项（用户创建 / 发现推荐） */
 export interface PlaylistItem {
-  id: number
+  id: string
   name: string
   desc?: string
   pic?: string
   count?: number
   subscribe_count?: number
   owner?: boolean
-  user_id?: number
+  user_id?: string
   /** 歌单作者昵称（后端 users 表关联） */
   nickname?: string
   /** 歌单作者头像（base64 / data URL） */
@@ -61,8 +61,8 @@ export interface PlaylistItem {
 
 /** 歌曲评论 */
 export interface SongComment {
-  id: number
-  songId: number
+  id: string
+  songId: string
   /** 评论者标识（后端由登录 token 生成） */
   userId: string
   /** 评论者昵称（后端 users 表关联） */
@@ -72,8 +72,8 @@ export interface SongComment {
   /** 评论者 VIP 等级：0 非会员，1-9 永久 VIP */
   vipLevel?: number
   content: string
-  /** 顶层评论为 0，回复为所属顶层评论 id */
-  parentId: number
+  /** 顶层评论为空串，回复为所属顶层评论 id */
+  parentId: string
   likeCount: number
   /** 回复数量（仅顶层评论有值） */
   replyCount: number

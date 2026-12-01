@@ -202,7 +202,7 @@ import { usePlayerStore } from '@/stores/player'
 import { useUserStore } from '@/stores/user'
 import { useUserProfileStore } from '@/stores/userProfile'
 import { LOGIN_RETURN_OWNER_KEY } from '@/constants/auth'
-import { PLAYER_RETURN_TAB_KEY } from '@/constants/player-ui'
+import { PLAYER_RETURN_TAB_KEY, SETTINGS_RETURN_KEY } from '@/constants/player-ui'
 import { downloadSong } from '@/utils/download'
 import { shareSong } from '@/utils/share'
 import { play } from '@/services/audio-player'
@@ -254,12 +254,12 @@ function handleLogout() {
 }
 
 /** 从历史账号列表中删除账号 */
-function handleRemoveAccount(userId: number) {
+function handleRemoveAccount(userId: string) {
   userStore.removeAccount(userId)
 }
 
 /** 切换到历史账号：换 token 后刷新页面，让各模块按新身份重新拉取 */
-function handleSwitchAccount(userId: number) {
+function handleSwitchAccount(userId: string) {
   const target = userStore.switchAccount(userId)
   if (!target)
     return
@@ -273,22 +273,26 @@ function handleSwitchAccount(userId: number) {
   window.location.reload()
 }
 
+/** 从设置弹框跳转其他页面：先收起弹层并打标记，返回播放页时自动重新打开 */
+function leaveSettingsFor(path: string) {
+  sessionStorage.setItem(SETTINGS_RETURN_KEY, '1')
+  settingsVisible.value = false
+  router.push(path)
+}
+
 /** 打开关于页：先收起设置弹层，返回时回到播放页 */
 function openAbout() {
-  settingsVisible.value = false
-  router.push('/about')
+  leaveSettingsFor('/about')
 }
 
 /** 打开注册审批页（仅管理员可见入口，接口侧仍有权限校验） */
 function openAdminReview() {
-  settingsVisible.value = false
-  router.push('/admin/review')
+  leaveSettingsFor('/admin/review')
 }
 
 /** 打开错误日志页（仅管理员可见入口，接口侧仍有权限校验） */
 function openAdminErrorLogs() {
-  settingsVisible.value = false
-  router.push('/admin/error-logs')
+  leaveSettingsFor('/admin/error-logs')
 }
 
 const drawerRef = ref<InstanceType<typeof SongListDrawer>>()
@@ -447,26 +451,22 @@ const { togglePlayback } = usePlaybackControl()
 
 /** 打开歌曲标签管理页（仅管理员可见入口，接口侧仍有权限校验） */
 function openAdminSongTags() {
-  settingsVisible.value = false
-  router.push('/admin/song-tags')
+  leaveSettingsFor('/admin/song-tags')
 }
 
 /** 打开用户留言管理页（仅管理员可见入口，接口侧仍有权限校验） */
 function openAdminMessages() {
-  settingsVisible.value = false
-  router.push('/admin/messages')
+  leaveSettingsFor('/admin/messages')
 }
 
 /** 打开用户管理页 */
 function openAdminUsers() {
-  settingsVisible.value = false
-  router.push('/admin/users')
+  leaveSettingsFor('/admin/users')
 }
 
 /** 打开 IP 黑名单页 */
 function openAdminIpBlacklist() {
-  settingsVisible.value = false
-  router.push('/admin/ip-blacklist')
+  leaveSettingsFor('/admin/ip-blacklist')
 }
 const { listenTimeText } = useListenTimeStat()
 
@@ -605,7 +605,7 @@ function onOpenHistory() {
   drawerRef.value?.open()
 }
 
-function onOpenPlaylist(id: number) {
+function onOpenPlaylist(id: string) {
   // 先打开详情页，再异步拉取歌曲，避免等待接口造成点击无响应
   drawerRef.value?.open()
   void openUserPlaylist(id)
@@ -744,7 +744,7 @@ function openAddToPlaylistFromQueue() {
 }
 
 /** 选择目标歌单：立即收起弹层，注册与加歌单全部后台完成 */
-function onSelectPlaylistTarget(target: number | 'favorite') {
+function onSelectPlaylistTarget(target: string | 'favorite') {
   const song = actionSong.value
   if (!song)
     return
@@ -861,6 +861,11 @@ onMounted(async () => {
   if (sessionStorage.getItem(LOGIN_RETURN_OWNER_KEY)) {
     sessionStorage.removeItem(LOGIN_RETURN_OWNER_KEY)
     navigate('owner')
+  }
+  // 从设置弹框进入的页面返回时，重新打开设置弹框
+  if (sessionStorage.getItem(SETTINGS_RETURN_KEY)) {
+    sessionStorage.removeItem(SETTINGS_RETURN_KEY)
+    openSettings()
   }
   profileStore.fetchProfile()
   if (player.playList.length === 0) {

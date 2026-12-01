@@ -154,9 +154,9 @@ const total = ref(0)
 const page = ref(1)
 const loading = ref(false)
 const loadingMore = ref(false)
-const actingId = ref<number | null>(null)
+const actingId = ref<string | null>(null)
 /** 展开详情的日志 id 集合 */
-const expanded = ref<Record<number, boolean>>({})
+const expanded = ref<Record<string, boolean>>({})
 
 const hasMore = computed(() => list.value.length < total.value)
 

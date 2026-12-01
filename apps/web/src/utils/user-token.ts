@@ -8,19 +8,19 @@ export const GUEST_USER_TOKEN = 'guest'
 /** 未登录 / 未识别用户的默认显示名（中文 UI 用「游客」） */
 export const DEFAULT_DISPLAY_NAME = '游客'
 
-/** 后端返回的 user_id 转成与 token 前半段一致的 userToken（base64） */
-export function toUserToken(userId?: number): string {
-  return userId != null ? btoa(String(userId)) : GUEST_USER_TOKEN
+/** 后端返回的用户 id（已编码）转成与 token 前半段一致的 userToken（base64） */
+export function toUserToken(userId?: string | number | null): string {
+  return userId != null && userId !== '' ? btoa(String(userId)) : GUEST_USER_TOKEN
 }
 
-/** 反向：从 userToken 解析出 user_id，解析失败返回 NaN */
-export function fromUserToken(userToken?: string): number {
+/** 反向：从 userToken 解析出用户标识，解析失败返回空串 */
+export function fromUserToken(userToken?: string): string {
   if (!userToken || userToken === GUEST_USER_TOKEN)
-    return NaN
+    return ''
   try {
-    return Number(atob(userToken))
+    return atob(userToken)
   } catch {
-    return NaN
+    return ''
   }
 }
 
@@ -32,7 +32,7 @@ export function fromUserToken(userToken?: string): number {
 export interface DisplayNameInput {
   nickname?: string | null
   username?: string | null
-  /** 用户 id（数字）或 userId 字符串（评论里存的是字符串） */
+  /** 用户 id（编码串）或 userId 字符串 */
   userId?: number | string | null
   userToken?: string | null
 }
@@ -42,12 +42,8 @@ export function resolveDisplayName(input: DisplayNameInput): string {
     return input.nickname
   if (input.username)
     return input.username
-  if (input.userId != null && input.userId !== '') {
-    const id = Number(input.userId)
-    if (Number.isFinite(id))
-      return toUserToken(id)
-    return String(input.userId)
-  }
+  if (input.userId != null && input.userId !== '')
+    return toUserToken(input.userId)
   if (input.userToken && input.userToken !== GUEST_USER_TOKEN)
     return input.userToken
   return DEFAULT_DISPLAY_NAME

@@ -134,9 +134,9 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'more', song: Song): void
-  (e: 'deletePlaylist', id: number): void
-  (e: 'addSubPlaylist', id: number): void
-  (e: 'removeSubPlaylist', id: number): void
+  (e: 'deletePlaylist', id: string): void
+  (e: 'addSubPlaylist', id: string): void
+  (e: 'removeSubPlaylist', id: string): void
   (e: 'sorted', songs: Song[]): void
 }>()
 
@@ -179,12 +179,12 @@ defineExpose({ open })
 function onPlaylistAction(val: string) {
   playlistActionVisible.value = false
   if (val === 'delete') {
-    emit('deletePlaylist', props.activePlaylist?.id as number)
+    emit('deletePlaylist', props.activePlaylist?.id as string)
     visible.value = false
   } else if (val === 'add') {
-    emit('addSubPlaylist', props.activePlaylist?.id as number)
+    emit('addSubPlaylist', props.activePlaylist?.id as string)
   } else if (val === 'remove') {
-    emit('removeSubPlaylist', props.activePlaylist?.id as number)
+    emit('removeSubPlaylist', props.activePlaylist?.id as string)
     visible.value = false
   } else if (val === 'share') {
     sharePlaylist(props.activePlaylist).then((count) => {

@@ -104,7 +104,7 @@ const contactVisible = ref(false)
 const replyVisible = ref(false)
 const replyItem = ref<UserNotification | null>(null)
 const box = ref<'inbox' | 'outbox'>('inbox')
-const deletingId = ref<number | null>(null)
+const deletingId = ref<string | null>(null)
 
 /** 删除单条通知（仅自己收到的可删） */
 async function deleteItem(item: UserNotification) {

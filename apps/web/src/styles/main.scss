@@ -47,6 +47,7 @@
 @media (min-width: 768px) {
   /* 组件 scoped 样式优先级更高，这里用 #app 提升选择器权重覆盖 */
   #app {
+    padding-top: 18px;
     .van-popup.van-popup--bottom {
       bottom: 24px;
       border-radius: 20px;
@@ -54,9 +55,6 @@
     }
     .bottom-bar {
       padding-bottom: 18px;
-    }
-    .player-toolbar {
-      padding-top: 18px;
     }
     .slide-content {
       padding-bottom: 78px;

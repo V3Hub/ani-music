@@ -183,7 +183,7 @@ function closeDetail() {
   replyContent.value = ''
 }
 
-async function loadDetail(id: number) {
+async function loadDetail(id: string) {
   dialogLoading.value = true
   try {
     const data = await getAdminMessageDetail(id)

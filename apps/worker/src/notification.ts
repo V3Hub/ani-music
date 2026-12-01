@@ -1,18 +1,40 @@
 import { requireActiveUser } from './auth'
 import { toEpochMs } from './comment'
 import { jsonResp } from './http'
+import { decodeId, encodeId, ID_KIND } from './id'
+
+/** 通知里 target_id / ref_id 指向的资源类型随通知类型变化 */
+function targetKind(type) {
+  if (type === 'comment_reply')
+    return ID_KIND.song
+  if (type === 'wish_message')
+    return ID_KIND.wish
+  if (type === 'admin_message' || type === 'admin_reply' || type === 'user_message')
+    return ID_KIND.message
+  return null
+}
+
+function refKind(type) {
+  if (type === 'comment_reply')
+    return ID_KIND.comment
+  if (type === 'wish_message')
+    return ID_KIND.wishMessage
+  return null
+}
 
 export function mapNotificationRow(row) {
+  const target = targetKind(row.type)
+  const ref = refKind(row.type)
   return {
-    id: row.id,
+    id: encodeId(ID_KIND.notification, row.id),
     type: row.type,
-    senderId: String(row.sender_id || ''),
+    senderId: encodeId(ID_KIND.user, row.sender_id),
     senderName: row.sender_nickname || row.sender_name || '',
     senderAvatar: row.sender_avatar || '',
     content: row.content || '',
-    targetId: row.target_id,
+    targetId: target ? encodeId(target, row.target_id) : '',
     targetTitle: row.target_title || '',
-    refId: row.ref_id || 0,
+    refId: ref ? encodeId(ref, row.ref_id) : '',
     refContent: row.ref_content || '',
     read: !!row.is_read,
     createTime: toEpochMs(row.create_time),
@@ -130,7 +152,7 @@ export async function handleMarkNotificationsRead(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)
   if (errResp) return errResp
   const body = await request.json().catch(() => ({}))
-  const id = Number(body.id) || 0
+  const id = decodeId(ID_KIND.notification, body.id)
   const result = id
     ? await env.DB.prepare('UPDATE user_notification SET is_read = 1 WHERE id = ? AND user_id = ?').bind(id, userId).run()
     : await env.DB.prepare('UPDATE user_notification SET is_read = 1 WHERE user_id = ? AND is_read = 0').bind(userId).run()
@@ -142,7 +164,7 @@ export async function handleDeleteNotification(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)
   if (errResp) return errResp
   const body = await request.json().catch(() => ({}))
-  const id = Number(body.id) || 0
+  const id = decodeId(ID_KIND.notification, body.id)
   let result
   if (id) {
     // 接收方（user_id）和发送方（sender_id）都能删掉自己那侧的通知记录

@@ -71,7 +71,7 @@ export function usePlaylistLibrary({ favoriteSongs }: { favoriteSongs: Ref<Song[
     const songs = favoriteSongs.value
     openContext({
       playlist: {
-        id: 0,
+        id: '',
         name: '我喜欢的',
         pic: songs[0]?.pic ?? '',
         count: songs.length,
@@ -92,7 +92,7 @@ export function usePlaylistLibrary({ favoriteSongs }: { favoriteSongs: Ref<Song[
         historyCover.value = pic
       return {
         playlist: {
-          id: 0,
+          id: '',
           name: '历史播放',
           pic,
           count: songs.length,
@@ -114,7 +114,7 @@ export function usePlaylistLibrary({ favoriteSongs }: { favoriteSongs: Ref<Song[
   }
 
   /** 打开用户创建/收藏的歌单：先弹出基础信息，再异步补全歌曲 */
-  async function openUserPlaylist(id: number) {
+  async function openUserPlaylist(id: string) {
     const matched = playlists.value.find(item => item.id === id)
     // 收藏来的歌单要显示源作者：优先用后端 userToken，其次由源作者 user_id 转换
     const authorToken = matched?.userToken
@@ -160,9 +160,9 @@ export function usePlaylistLibrary({ favoriteSongs }: { favoriteSongs: Ref<Song[
         favoriteSongs.value = favoriteSongs.value.filter(song => song.id !== songId)
       }
     } else if (playlist.source === PlaylistSource.playRecord) {
-      ok = await removeSongFromPlayRecord(Number(songId))
+      ok = await removeSongFromPlayRecord(String(songId))
     } else if (playlist.source === PlaylistSource.playlist) {
-      ok = await apiRemoveSongFromPlaylist(Number(songId), playlist.id)
+      ok = await apiRemoveSongFromPlaylist(String(songId), playlist.id)
     }
 
     if (!ok) {
@@ -176,8 +176,8 @@ export function usePlaylistLibrary({ favoriteSongs }: { favoriteSongs: Ref<Song[
   }
 
   /** 添加歌曲到指定歌单 */
-  async function addSongToPlaylist(songId: string | number, playlistId: number) {
-    const ok = await apiAddSongToPlaylist(Number(songId), playlistId)
+  async function addSongToPlaylist(songId: string | number, playlistId: string) {
+    const ok = await apiAddSongToPlaylist(String(songId), playlistId)
     if (!ok) {
       showToast('添加失败')
       return
@@ -198,7 +198,7 @@ export function usePlaylistLibrary({ favoriteSongs }: { favoriteSongs: Ref<Song[
   }
 
   /** 删除歌单 */
-  async function deletePlaylist(id: number) {
+  async function deletePlaylist(id: string) {
     const ok = await apiDeletePlaylist(id)
     if (!ok) {
       showToast('删除歌单失败')
@@ -210,7 +210,7 @@ export function usePlaylistLibrary({ favoriteSongs }: { favoriteSongs: Ref<Song[
   }
 
   /** 收藏歌单 */
-  async function savePlaylist(id: number) {
+  async function savePlaylist(id: string) {
     const ok = await createSubPlaylist(id)
     showToast(ok ? '已收藏该歌单' : '收藏失败')
     if (ok)
@@ -218,7 +218,7 @@ export function usePlaylistLibrary({ favoriteSongs }: { favoriteSongs: Ref<Song[
   }
 
   /** 取消收藏歌单 */
-  async function removeSavedPlaylist(id: number) {
+  async function removeSavedPlaylist(id: string) {
     const ok = await apiDeleteSubPlaylist(id)
     if (!ok) {
       showToast('取消收藏失败')

@@ -1,6 +1,9 @@
 /** 记录播放页当前底栏 Tab：刷新页面或从其他页面返回时恢复原来页面 */
 export const PLAYER_RETURN_TAB_KEY = 'AIN_PLAYER_RETURN_TAB'
 
+/** 从设置弹框跳转其他页面时打标记：返回播放页后重新打开设置弹框 */
+export const SETTINGS_RETURN_KEY = 'AIN_PLAYER_SETTINGS_RETURN'
+
 /** 播放源选项 */
 export interface PlaybackSourceOption {
   label: string

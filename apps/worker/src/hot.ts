@@ -2,6 +2,7 @@ import { requireActiveUser } from './auth'
 import { getHotCacheTtl } from './config'
 import { mapSongRow, trimOldestIfFull } from './db'
 import { jsonResp } from './http'
+import { decodeId, decodeIdList, ID_KIND } from './id'
 
 export const HOT_MODE_PROFILES = {
   default: { playedPenalty: 10, playedBonus: 0, affinityWeight: 2, freshWeight: 1, genres: [] },
@@ -36,12 +37,7 @@ export async function handleGetHotList(request, env) {
   // 稳定模式扰动种子：保证同一批热歌在不同模式下排序有差异，且结果可复现
   const seedText = tagFilter || mode
   const modeSeed = [...seedText].reduce((sum, char) => sum + char.charCodeAt(0), 0)
-  const excludeIds = new Set(
-    String(url.searchParams.get('exclude') || '')
-      .split(',')
-      .map(id => Number(id))
-      .filter(id => Number.isFinite(id) && id > 0),
-  )
+  const excludeIds = new Set(decodeIdList(ID_KIND.song, url.searchParams.get('exclude')))
 
   // 候选池：全部歌曲带上近 7 天实时热度，最多取 300 首参与排序
   // KV 缓存 5 分钟：热度是全局数据，与用户无关，缓存可大幅减少 user_play_record 的 GROUP BY 扫描
@@ -196,7 +192,7 @@ export async function handleAddRecentPlay(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)
   if (errResp) return errResp
   const body = await request.json().catch(() => ({}))
-  const { songId } = body
+  const songId = decodeId(ID_KIND.song, body.songId)
 
   // 参数校验
   if (!songId) {
@@ -234,7 +230,7 @@ export async function handleRemoveRecentPlay(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)
   if (errResp) return errResp
   const body = await request.json().catch(() => ({}))
-  const { songId } = body
+  const songId = decodeId(ID_KIND.song, body.songId)
   if (!songId) {
     return jsonResp({ code: 400, msg: 'userId、songId 不能为空' })
   }

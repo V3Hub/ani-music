@@ -90,13 +90,13 @@ export const useUserStore = defineStore('user', () => {
   }
 
   /** 从历史列表移除某个账号 */
-  function removeAccount(userId: number) {
+  function removeAccount(userId: string) {
     savedAccounts.value = savedAccounts.value.filter(a => a.userId !== userId)
     writeAccounts(savedAccounts.value)
   }
 
   /** 一键切换到历史账号：返回该账号资料供 profile store 使用 */
-  function switchAccount(userId: number): SavedAccount | null {
+  function switchAccount(userId: string): SavedAccount | null {
     const target = savedAccounts.value.find(a => a.userId === userId)
     if (!target)
       return null

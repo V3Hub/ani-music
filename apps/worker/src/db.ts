@@ -1,4 +1,5 @@
 import { MAX_PLAYLIST_COUNT } from './config'
+import { encodeId, ID_KIND } from './id'
 import { clearNotifications } from './notify'
 
 /** 歌曲行映射选项 */
@@ -11,7 +12,7 @@ export interface MapSongRowOptions {
 
 export function mapSongRow(item: any, options: MapSongRowOptions = {}) {
   const song: any = {
-    id: item.id,
+    id: encodeId(ID_KIND.song, item.id),
     singer: item.artist || '',
     title: item.title || '',
     url: item.audio_url || '',

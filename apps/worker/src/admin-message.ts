@@ -1,8 +1,19 @@
 import { requireActiveUser, requireAdmin } from './auth'
 import { jsonResp } from './http'
+import { decodeId, encodeId, ID_KIND } from './id'
 import { pushNotification } from './notify'
 
 export const ADMIN_MESSAGE_MAX_LENGTH = 500
+
+/** direct_message 行 → 前端结构 */
+function mapDirectMessageRow(row) {
+  return {
+    id: encodeId(ID_KIND.message, row.id),
+    parent_id: row.parent_id ? encodeId(ID_KIND.message, row.parent_id) : '',
+    content: row.content,
+    create_time: row.create_time,
+  }
+}
 
 /** 用户给管理员留言 POST /api/admin/message/add { content } —— 只发新留言，不参与对话 */
 export async function handleAddAdminMessage(request, env) {
@@ -47,7 +58,7 @@ export async function handleAddAdminMessage(request, env) {
     })
   }
 
-  return jsonResp({ code: 200, msg: '留言已发送，管理员会尽快回复', data: { id: info.lastInsertRowid } })
+  return jsonResp({ code: 200, msg: '留言已发送，管理员会尽快回复', data: { id: encodeId(ID_KIND.message, info.lastInsertRowid) } })
 }
 
 /**
@@ -85,10 +96,10 @@ export async function handleGetAdminMessages(request, env) {
   }
 
   const data = messages.map(item => ({
-    id: item.id,
+    id: encodeId(ID_KIND.message, item.id),
     content: item.content,
     create_time: item.create_time,
-    replies: replyMap.get(Number(item.id)) || [],
+    replies: (replyMap.get(Number(item.id)) || []).map(mapDirectMessageRow),
   }))
   return jsonResp({ code: 200, msg: '获取成功', data })
 }
@@ -137,8 +148,8 @@ export async function handleAdminInboxList(request, env) {
     const reply = replyMap.get(Number(row.id))
     const uid = String(row.user_id)
     return {
-      id: row.id,
-      user_id: uid,
+      id: encodeId(ID_KIND.message, row.id),
+      user_id: encodeId(ID_KIND.user, uid),
       content: row.content,
       create_time: row.create_time,
       reply_count: Number(reply?.cnt) || 0,
@@ -167,7 +178,7 @@ export async function handleAdminMessageDetail(request, env) {
   if (!adminId)
     return jsonResp({ code: 403, msg: '无管理员权限' }, 403)
 
-  const id = Number(new URL(request.url).searchParams.get('id')) || 0
+  const id = decodeId(ID_KIND.message, new URL(request.url).searchParams.get('id'))
   if (!id)
     return jsonResp({ code: 400, msg: '参数错误' })
 
@@ -193,15 +204,15 @@ export async function handleAdminMessageDetail(request, env) {
     msg: '获取成功',
     data: {
       message: {
-        id: message.id,
-        user_id: String(message.user_id),
+        id: encodeId(ID_KIND.message, message.id),
+        user_id: encodeId(ID_KIND.user, message.user_id),
         content: message.content,
         create_time: message.create_time,
         nickname: user?.nickname || '',
         avatar_url: user?.avatar_url || '',
         username: user?.username || '',
       },
-      replies: replies || [],
+      replies: (replies || []).map(mapDirectMessageRow),
     },
   })
 }
@@ -214,7 +225,7 @@ export async function handleDeleteAdminMessage(request, env) {
     return jsonResp({ code: 401, msg: '请先登录' }, 401)
 
   const body = await request.json().catch(() => ({}))
-  const id = Number(body.id) || 0
+  const id = decodeId(ID_KIND.message, body.id)
   if (!id)
     return jsonResp({ code: 400, msg: '参数错误' })
 
@@ -240,7 +251,7 @@ export async function handleAdminReplyMessage(request, env) {
     return jsonResp({ code: 403, msg: '无管理员权限' }, 403)
 
   const body = await request.json().catch(() => ({}))
-  const messageId = Number(body.messageId) || 0
+  const messageId = decodeId(ID_KIND.message, body.messageId)
   const content = String(body.content || '').trim()
   if (!messageId || !content)
     return jsonResp({ code: 400, msg: '回复内容不能为空' })
