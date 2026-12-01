@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.21',
+    date: '2026-12-01',
+    items: [
+      { type: 'other', text: '重构：移除布谷音源与代理池，反代改为直连并新增浏览方案文档' },
+    ],
+  },
+  {
     version: '0.1.20',
     date: '2026-12-01',
     items: [
