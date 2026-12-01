@@ -24,16 +24,6 @@ export function normalizeSearchResults(source, data) {
             singer: item.artist || '',
           }))
         : []
-    case 'bugu':
-      return Array.isArray(data?.data)
-        ? data.data.map(item => ({
-            id: item.id || '',
-            source,
-            title: item.title || '',
-            pic: item.picurl || '',
-            singer: item.singer || '',
-          }))
-        : []
     default:
       return []
   }
@@ -60,7 +50,6 @@ export async function handleSearchMusic(request, _env) {
   try {
     const fetchRes = await fetch(api, {
       method: 'GET',
-      // 经 Vercel 反代的中国源最多要等 18s 竞速，这里给足 25s 预算
       signal: AbortSignal.timeout(25000),
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
@@ -93,7 +82,6 @@ export async function handleSongStreamRedirect(request, _env) {
   let finalUrl = ''
   try {
     const fetchRes = await fetch(apiUrl, {
-      // bugu 走 Vercel 反代竞速，最多 18s；给足 25s 避免提前 abort
       signal: AbortSignal.timeout(25000),
       method: 'GET',
       headers: {
@@ -118,9 +106,6 @@ export async function handleSongStreamRedirect(request, _env) {
       }
       case 'mitu':
         finalUrl = data?.data?.url
-        break
-      case 'bugu':
-        finalUrl = data?.url
         break
     }
   } catch (err) {

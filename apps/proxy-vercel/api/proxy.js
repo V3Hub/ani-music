@@ -1,22 +1,15 @@
 // Vercel Serverless Function — 通用 HTTP 反代
 // 访问路径：/api/proxy?key=<PROXY_KEY>&target=<encodeURIComponent(目标URL)>
 //
-// 路由逻辑：
-//   - 目标源属于中国 → 从 proxifly CN 代理池实时竞速，用中国 IP 出网
-//   - 目标源不在中国 → 直连
-//   - 代理全部失败 → 502（不静默兜底直连，避免被目标源按机房 ASN 封禁）
-//
-// 超时预算：本函数整体 < 20s，调用方（Cloudflare Worker）超时 25s。
+// 只做一件事：用 Vercel 出口 IP 直连目标地址，不经过任何代理池，不做地区判断。
+// 失败直接返回 502 并带上原因，不静默降级。
 
 const { env: procEnv } = require('node:process')
 const { fetch: undiciFetch } = require('undici')
 
-const { isChinaTarget } = require('../lib/cn-detector')
-const { raceProxies } = require('../lib/proxy-pool')
-
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 
-const DIRECT_TIMEOUT_MS = 15000
+const UPSTREAM_TIMEOUT_MS = 15000
 
 module.exports = async function handler(req, res) {
   const url = new URL(req.url, `https://${req.headers.host || 'localhost'}`)
@@ -41,15 +34,10 @@ module.exports = async function handler(req, res) {
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
     return json(res, { code: 400, msg: '仅支持 http/https' }, 400)
 
-  const china = isChinaTarget(target)
-
   try {
-    const result = china
-      ? await raceProxies(target, { headers: buildHeaders(parsed) })
-      : await fetchDirect(target, parsed)
-
+    const result = await fetchDirect(target, parsed)
     res.statusCode = result.status
-    copyHeaders(res, result.headers, result.proxy)
+    copyHeaders(res, result.headers)
     res.end(result.body)
   } catch (err) {
     console.error('[proxy] 请求失败:', parsed.hostname, err.message)
@@ -57,16 +45,16 @@ module.exports = async function handler(req, res) {
   }
 }
 
-/** 直连上游（非中国目标） */
+/** 直连上游 */
 async function fetchDirect(target, parsed) {
   const res = await undiciFetch(target, {
     method: 'GET',
     headers: buildHeaders(parsed),
-    signal: AbortSignal.timeout(DIRECT_TIMEOUT_MS),
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     redirect: 'follow',
   })
   const body = new Uint8Array(await res.arrayBuffer())
-  return { status: res.status, headers: res.headers, body, proxy: null }
+  return { status: res.status, headers: res.headers, body }
 }
 
 /** 伪装成真实浏览器请求上游 */
@@ -82,12 +70,12 @@ function buildHeaders(parsed) {
 }
 
 /**
- * 从上游响应复制关键头到下游，附加路由信息头
+ * 从上游响应复制关键头到下游
  *
  * 注意：body 已被 undici 解压，必须丢弃 content-encoding / content-length，
  * 否则调用方会按 gzip 再次解码而失败（表现为 response.json() 报错）
  */
-function copyHeaders(res, upstreamHeaders, usedProxy) {
+function copyHeaders(res, upstreamHeaders) {
   const skip = new Set([
     'transfer-encoding',
     'connection',
@@ -106,7 +94,7 @@ function copyHeaders(res, upstreamHeaders, usedProxy) {
   }
   res.setHeader('Access-Control-Allow-Origin', '*')
   res.setHeader('Cache-Control', 'no-store')
-  res.setHeader('X-Proxy-Routed', usedProxy ? `proxy:${usedProxy}` : 'direct')
+  res.setHeader('X-Proxy-Routed', 'direct')
 }
 
 function json(res, obj, status = 200) {
