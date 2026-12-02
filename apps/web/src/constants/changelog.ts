@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.22',
+    date: '2026-12-02',
+    items: [
+      { type: 'feat', text: '全局限流与代理白名单，补歌单操作权限校验' },
+    ],
+  },
+  {
     version: '0.1.21',
     date: '2026-12-01',
     items: [
