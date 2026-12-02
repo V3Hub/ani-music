@@ -31,8 +31,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 const WEB_ROOT = resolve(__dirname, '..')
 const REPO_ROOT = resolve(WEB_ROOT, '..', '..')
 const PKG_PATHS = [
-  resolve(REPO_ROOT, 'package.json'), // 根 workspace
-  resolve(WEB_ROOT, 'package.json'), // @ani-music/web
+  resolve(REPO_ROOT, 'package.json'), // 根 workspace：唯一 bump 版本号的文件
 ]
 const CHANGELOG_PATH = resolve(WEB_ROOT, 'src/constants/changelog.ts')
 
@@ -163,7 +162,7 @@ if (!items.length) {
   process.exit(0)
 }
 
-// 1. bump 所有 package.json
+// 1. bump 根 package.json（apps/web 的版本号不再跟随）
 let oldVersion = null
 for (const PKG_PATH of PKG_PATHS) {
   const pkg = JSON.parse(readFileSync(PKG_PATH, 'utf-8'))
@@ -214,7 +213,7 @@ console.log(`  changelog.ts: 已追加 v${newVersion}`)
 // 3. 可选自动 commit（供 git 钩子触发时使用，--no-verify 避免循环触发 post-commit）
 if (autoCommit) {
   try {
-    execFileSync('git', ['add', 'package.json', 'apps/web/package.json', 'apps/web/src/constants/changelog.ts'], {
+    execFileSync('git', ['add', 'package.json', 'apps/web/src/constants/changelog.ts'], {
       cwd: REPO_ROOT,
       stdio: 'inherit',
     })
@@ -226,11 +225,11 @@ if (autoCommit) {
     console.log(`\n✓ 已自动提交 release commit`)
   } catch (err) {
     console.error(`\n✗ 自动提交失败：${err.message}`)
-    console.log(`  请手动执行：git add package.json apps/web/package.json apps/web/src/constants/changelog.ts && git commit -m "release: v${newVersion}"`)
+    console.log(`  请手动执行：git add package.json apps/web/src/constants/changelog.ts && git commit -m "release: v${newVersion}"`)
     process.exit(1)
   }
 } else {
   console.log(`\n✓ 版本更新完成`)
-  console.log(`  git add package.json apps/web/package.json apps/web/src/constants/changelog.ts`)
+  console.log(`  git add package.json apps/web/src/constants/changelog.ts`)
   console.log(`  git commit -m "chore(release): v${newVersion}"`)
 }

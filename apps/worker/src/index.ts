@@ -6,6 +6,7 @@ import {
   getUserIdFromToken,
   isAllowedReferer,
   isHumanRequest,
+  isRateLimited,
   isUserAlive,
   requestUserIds,
 } from './auth'
@@ -25,6 +26,10 @@ export default {
     }
     if (!isHumanRequest(request)) return jsonResp({ code: 403, msg: '禁止爬虫访问' }, 403)
     if (!isAllowedReferer(request)) return jsonResp({ code: 403, msg: '非法请求来源' }, 403)
+    // 全局限流：同一 IP 每分钟超过上限直接拒绝，避免批量抓取与刷接口
+    if (await isRateLimited(request, env)) {
+      return jsonResp({ code: 429, msg: '请求过于频繁，请稍后再试' }, 429)
+    }
 
     // IP 黑名单拦截：命中的 IP 在解封前无法使用任何接口（含登录）
     try {
@@ -44,8 +49,8 @@ export default {
     const isPublicPath = PUBLIC_PATHS.has(path)
     let userId = null
     try {
-      // 除免 token 接口、内部任务外，其余接口都必须携带有效 token，且用户仍然存在
-      if (!isPublicPath && !path.startsWith('/internal/')) {
+      // 除免 token 接口外，其余接口都必须携带有效 token，且用户仍然存在
+      if (!isPublicPath) {
         userId = await getUserIdFromToken(request)
         if (!userId) return jsonResp({ code: 401, msg: '登录状态已失效，请重新登录' }, 401)
         if (!(await isUserAlive(env.DB, userId)))
@@ -66,11 +71,6 @@ export default {
       const handler = ROUTES[path]?.[request.method]
       if (handler) return await handler(request, env)
 
-      // 手动执行统计任务接口
-      if (path === '/internal/run-hot-stat-task' && request.method === 'GET') {
-        await this.scheduled(null, env, ctx)
-        return jsonResp({ code: 200, msg: '请求成功' })
-      }
       return jsonResp({ code: 404, msg: '接口不存在' }, 404)
     } catch (e) {
       // 打印完整错误信息+堆栈，日志里就能看到真实原因

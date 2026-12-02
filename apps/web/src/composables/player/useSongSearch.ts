@@ -57,8 +57,21 @@ export function resolveSearchSong(song: Song): Promise<Song | null> {
   return task
 }
 
+/** 搜索结果播放队列的来源标签 */
+const SEARCH_QUEUE_LABEL = '搜索结果'
+
 export function useSongSearch(keyword: Ref<string>, visible: Ref<boolean>) {
   const player = usePlayerStore()
+
+  /**
+   * 搜索结果列表以真实播放队列为准
+   * 队列里删过歌曲后，旧记录不能把已删歌曲再带回来
+   */
+  function syncSearchListWithQueue() {
+    const source = player.queueSource
+    const onSearchQueue = source?.type === 'list' && source.label === SEARCH_QUEUE_LABEL
+    searchList.value = onSearchQueue ? [...player.playList] : []
+  }
 
   const state = reactive({
     resultList: [] as Song[],
@@ -100,13 +113,16 @@ export function useSongSearch(keyword: Ref<string>, visible: Ref<boolean>) {
     state.addingId = null
     if (!realSong) return
 
+    // 先与当前队列对齐，避免把队列里已删除的歌曲重新加回来
+    syncSearchListWithQueue()
+
     let index = searchList.value.findIndex(item => item.id === realSong.id)
     if (index < 0) {
       searchList.value = [...searchList.value, realSong]
       index = searchList.value.length - 1
     }
     // 播放队列切换到搜索列表，后续点击继续往这个列表里加
-    player.setQueueSource({ type: 'list', label: '搜索结果' })
+    player.setQueueSource({ type: 'list', label: SEARCH_QUEUE_LABEL })
     player.setPlayList([...searchList.value], index)
     await playByIndex(index)
     visible.value = false

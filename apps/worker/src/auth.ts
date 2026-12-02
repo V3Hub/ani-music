@@ -68,6 +68,23 @@ export function isAllowedReferer(request) {
   if (!APP_CONFIG.allowedOrigins.length) return true
   return APP_CONFIG.allowedOrigins.some(w => ref.startsWith(w))
 }
+
+/**
+ * 同一 IP 的请求频次限制：使用 Cloudflare Rate Limiting 绑定（wrangler.toml 的 RATE_LIMITER）
+ * 未配置绑定时直接放行，避免本地开发/未部署环境误伤
+ * @returns {Promise<boolean>} true 表示已超过限制
+ */
+export async function isRateLimited(request, env) {
+  const limiter = env?.RATE_LIMITER
+  if (!limiter) return false
+  const key = getClientIp(request) || 'unknown'
+  try {
+    const { success } = await limiter.limit({ key })
+    return !success
+  } catch {
+    return false
+  }
+}
 /** 统一 JSON 响应：自动带上 CORS 头与指定状态码 */
 export const userAliveCache = new Map()
 export const USER_ALIVE_TTL = 5 * 60 * 1000

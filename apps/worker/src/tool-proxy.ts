@@ -4,8 +4,21 @@ import { jsonResp } from './http'
 /**
  * 工具接口：GET /api/tool/proxy?url=<目标地址>
  * 经 Vercel 反代出网并原样回传内容（借其出口 IP 访问被机房 IP 封禁的上游）。
- * 需登录；PROXY_URL 未配置时直接报错。
+ * 需登录；仅允许访问白名单内的音源域名，PROXY_URL 未配置时直接报错。
  */
+
+/** 允许经反代访问的上游域名（含子域名） */
+const ALLOWED_HOSTS = [
+  'api.qijieya.cn',
+  'www.qqmp3.vip',
+  'api.vkeys.cn',
+]
+
+function isAllowedHost(hostname) {
+  const host = String(hostname || '').toLowerCase()
+  return ALLOWED_HOSTS.some(allowed => host === allowed || host.endsWith(`.${allowed}`))
+}
+
 export async function handleToolProxy(request) {
   const target = new URL(request.url).searchParams.get('url') || ''
   if (!target) return jsonResp({ code: 400, msg: 'url 不能为空' })
@@ -18,6 +31,9 @@ export async function handleToolProxy(request) {
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     return jsonResp({ code: 400, msg: '仅支持 http/https' })
+  }
+  if (!isAllowedHost(parsed.hostname)) {
+    return jsonResp({ code: 403, msg: '目标地址不在白名单内' }, 403)
   }
 
   const base = APP_CONFIG.proxyUrl

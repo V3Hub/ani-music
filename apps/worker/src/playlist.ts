@@ -188,13 +188,20 @@ export async function handleGetPlaylistDetail(request, env) {
   const data = results.map(item => mapSongRow(item))
   return jsonResp({ code: 200, msg: '获取成功', data })
 }
-/** 歌单添加歌曲 POST /api/playlist/add-song：新歌追加到末尾 */
+/** 歌单添加歌曲 POST /api/playlist/add-song：新歌追加到末尾，仅歌单拥有者可用 */
 export async function handleAddPlaylistSong(request, env) {
   const body = await request.json()
   const playlistId = decodeId(ID_KIND.playlist, body.playlistId)
   const id = decodeId(ID_KIND.song, body.id)
   if (!playlistId || !id) return jsonResp({ code: 400, msg: '参数不全' })
   const DB = env.DB
+  const { userId, errResp } = await requireActiveUser(request, env)
+  if (errResp) return errResp
+  const owner = await DB.prepare('SELECT user_id FROM user_playlist WHERE id = ?').bind(playlistId).first()
+  if (!owner) return jsonResp({ code: 404, msg: '歌单不存在' })
+  if (String(owner.user_id) !== String(userId))
+    return jsonResp({ code: 403, msg: '仅歌单拥有者可添加歌曲' }, 403)
+
   const maxRow = await DB.prepare(
     `
     SELECT MAX(sort) as maxSort FROM playlist_song WHERE playlist_id = ?
@@ -294,13 +301,20 @@ export async function handlePromotePlaylistSong(request, env) {
   return jsonResp({ code: 200, msg: '已恢复排序' })
 }
 
-/** 歌单移除歌曲 POST /api/playlist/remove-song */
+/** 歌单移除歌曲 POST /api/playlist/remove-song：仅歌单拥有者可用 */
 export async function handleRemovePlaylistSong(request, env) {
   const body = await request.json()
   const playlistId = decodeId(ID_KIND.playlist, body.playlistId)
   const id = decodeId(ID_KIND.song, body.id)
   if (!playlistId || !id) return jsonResp({ code: 500, msg: '参数不全' })
   const DB = env.DB
+  const { userId, errResp } = await requireActiveUser(request, env)
+  if (errResp) return errResp
+  const owner = await DB.prepare('SELECT user_id FROM user_playlist WHERE id = ?').bind(playlistId).first()
+  if (!owner) return jsonResp({ code: 404, msg: '歌单不存在' })
+  if (String(owner.user_id) !== String(userId))
+    return jsonResp({ code: 403, msg: '仅歌单拥有者可移除歌曲' }, 403)
+
   await DB.prepare(`DELETE FROM playlist_song WHERE song_id=? AND playlist_id=?`)
     .bind(id, playlistId)
     .run()

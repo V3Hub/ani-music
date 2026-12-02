@@ -12,6 +12,8 @@ export interface Env {
   PROXY_URL?: string
   /** 热点榜缓存 TTL（秒，字符串） */
   HOT_CACHE_TTL?: string
+  /** 全局限流绑定（wrangler.toml 的 [[ratelimits]]） */
+  RATE_LIMITER?: RateLimit
 }
 
 /** 统一响应头（CORS + JSON） */

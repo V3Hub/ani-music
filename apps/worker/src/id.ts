@@ -24,7 +24,7 @@ export const ID_KIND = {
 export type IdKind = typeof ID_KIND[keyof typeof ID_KIND]
 
 const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
-const MASK64 = 0xffffffffffffffffn
+const MASK64 = 0xFFFFFFFFFFFFFFFFn
 const SIG_LEN = 7
 
 function toBase62(value: number): string {
@@ -57,16 +57,16 @@ function fromBase62(text: string): number {
  * 取 41 位转 base62 补足 7 位，足够防止批量枚举与伪造，同时保持 id 简短
  */
 function signature(kind: string, id: number): string {
-  let hash = 0xcbf29ce484222325n
+  let hash = 0xCBF29CE484222325n
   const text = `${APP_CONFIG.secretKey}|${kind}|${id}`
   for (let i = 0; i < text.length; i++) {
-    hash ^= BigInt(text.charCodeAt(i) & 0xff)
-    hash = (hash * 0x100000001b3n) & MASK64
+    hash ^= BigInt(text.charCodeAt(i) & 0xFF)
+    hash = (hash * 0x100000001B3n) & MASK64
   }
   hash ^= hash >> 33n
-  hash = (hash * 0xc4ceb9fe1a85ec53n) & MASK64
+  hash = (hash * 0xC4CEB9FE1A85EC53n) & MASK64
   hash ^= hash >> 33n
-  return toBase62(Number(hash & 0x1fffffffffffn)).padStart(SIG_LEN, '0').slice(-SIG_LEN)
+  return toBase62(Number(hash & 0x1FFFFFFFFFFFn)).padStart(SIG_LEN, '0').slice(-SIG_LEN)
 }
 
 /** 数字 id → 对外编码串；id 非法时返回空串 */
