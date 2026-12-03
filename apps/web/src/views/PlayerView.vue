@@ -189,7 +189,7 @@ import type { PlaylistItem, Song } from '@/types/music'
 import type { SongTagItem } from '@/types/songTag'
 import { addSongToFavorite, fetchSongs, getFavoriteList, getPlaylistInfo, getRecommendList, getSongCommentCount, getSongDetail, getSongShareCount, removeSongFromFavorite, resolveShareToken } from '@/api/music'
 import { getSongTags } from '@/api/song-tag'
-import { getUserProfile } from '@/api/user'
+import { ensureAutoToken, getUserProfile } from '@/api/user'
 import { PlaylistSource } from '@/constants/playlist'
 import { showToast } from 'vant'
 import { useListeningMode } from '@/composables/player/useListeningMode'
@@ -249,12 +249,14 @@ const {
   setSleepTimer,
 } = usePlaybackSource()
 
-/** 退出登录：真实退出，清 token 与资料并标记，之后不再自动登录游客 */
-function handleLogout() {
+/** 退出登录：真实退出账号，同时立即分配游客身份，进登录页后无需再手动点「以游客身份继续」 */
+async function handleLogout() {
   settingsVisible.value = false
   userStore.setLoggedOut(true)
   userStore.clearToken()
   profileStore.applyProfile(null)
+  // 先换取游客 token；失败也不阻塞跳转，登录页仍可手动进入游客
+  await ensureAutoToken({ asGuest: true }).catch(() => null)
   // 整页重载会重建全部内存状态（歌单、队列、资料等）
   window.location.replace('/login')
 }

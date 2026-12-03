@@ -9,7 +9,7 @@ import { decodeId, encodeId, ID_KIND } from './id'
  *  - 带有效 token：直接复用（同一浏览器刷新不会换身份）
  *  - guest=true（游客入口）：用游客专属指纹复用 / 新建游客身份，不会命中已登录账号
  *  - 指纹命中纯游客：复用该游客及其 token
- *  - 指纹命中 VIP / 已注册账号：不自动登录，要求手动登录（防止退出后被自动登回）
+ *  - 指纹命中 VIP / 已注册账号：不返回账号身份，改为分配游客 token（不强制登录）
  *  - 全部未命中：新建游客并签发 token
  */
 export async function handleAutoLogin(request, env) {
@@ -41,10 +41,10 @@ export async function handleAutoLogin(request, env) {
       .slice(0, 22)
   }
 
-  // 3. 游客入口：VIP 退出登录后仍可用游客身份浏览，不会复用账号 token
-  if (body.guest === true) {
-    // 游客指纹按槽位递增：同一浏览器「游客 → 注册 → 退出」后不会撞上已升级为账号的旧行
+  /** 复用或新建游客身份：游客指纹用独立槽位，避免和已升级为账号的旧行互相占用 */
+  const resolveGuest = async () => {
     const baseGuestId = await buildFingerId('###guest')
+    // 游客指纹按槽位递增：同一浏览器「游客 → 注册 → 退出」后不会撞上已升级为账号的旧行
     const slots = [baseGuestId, ...Array.from({ length: 9 }, (_, i) => `${baseGuestId}~${i + 1}`)]
     const placeholders = slots.map(() => '?').join(', ')
     const { results } = await DB.prepare(
@@ -57,16 +57,21 @@ export async function handleAutoLogin(request, env) {
     )
     if (guestRow?.id) {
       const token = guestRow.token || await issueToken(DB, guestRow.id)
-      return jsonResp({ code: 200, data: { token, isNew: false } })
+      return { token, isNew: false }
     }
     const used = new Set(rows.map(row => row.finger_id))
     const freeSlot = slots.find(slot => !used.has(slot)) || `${baseGuestId}~${Date.now()}`
     await DB.prepare(`INSERT INTO users (finger_id) VALUES (?)`).bind(freeSlot).run()
     const created = await DB.prepare(`SELECT last_insert_rowid() AS id`).first()
-    return jsonResp({ code: 200, data: { token: await issueToken(DB, created.id), isNew: true } })
+    return { token: await issueToken(DB, created.id), isNew: true }
   }
 
-  // 4. 账号自动登录：命中游客则复用，命中 VIP / 注册账号则要求手动登录
+  // 3. 游客入口：VIP 退出登录后仍可用游客身份浏览，不会复用账号 token
+  if (body.guest === true) {
+    return jsonResp({ code: 200, data: await resolveGuest() })
+  }
+
+  // 4. 账号自动登录：命中游客则复用；命中 VIP / 注册账号则改发游客 token，不强制登录
   const fingerId = await buildFingerId()
   if (fingerId) {
     const row = await DB.prepare(
@@ -74,9 +79,9 @@ export async function handleAutoLogin(request, env) {
     ).bind(fingerId).first()
     if (row?.id) {
       const isGuest = !String(row.username || '').trim() && !Number(row.vip_level) && !row.is_admin
-      // 已绑定 VIP / 注册账号：不再自动签发 token，必须手动登录
+      // 已绑定 VIP / 注册账号：不自动登录账号，直接分配游客身份
       if (!isGuest)
-        return jsonResp({ code: 200, data: { token: null, isNew: false, needLogin: true } })
+        return jsonResp({ code: 200, data: await resolveGuest() })
       const token = row.token || await issueToken(DB, row.id)
       return jsonResp({ code: 200, data: { token, isNew: false } })
     }

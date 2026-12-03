@@ -148,7 +148,7 @@ export function deleteUserMessage(id: string) {
 
 /**
  * 自动登录
- * - 默认：指纹命中游客则复用；命中 VIP / 注册账号时返回 needLogin，要求手动登录
+ * - 默认：指纹命中游客则复用；命中 VIP / 注册账号时由后端改发游客 token，不强制登录
  * - asGuest：从登录页主动进入游客模式，分配 / 复用游客专属身份
  */
 export function ensureAutoToken(options: { asGuest?: boolean } = {}): Promise<string | null> {
@@ -171,15 +171,10 @@ export function ensureAutoToken(options: { asGuest?: boolean } = {}): Promise<st
   pendingBootstrap = (async () => {
     try {
       const { thumbmark } = await getThumbmark()
-      const res = await request.post<{ token: string | null, isNew: boolean, needLogin?: boolean }>(
+      const res = await request.post<{ token: string | null, isNew: boolean }>(
         '/api/user/auto',
         asGuest ? { fingerprint: thumbmark, guest: true } : { fingerprint: thumbmark },
       )
-      // 指纹命中 VIP / 已注册账号：不自动登录，停在登录页要求手动登录
-      if (res?.needLogin) {
-        userStore.setLoggedOut(true)
-        return null
-      }
       if (!res?.token)
         return null
       userStore.setToken(res.token)
