@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.23',
+    date: '2026-12-03',
+    items: [
+      { type: 'other', text: '退出登录后自动分配游客身份，不再强制登录' },
+    ],
+  },
+  {
     version: '0.1.22',
     date: '2026-12-02',
     items: [
