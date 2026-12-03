@@ -6,7 +6,7 @@ import { handleAdminClearErrorLogs, handleAdminDeleteErrorLog, handleAdminListEr
 import { handleAddRecentPlay, handleGetHotList, handleGetRecentPlay, handleRemoveRecentPlay } from './hot'
 import { handleDeleteNotification, handleListNotifications, handleMarkNotificationsRead, handleNotificationUnreadCount } from './notification'
 import { handleAddFavorite, handleAddPlaylistSong, handleCreatePlaylist, handleDeletePlaylist, handleGetDiscoverPlaylists, handleGetFavorites, handleGetMyPlaylists, handleGetPlaylistDetail, handleGetPlaylistInfo, handleRemoveFavorite, handleRemovePlaylistSong, handleSearchPlaylists, handleSortPlaylistSongs, handleSubscribePlaylist, handleUnsubscribePlaylist } from './playlist'
-import { handleSearchMusic } from './search'
+import { handleSearchMusic, handleSongStreamRedirect } from './search'
 import { handleCreateShareToken, handleGetPlaylistShareCount, handleGetSongShareCount, handleReportPlaylistShare, handleReportSongShare, handleResolveShareToken } from './share'
 import { handleGetSongDetail, handleUpsertSong } from './song'
 import { handleAddSongTag, handleAdminDeleteSongTag, handleAdminDeleteSongTagByName, handleAdminListSongTags, handleDeleteSongTag, handleGetHotSongTags, handleGetSongTags } from './tag'
@@ -62,6 +62,8 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/playRecord/add': { POST: handleAddRecentPlay },
   '/api/playRecord/remove': { POST: handleRemoveRecentPlay },
   '/api/music/search': { GET: handleSearchMusic },
+  // 播放直链：会被写入 songs.audio_url 供 audio 元素播放，浏览器无法带 Authorization
+  '/api/song/stream': { GET: handleSongStreamRedirect },
   '/api/favorite/list': { GET: handleGetFavorites },
   '/api/favorite/add': { POST: handleAddFavorite },
   '/api/favorite/remove': { POST: handleRemoveFavorite },
@@ -103,12 +105,14 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/song/meta': { POST: handleUpdateSongMeta },
 }
 
-/** 免 token 白名单：自动登录；错误上报（登录失效 401 时也要能记录） */
+/** 免 token 白名单：自动登录；播放直链（audio 元素请求无法携带 Authorization 头）；错误上报 */
 export const PUBLIC_PATHS = new Set([
   '/api/user/auto',
   '/api/user/login',
   '/api/user/register',
   '/api/user/register/status',
+  '/api/song/stream',
+  // 错误上报：登录失效（401）时也要能记录，token 有则关联用户、无则匿名
   '/api/error-log/report',
 ])
 
