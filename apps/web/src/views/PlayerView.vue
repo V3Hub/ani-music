@@ -132,6 +132,7 @@
       @logout="handleLogout"
       @switch-account="handleSwitchAccount"
       @remove-account="handleRemoveAccount"
+      @add-account="handleAddAccount"
       @about="openAbout"
       @admin-review="openAdminReview"
       @admin-error-logs="openAdminErrorLogs"
@@ -178,6 +179,8 @@
       :song="commentSong"
       @count-change="onCommentCountChange"
     />
+
+    <WelcomeVipDialog />
   </div>
 </template>
 
@@ -186,6 +189,7 @@ import type { PlaylistItem, Song } from '@/types/music'
 import type { SongTagItem } from '@/types/songTag'
 import { addSongToFavorite, fetchSongs, getFavoriteList, getPlaylistInfo, getRecommendList, getSongCommentCount, getSongDetail, getSongShareCount, removeSongFromFavorite, resolveShareToken } from '@/api/music'
 import { getSongTags } from '@/api/song-tag'
+import { getUserProfile } from '@/api/user'
 import { PlaylistSource } from '@/constants/playlist'
 import { showToast } from 'vant'
 import { useListeningMode } from '@/composables/player/useListeningMode'
@@ -226,6 +230,7 @@ import AddToPlaylistSheet from '@/components/playlist/AddToPlaylistSheet.vue'
 import OwnerPanel from '@/components/owner/OwnerPanel.vue'
 import WelfarePanel from '@/components/welfare/WelfarePanel.vue'
 import WishPanel from '@/components/wish/WishPanel.vue'
+import WelcomeVipDialog from '@/components/common/WelcomeVipDialog.vue'
 
 const player = usePlayerStore()
 const router = useRouter()
@@ -244,12 +249,13 @@ const {
   setSleepTimer,
 } = usePlaybackSource()
 
-/** 退出登录：清 token 与资料，保留历史账号便于之后切换账号 */
+/** 退出登录：真实退出，清 token 与资料并标记，之后不再自动登录游客 */
 function handleLogout() {
   settingsVisible.value = false
+  userStore.setLoggedOut(true)
   userStore.clearToken()
   profileStore.applyProfile(null)
-  // 整页重载会重建全部内存状态（歌单、队列、资料等），并重新执行一次游客自动登录
+  // 整页重载会重建全部内存状态（歌单、队列、资料等）
   window.location.replace('/login')
 }
 
@@ -258,19 +264,31 @@ function handleRemoveAccount(userId: string) {
   userStore.removeAccount(userId)
 }
 
-/** 切换到历史账号：换 token 后刷新页面，让各模块按新身份重新拉取 */
-function handleSwitchAccount(userId: string) {
+/** 切换到历史账号：先验证 token 是否有效，失效则清除并去登录页 */
+async function handleSwitchAccount(userId: string) {
   const target = userStore.switchAccount(userId)
   if (!target)
     return
-  profileStore.applyProfile({
-    id: target.userId,
-    username: target.username,
-    nickname: target.nickname,
-    avatar: target.avatar,
-  })
+  // 先标记为退出状态：验证失败触发 401 时直接回登录页，不会重新自动登录
+  userStore.setLoggedOut(true)
+  try {
+    profileStore.applyProfile(await getUserProfile())
+    userStore.setLoggedOut(false)
+    settingsVisible.value = false
+    window.location.reload()
+  } catch {
+    userStore.removeAccount(userId)
+    userStore.clearToken()
+    profileStore.applyProfile(null)
+    window.location.replace('/login')
+  }
+}
+
+/** 添加新账号：跳转登录页 */
+function handleAddAccount() {
   settingsVisible.value = false
-  window.location.reload()
+  sessionStorage.setItem(LOGIN_RETURN_OWNER_KEY, '1')
+  router.push('/login')
 }
 
 /** 从设置弹框跳转其他页面：先收起弹层并打标记，返回播放页时自动重新打开 */

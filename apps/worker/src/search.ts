@@ -1,5 +1,5 @@
 import { jsonResp } from './http'
-import { buildSearchApiUrl, buildSongApiUrl } from './upstream'
+import { buildSearchApiUrl } from './upstream'
 
 export function normalizeSearchResults(source, data) {
   switch (source) {
@@ -62,60 +62,6 @@ export async function handleSearchMusic(request, _env) {
     console.error('搜索接口异常', { source, keyword, api, err: err.message })
     return jsonResp({ code: 5001, msg: '服务繁忙', data: [] })
   }
-}
-
-/**
- * 播放地址 GET /api/song/stream
- * 解析上游直链后 302 跳转（netease 需二次请求拿真实地址）
- */
-export async function handleSongStreamRedirect(request, _env) {
-  const url = new URL(request.url)
-  const id = url.searchParams.get('id') || ''
-  const source = url.searchParams.get('source') || ''
-  if (!id || !source) {
-    return jsonResp({ code: 400, msg: '资源不存在' })
-  }
-  const apiUrl = buildSongApiUrl(source, id)
-  if (!apiUrl) {
-    return jsonResp({ code: 400, msg: '不支持的 source' })
-  }
-  let finalUrl = ''
-  try {
-    const fetchRes = await fetch(apiUrl, {
-      signal: AbortSignal.timeout(25000),
-      method: 'GET',
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-        'Referer': new URL(apiUrl).origin,
-      },
-    })
-    const data: any = await fetchRes.json()
-    switch (source) {
-      case 'netease': {
-        const originUrl = data?.[0]?.url
-        const resp = await fetch(originUrl, {
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-            'Referer': new URL(originUrl).origin,
-          },
-          signal: AbortSignal.timeout(10000),
-          redirect: 'follow',
-        })
-        finalUrl = resp.url
-        break
-      }
-      case 'mitu':
-        finalUrl = data?.data?.url
-        break
-    }
-  } catch (err) {
-    console.error('播放地址接口异常', { source, id, apiUrl, err: err.message })
-    return jsonResp({ code: 500, msg: '服务繁忙' })
-  }
-  if (!finalUrl) {
-    return jsonResp({ code: 404, msg: '资源不存在' })
-  }
-  return Response.redirect(finalUrl, 302)
 }
 
 /** 收藏列表 GET /api/favorite/list */

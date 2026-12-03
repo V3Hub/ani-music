@@ -50,7 +50,8 @@ export async function handleGetHotList(request, env) {
   if (!results) {
     const query = await DB.prepare(
       `
-      SELECT s.*,
+      SELECT s.id, s.title, s.artist, s.cover_url, s.audio_url, s.duration,
+             s.album, s.genre, s.release_time, s.theme_color,
              COALESCE(h.day_plays, 0) AS day_plays,
              COALESCE(h.week_plays, 0) AS week_plays
       FROM songs s
@@ -171,7 +172,8 @@ export async function handleGetRecentPlay(request, env) {
     SELECT
       q.id AS queue_id,
       q.sort,
-      s.*
+      s.id, s.title, s.artist, s.cover_url, s.audio_url, s.duration,
+      s.album, s.genre, s.release_time, s.theme_color
     FROM user_play_record q
     LEFT JOIN songs s ON q.song_id = s.id
     WHERE q.user_id = ?

@@ -82,8 +82,14 @@ http.interceptors.response.use(
     } else if (!status) {
       showToast('网络异常，请稍后重试')
     } else if (status === 401) {
-      useUserStore().clearToken()
-      relogin()
+      const userStore = useUserStore()
+      userStore.clearToken()
+      // 主动退出 / 切换账号校验失败时不再自动重登，直接回到登录页
+      if (userStore.loggedOut) {
+        window.location.replace('/login')
+      } else {
+        relogin()
+      }
     } else if (status === 403) {
       // 优先展示后端 msg（"账号已被封禁" / "无管理员权限" 等），没有再兜底
       showToast(message || '没有访问权限')

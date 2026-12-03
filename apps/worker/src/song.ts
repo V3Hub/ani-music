@@ -4,6 +4,26 @@ import { jsonResp } from './http'
 import { decodeId, ID_KIND } from './id'
 import { buildSongApiUrl } from './upstream'
 
+/** 歌曲元信息缓存：Worker 实例级，按 songId 存，TTL 10 分钟（歌曲入库后元信息几乎不变） */
+const SONG_META_TTL = 10 * 60 * 1000
+const SONG_META_MAX = 2000
+const songMetaCache = new Map<number, { row: any, expireAt: number }>()
+
+function rememberSongMeta(id: number, row: any) {
+  if (songMetaCache.size >= SONG_META_MAX) songMetaCache.clear()
+  songMetaCache.set(id, { row, expireAt: Date.now() + SONG_META_TTL })
+}
+
+function getSongMeta(id: number): any | null {
+  const cached = songMetaCache.get(id)
+  if (!cached) return null
+  if (cached.expireAt <= Date.now()) {
+    songMetaCache.delete(id)
+    return null
+  }
+  return cached.row
+}
+
 export async function handleUpsertSong(request, env) {
   const body = await request.json().catch(() => ({}))
   const { lrc = '', pic = '', singer = '', title = '', source = '', id = '', album = '' } = body
@@ -116,21 +136,31 @@ export async function handleGetSongDetail(request, env) {
     return jsonResp({ code: 400, msg: '资源不存在' })
   }
   const DB = env.DB
-  const results = await DB.prepare(
-    `
-    SELECT
-      s.*,
-      CASE WHEN f.user_id IS NOT NULL THEN 1 ELSE 0 END AS favorite,
-      (SELECT COUNT(*) FROM user_favorite fv WHERE fv.song_id = s.id) AS favorite_count
-    FROM songs s
-    LEFT JOIN user_favorite f ON f.user_id = ? AND f.song_id = s.id
-    WHERE s.id = ?
-  `,
-  )
-    .bind(userId, id)
-    .first()
-  if (!results) {
-    return jsonResp({ code: 404, msg: '歌曲不存在' })
+
+  // 1. 歌曲元信息：命中缓存直接用，未命中查库并回填（不含收藏状态）
+  let meta = getSongMeta(id)
+  if (!meta) {
+    meta = await DB.prepare(
+      `SELECT id, title, artist, cover_url, audio_url, lyric, duration,
+              album, genre, release_time, theme_color
+       FROM songs WHERE id = ?`,
+    ).bind(id).first()
+    if (!meta?.id) {
+      return jsonResp({ code: 404, msg: '歌曲不存在' }, 404)
+    }
+    rememberSongMeta(id, meta)
+  }
+
+  // 2. 收藏状态与收藏数：实时查（随用户操作变化，不缓存）
+  const favRow = await DB.prepare(
+    `SELECT EXISTS(SELECT 1 FROM user_favorite WHERE user_id = ? AND song_id = ?) AS fav,
+            (SELECT COUNT(*) FROM user_favorite WHERE song_id = ?) AS cnt`,
+  ).bind(userId, id, id).first()
+
+  const results = {
+    ...meta,
+    favorite: favRow?.fav ? 1 : 0,
+    favorite_count: Number(favRow?.cnt) || 0,
   }
   return jsonResp({ code: 200, msg: '请求成功', data: mapSongRow(results, { withLyric: true, withFavorite: true }) })
 }

@@ -21,7 +21,7 @@ export async function handleReportErrorLog(request, env) {
     : JSON.stringify(body.detail || {}).slice(0, 6000)
 
   // 有 token 就关联用户；登录失效（401）时依旧允许匿名上报，避免日志丢失
-  const userId = await getUserIdFromToken(request)
+  const userId = await getUserIdFromToken(request, env)
   let username = ''
   if (userId) {
     const row = await env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(userId).first()

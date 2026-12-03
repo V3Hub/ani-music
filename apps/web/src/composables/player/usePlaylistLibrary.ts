@@ -26,12 +26,11 @@ import { computed, ref } from 'vue'
 export function usePlaylistLibrary({ favoriteSongs }: { favoriteSongs: Ref<Song[]> }) {
   const userStore = useUserStore()
   const profileStore = useUserProfileStore()
-  // token 形如 `<用户标识>.<签名>`，取前半段作为当前用户标识
+  // token 为随机串不再含用户信息，用户标识取自资料接口返回的编码 id
   const userToken = computed(() => {
-    const token = userStore.getToken()
-    if (!token)
+    if (!userStore.getToken() || !profileStore.id)
       return GUEST_USER_TOKEN
-    return token.split('.')[0] || GUEST_USER_TOKEN
+    return toUserToken(profileStore.id)
   })
   const playlists = ref<PlaylistItem[]>([])
   const playHistory = ref<Song[]>([])

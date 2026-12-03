@@ -186,6 +186,10 @@
         <p v-if="!accounts.length" class="switch-empty">
           暂无历史账号
         </p>
+        <button type="button" class="switch-add" @click="onAddAccount">
+          <van-icon name="plus" size="16" />
+          <span>添加账号（去登录）</span>
+        </button>
       </div>
     </van-popup>
 
@@ -242,6 +246,7 @@ const emit = defineEmits<{
   (e: 'logout'): void
   (e: 'switchAccount', userId: string): void
   (e: 'removeAccount', userId: string): void
+  (e: 'addAccount'): void
   (e: 'about'): void
   (e: 'adminReview'): void
   (e: 'adminErrorLogs'): void
@@ -314,6 +319,12 @@ function onSwitchAccount(account: SavedAccount) {
     return
   switchVisible.value = false
   emit('switchAccount', account.userId)
+}
+
+/** 添加新账号：收起弹层并跳转登录页 */
+function onAddAccount() {
+  switchVisible.value = false
+  emit('addAccount')
 }
 
 /** 删除历史账号：仅移除本地记录，当前登录状态不受影响 */
@@ -676,6 +687,27 @@ function onPickSleep(minutes: number) {
   text-align: center;
   font-size: 12px;
   opacity: 0.4;
+}
+
+.switch-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 44px;
+  margin-top: 14px;
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.82);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.switch-add:active {
+  background: rgba(255, 255, 255, 0.1);
 }
 
 /** 定时关闭 bottom sheet */

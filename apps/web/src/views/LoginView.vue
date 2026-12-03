@@ -1,9 +1,10 @@
 <template>
   <div class="login-page">
     <header class="login-header">
-      <button type="button" class="back-btn" @click="goBack">
+      <button v-if="hasSession" type="button" class="back-btn" @click="goBack">
         <van-icon name="arrow-left" />
       </button>
+      <span v-else class="header-space" />
       <span class="header-title">账号登录</span>
       <span class="header-space" />
     </header>
@@ -51,6 +52,15 @@
             注册会员
           </button>
         </p>
+        <button
+          v-if="!hasSession"
+          type="button"
+          class="guest-link"
+          :disabled="guestLoading"
+          @click="continueAsGuest"
+        >
+          {{ guestLoading ? '进入中…' : '以游客身份继续' }}
+        </button>
       </div>
     </main>
 
@@ -91,7 +101,7 @@
 </template>
 
 <script setup lang="ts">
-import { login } from '@/api/user'
+import { ensureAutoToken, login } from '@/api/user'
 import VipBadge from '@/components/common/VipBadge.vue'
 import { LOGIN_RETURN_OWNER_KEY } from '@/constants/auth'
 import { useUserStore } from '@/stores/user'
@@ -99,7 +109,7 @@ import { useUserProfileStore } from '@/stores/userProfile'
 import type { LoginCandidate } from '@/types/user'
 import { resolveAvatarOrDefault } from '@/utils/avatar'
 import { showToast } from 'vant'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 const LOGO_URL = '/qs.svg'
@@ -112,9 +122,33 @@ const username = ref('')
 const password = ref('')
 const showPassword = ref(false)
 const loading = ref(false)
+/** 当前是否已有登录态（有 token 时展示返回按钮，无 token 时只能登录或游客进入） */
+const hasSession = computed(() => !!userStore.getToken())
+const guestLoading = ref(false)
 /** 账号命中多个用户时的候选列表 */
 const candidates = ref<LoginCandidate[]>([])
 const chooseVisible = ref(false)
+
+/** 以游客身份继续：分配 / 复用本浏览器的游客身份 */
+async function continueAsGuest() {
+  if (guestLoading.value)
+    return
+  guestLoading.value = true
+  try {
+    const token = await ensureAutoToken({ asGuest: true })
+    if (!token) {
+      showToast('游客身份获取失败，请稍后重试')
+      return
+    }
+    profileStore.applyProfile(null)
+    sessionStorage.setItem(LOGIN_RETURN_OWNER_KEY, '1')
+    router.replace('/')
+  } catch {
+    // 错误提示已由请求拦截器统一处理
+  } finally {
+    guestLoading.value = false
+  }
+}
 
 function candidateAvatar(item: LoginCandidate) {
   return resolveAvatarOrDefault(item.avatar, item.username || String(item.id))
@@ -143,6 +177,8 @@ async function doLogin(userId?: string) {
       return
     }
     userStore.setToken(result.token)
+    // 手动登录成功：解除主动退出标记
+    userStore.setLoggedOut(false)
     profileStore.applyProfile(result.user)
     userStore.saveAccount(result.user, result.token)
     sessionStorage.setItem(LOGIN_RETURN_OWNER_KEY, '1')
@@ -390,6 +426,26 @@ function goBack() {
     font-family: inherit;
     font-size: 12px;
     cursor: pointer;
+  }
+
+  .guest-link {
+    padding: 6px 10px;
+    border: 0;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.5);
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    transition: color 0.2s ease;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    &:not(:disabled):active {
+      color: rgba(255, 255, 255, 0.8);
+    }
   }
 }
 

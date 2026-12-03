@@ -7,7 +7,6 @@ import {
   isAllowedReferer,
   isHumanRequest,
   isRateLimited,
-  isUserAlive,
   requestUserIds,
 } from './auth'
 import { deleteUserCascade } from './db'
@@ -51,10 +50,8 @@ export default {
     try {
       // 除免 token 接口外，其余接口都必须携带有效 token，且用户仍然存在
       if (!isPublicPath) {
-        userId = await getUserIdFromToken(request)
+        userId = await getUserIdFromToken(request, env)
         if (!userId) return jsonResp({ code: 401, msg: '登录状态已失效，请重新登录' }, 401)
-        if (!(await isUserAlive(env.DB, userId)))
-          return jsonResp({ code: 401, msg: '账号已失效，请重新登录' }, 401)
         // 写入当前请求上下文，业务方法用 getRequestUserId 直接读取
         requestUserIds.set(request, userId)
 

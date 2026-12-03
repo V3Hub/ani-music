@@ -1,52 +1,91 @@
-import { formatBanUntil, generateToken, getClientIp, getUserIdFromToken, isBanActive, requireActiveUser } from './auth'
+import { formatBanUntil, getClientIp, getUserIdFromToken, isBanActive, issueToken, requireActiveUser } from './auth'
 import { APP_CONFIG } from './config'
 import { jsonResp } from './http'
 import { decodeId, encodeId, ID_KIND } from './id'
 
 /**
  * 自动登录 POST /api/user/auto
- * 优先复用请求携带的有效 token，其次按 IP + 指纹匹配老用户，最后才新建用户
+ * 规则：
+ *  - 带有效 token：直接复用（同一浏览器刷新不会换身份）
+ *  - guest=true（游客入口）：用游客专属指纹复用 / 新建游客身份，不会命中已登录账号
+ *  - 指纹命中纯游客：复用该游客及其 token
+ *  - 指纹命中 VIP / 已注册账号：不自动登录，要求手动登录（防止退出后被自动登回）
+ *  - 全部未命中：新建游客并签发 token
  */
 export async function handleAutoLogin(request, env) {
   const DB = env.DB
 
-  // 1. 请求已带 token：校验签名并确认用户仍存在，直接复用（避免换 IP 后重复建号）
+  // 1. 请求已带 token：查库校验并复用
   const authHeader = request.headers.get('Authorization') || ''
   if (authHeader.startsWith('Bearer ')) {
     const token = authHeader.replace('Bearer ', '').trim()
-    const tokenUserId = await getUserIdFromToken(request)
+    const tokenUserId = await getUserIdFromToken(request, env)
     if (tokenUserId) {
-      const row = await DB.prepare(`SELECT id FROM users WHERE id = ?`).bind(tokenUserId).first()
-      if (row?.id) {
-        return jsonResp({ code: 200, data: token })
-      }
+      return jsonResp({ code: 200, data: { token, isNew: false } })
     }
   }
 
-  // 2. 没有有效 token：按指纹匹配已有用户，不存在再新建
+  // 2. 没有有效 token：按 IP + 指纹匹配已有用户
   const body = await request.json().catch(() => ({}))
   let fingerprint = body.fingerprint
   fingerprint = fingerprint?.trim() || null
   const clientIP = request.headers.get('cf-connecting-ip') || 'unknown_ip'
-  const raw = `${clientIP}###${fingerprint}`
-  const enc = new TextEncoder()
-  const buf = await crypto.subtle.digest('SHA-256', enc.encode(raw))
-  const base64Hash = btoa(String.fromCharCode(...new Uint8Array(buf)))
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=/g, '')
-  const fingerId = base64Hash.slice(0, 22)
+  /** IP + 指纹 → 22 位标识；salt 用于区分账号指纹与游客指纹，避免互相命中 */
+  const buildFingerId = async (salt = '') => {
+    const raw = `${clientIP}###${fingerprint}${salt}`
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw))
+    return btoa(String.fromCharCode(...new Uint8Array(buf)))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=/g, '')
+      .slice(0, 22)
+  }
+
+  // 3. 游客入口：VIP 退出登录后仍可用游客身份浏览，不会复用账号 token
+  if (body.guest === true) {
+    // 游客指纹按槽位递增：同一浏览器「游客 → 注册 → 退出」后不会撞上已升级为账号的旧行
+    const baseGuestId = await buildFingerId('###guest')
+    const slots = [baseGuestId, ...Array.from({ length: 9 }, (_, i) => `${baseGuestId}~${i + 1}`)]
+    const placeholders = slots.map(() => '?').join(', ')
+    const { results } = await DB.prepare(
+      `SELECT id, token, username, vip_level, is_admin, finger_id FROM users
+       WHERE finger_id IN (${placeholders}) ORDER BY id DESC`,
+    ).bind(...slots).all()
+    const rows = results || []
+    const guestRow = rows.find(
+      row => !String(row.username || '').trim() && !Number(row.vip_level) && !row.is_admin,
+    )
+    if (guestRow?.id) {
+      const token = guestRow.token || await issueToken(DB, guestRow.id)
+      return jsonResp({ code: 200, data: { token, isNew: false } })
+    }
+    const used = new Set(rows.map(row => row.finger_id))
+    const freeSlot = slots.find(slot => !used.has(slot)) || `${baseGuestId}~${Date.now()}`
+    await DB.prepare(`INSERT INTO users (finger_id) VALUES (?)`).bind(freeSlot).run()
+    const created = await DB.prepare(`SELECT last_insert_rowid() AS id`).first()
+    return jsonResp({ code: 200, data: { token: await issueToken(DB, created.id), isNew: true } })
+  }
+
+  // 4. 账号自动登录：命中游客则复用，命中 VIP / 注册账号则要求手动登录
+  const fingerId = await buildFingerId()
   if (fingerId) {
-    const row = await DB.prepare(`SELECT id FROM users WHERE finger_id = ?`).bind(fingerId).first()
+    const row = await DB.prepare(
+      `SELECT id, username, vip_level, is_admin, token FROM users WHERE finger_id = ?`,
+    ).bind(fingerId).first()
     if (row?.id) {
-      return jsonResp({ code: 200, data: await generateToken(row.id) })
+      const isGuest = !String(row.username || '').trim() && !Number(row.vip_level) && !row.is_admin
+      // 已绑定 VIP / 注册账号：不再自动签发 token，必须手动登录
+      if (!isGuest)
+        return jsonResp({ code: 200, data: { token: null, isNew: false, needLogin: true } })
+      const token = row.token || await issueToken(DB, row.id)
+      return jsonResp({ code: 200, data: { token, isNew: false } })
     }
   }
 
-  // 3. 新建用户并返回新 token
+  // 5. 新建游客并签发 token（isNew 用于前端首次进入播放页的欢迎提示）
   await DB.prepare(`INSERT INTO users (finger_id) VALUES (?)`).bind(fingerId).run()
   const row = await DB.prepare(`SELECT last_insert_rowid() AS id`).first()
-  return jsonResp({ code: 200, data: await generateToken(row.id) })
+  return jsonResp({ code: 200, data: { token: await issueToken(DB, row.id), isNew: true } })
 }
 
 /** SHA-256 十六进制摘要 */
@@ -162,7 +201,7 @@ export async function handleUserLogin(request, env) {
   return jsonResp({
     code: 200,
     msg: '登录成功',
-    data: { token: await generateToken(row.id), user: mapUserProfile(row) },
+    data: { token: await issueToken(env.DB, row.id), user: mapUserProfile(row) },
   })
 }
 
@@ -348,7 +387,7 @@ export async function handleRegister(request, env) {
 
   const DB = env.DB
   // user_id 必填：注册必须绑定当前 userToken
-  const submitterId = await getUserIdFromToken(request)
+  const submitterId = await getUserIdFromToken(request, env)
   if (!submitterId)
     return jsonResp({ code: 401, msg: '登录状态已失效，请刷新页面后重试' })
   // 同一 userToken 已有审批中 / 已通过的申请时，不允许再次提交（被拒绝的可以重新申请）
@@ -404,7 +443,7 @@ export async function handleRegisterStatus(request, env) {
     return jsonResp({ code: 200, data: row })
   }
 
-  const userId = await getUserIdFromToken(request)
+  const userId = await getUserIdFromToken(request, env)
   if (!userId) {
     return jsonResp({ code: 400, msg: '请输入用户名' })
   }

@@ -5,13 +5,12 @@ import { handleAddComment, handleDeleteComment, handleGetCommentCount, handleGet
 import { handleAdminClearErrorLogs, handleAdminDeleteErrorLog, handleAdminListErrorLogs, handleAdminUpdateErrorLogStatus, handleReportErrorLog } from './error-log'
 import { handleAddRecentPlay, handleGetHotList, handleGetRecentPlay, handleRemoveRecentPlay } from './hot'
 import { handleDeleteNotification, handleListNotifications, handleMarkNotificationsRead, handleNotificationUnreadCount } from './notification'
-import { handleAddFavorite, handleAddPlaylistSong, handleCreatePlaylist, handleDeletePlaylist, handleDemotePlaylistSong, handleGetDiscoverPlaylists, handleGetFavorites, handleGetMyPlaylists, handleGetPlaylistDetail, handleGetPlaylistInfo, handlePromotePlaylistSong, handleRemoveFavorite, handleRemovePlaylistSong, handleSearchPlaylists, handleSortPlaylistSongs, handleSubscribePlaylist, handleUnsubscribePlaylist } from './playlist'
-import { handleSearchMusic, handleSongStreamRedirect } from './search'
+import { handleAddFavorite, handleAddPlaylistSong, handleCreatePlaylist, handleDeletePlaylist, handleGetDiscoverPlaylists, handleGetFavorites, handleGetMyPlaylists, handleGetPlaylistDetail, handleGetPlaylistInfo, handleRemoveFavorite, handleRemovePlaylistSong, handleSearchPlaylists, handleSortPlaylistSongs, handleSubscribePlaylist, handleUnsubscribePlaylist } from './playlist'
+import { handleSearchMusic } from './search'
 import { handleCreateShareToken, handleGetPlaylistShareCount, handleGetSongShareCount, handleReportPlaylistShare, handleReportSongShare, handleResolveShareToken } from './share'
 import { handleGetSongDetail, handleUpsertSong } from './song'
 import { handleAddSongTag, handleAdminDeleteSongTag, handleAdminDeleteSongTagByName, handleAdminListSongTags, handleDeleteSongTag, handleGetHotSongTags, handleGetSongTags } from './tag'
 import { handleGetSongThemeColor, handleUpdateSongMeta } from './theme-color'
-import { handleToolProxy } from './tool-proxy'
 import { handleDeleteUserMessage, handleGetUserMessages, handleReplyUserMessage, handleSendUserMessage } from './user-message'
 import { handleAutoLogin, handleChangePassword, handleGetPublicUserProfile, handleGetUserProfile, handleRegister, handleRegisterStatus, handleUpdateUserProfile, handleUserLogin } from './user'
 import { handleAddWish, handleAddWishMessage, handleDeleteWish, handleGetWishMessages, handleGetWishes, handleToggleWishLike } from './wish'
@@ -63,7 +62,6 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/playRecord/add': { POST: handleAddRecentPlay },
   '/api/playRecord/remove': { POST: handleRemoveRecentPlay },
   '/api/music/search': { GET: handleSearchMusic },
-  '/api/song/stream': { GET: handleSongStreamRedirect },
   '/api/favorite/list': { GET: handleGetFavorites },
   '/api/favorite/add': { POST: handleAddFavorite },
   '/api/favorite/remove': { POST: handleRemoveFavorite },
@@ -75,8 +73,6 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/playlist/detail': { GET: handleGetPlaylistDetail },
   '/api/playlist/add-song': { POST: handleAddPlaylistSong },
   '/api/playlist/sort-song': { POST: handleSortPlaylistSongs },
-  '/api/playlist/demote-song': { POST: handleDemotePlaylistSong },
-  '/api/playlist/promote-song': { POST: handlePromotePlaylistSong },
   '/api/playlist/remove-song': { POST: handleRemovePlaylistSong },
   '/api/playlist/discover': { GET: handleGetDiscoverPlaylists },
   '/api/playlist/search': { GET: handleSearchPlaylists },
@@ -105,17 +101,14 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/playlist/share': { GET: handleGetPlaylistShareCount, POST: handleReportPlaylistShare },
   '/api/song/theme-color': { GET: handleGetSongThemeColor },
   '/api/song/meta': { POST: handleUpdateSongMeta },
-  '/api/tool/proxy': { GET: handleToolProxy },
 }
 
-/** 免 token 白名单：自动登录；播放直链跳转（audio 元素请求无法携带 Authorization 头） */
+/** 免 token 白名单：自动登录；错误上报（登录失效 401 时也要能记录） */
 export const PUBLIC_PATHS = new Set([
   '/api/user/auto',
   '/api/user/login',
   '/api/user/register',
   '/api/user/register/status',
-  '/api/song/stream',
-  // 错误上报：登录失效（401）时也要能记录，token 有则关联用户、无则匿名
   '/api/error-log/report',
 ])
 

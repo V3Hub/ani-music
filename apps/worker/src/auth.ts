@@ -1,49 +1,64 @@
 import { APP_CONFIG } from './config'
 import { jsonResp } from './http'
-import { decodeId, encodeId, ID_KIND } from './id'
 
 /**
- * 生成用户 token：base64(编码后的 userId) + SHA-256(编码 id + SECRET_KEY) 签名
- * 同一 userId 每次生成的 token 都一致，便于直接复用；token 里不出现明文自增 id
+ * 生成真实随机 token：256 位随机数转 base64url（43 字符）
+ * token 不嵌入任何用户信息，仅作为查库凭证，无法被离线解析或伪造
  */
-export async function generateToken(userId) {
-  const payload = encodeId(ID_KIND.user, userId)
-  const payloadB64 = btoa(payload)
-  const encoder = new TextEncoder()
-  const hashData = encoder.encode(payload + APP_CONFIG.secretKey)
-  const hashBuffer = await crypto.subtle.digest('SHA-256', hashData)
-  const signHex = Array.from(new Uint8Array(hashBuffer))
-    .map(byte => byte.toString(16).padStart(2, '0'))
-    .join('')
-  return `${payloadB64}.${signHex}`
+export function generateRandomToken() {
+  const bytes = new Uint8Array(32)
+  crypto.getRandomValues(bytes)
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
+
+/** token → userId 解析缓存：Worker 实例内存级，避免每个请求都查一次 D1 */
+const TOKEN_USER_TTL = 60 * 1000
+const TOKEN_USER_MAX = 5000
+const tokenUserCache = new Map<string, { userId: number, expireAt: number }>()
+
+/** 写入 token 解析缓存，超上限时整体清空，避免内存无限增长 */
+function rememberTokenUser(token: string, userId: number) {
+  if (tokenUserCache.size >= TOKEN_USER_MAX) tokenUserCache.clear()
+  tokenUserCache.set(token, { userId, expireAt: Date.now() + TOKEN_USER_TTL })
+}
+
 /**
- * 从 Authorization: Bearer <token> 中解析并校验用户 id
- * @returns {Promise<number|null>} 格式非法 / 签名不匹配时返回 null
+ * 为指定用户签发新 token 并落库（单账号单 token，旧 token 立即失效）
+ * 同时更新本实例缓存：清掉该账号旧 token，写入新 token，后续请求无需再查库
  */
-export async function getUserIdFromToken(request) {
+export async function issueToken(DB, userId) {
+  const token = generateRandomToken()
+  await DB.prepare(`UPDATE users SET token = ? WHERE id = ?`).bind(token, userId).run()
+  for (const [key, value] of tokenUserCache) {
+    if (value.userId === userId) tokenUserCache.delete(key)
+  }
+  rememberTokenUser(token, userId)
+  return token
+}
+
+/**
+ * 从 Authorization: Bearer <token> 中解析用户
+ * 命中内存缓存直接返回；未命中才查库（60 秒有效期，尽量少的 D1 读取）
+ * @returns {Promise<number|null>} 格式非法 / 查不到用户时返回 null
+ */
+export async function getUserIdFromToken(request, env) {
   const authHeader = request.headers.get('Authorization')
   if (!authHeader || !authHeader.startsWith('Bearer ')) return null
   const token = authHeader.replace('Bearer ', '').trim()
-  const tokenParts = token.split('.')
-  if (tokenParts.length !== 2) return null
-  const [payloadB64, clientSign] = tokenParts
-  let payloadRaw
-  try {
-    payloadRaw = atob(payloadB64)
-  } catch {
-    return null
+  if (!token) return null
+
+  const cached = tokenUserCache.get(token)
+  if (cached) {
+    if (cached.expireAt > Date.now()) return cached.userId
+    tokenUserCache.delete(token)
   }
-  const userId = decodeId(ID_KIND.user, payloadRaw)
-  if (!userId) return null
-  const encoder = new TextEncoder()
-  const hashData = encoder.encode(payloadRaw + APP_CONFIG.secretKey)
-  const hashBuffer = await crypto.subtle.digest('SHA-256', hashData)
-  const serverSign = Array.from(new Uint8Array(hashBuffer))
-    .map(byte => byte.toString(16).padStart(2, '0'))
-    .join('')
-  if (serverSign !== clientSign) return null
-  return userId
+
+  const row = await env.DB.prepare(`SELECT id FROM users WHERE token = ?`).bind(token).first()
+  if (!row?.id) return null
+  rememberTokenUser(token, row.id)
+  return row.id
 }
 /** 判定是否为正常浏览器请求：UA 为空或命中爬虫关键字时返回 false */
 export function isHumanRequest(request) {
@@ -85,30 +100,6 @@ export async function isRateLimited(request, env) {
     return false
   }
 }
-/** 统一 JSON 响应：自动带上 CORS 头与指定状态码 */
-export const userAliveCache = new Map()
-export const USER_ALIVE_TTL = 5 * 60 * 1000
-export const USER_ALIVE_MAX = 1000
-
-/**
- * 校验 token 中的 userId 在 users 表里是否仍然存在
- * 定时任务会清理长期未活跃用户，被清理用户的旧 token 签名仍然合法，
- * 这里补一次存在性校验，避免其写入孤儿数据；结果做短期缓存降低 D1 读取次数
- */
-export async function isUserAlive(DB, userId) {
-  const seenAt = userAliveCache.get(userId)
-  if (seenAt && Date.now() - seenAt < USER_ALIVE_TTL) return true
-
-  const row = await DB.prepare(`SELECT id FROM users WHERE id = ?`).bind(userId).first()
-  if (!row?.id) {
-    userAliveCache.delete(userId)
-    return false
-  }
-  if (userAliveCache.size >= USER_ALIVE_MAX) userAliveCache.clear()
-  userAliveCache.set(userId, Date.now())
-  return true
-}
-
 /**
  * 读取客户端真实 IP：Cloudflare 环境优先 CF-Connecting-IP，其次取 X-Forwarded-For 首个
  */
@@ -199,7 +190,7 @@ export async function requireActiveUser(request, env) {
 }
 
 export async function requireAdmin(request, env) {
-  const userId = await getUserIdFromToken(request)
+  const userId = await getUserIdFromToken(request, env)
   if (!userId)
     return null
   const row = await env.DB.prepare('SELECT id, is_admin FROM users WHERE id = ?').bind(userId).first()

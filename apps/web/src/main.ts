@@ -5,6 +5,7 @@ import router from './router'
 import { initPlayerService } from './services/audio-player'
 import { enableRemoteControls } from './services/remote-control'
 import { ensureAutoToken } from './api/user'
+import { useUserStore } from './stores/user'
 import 'virtual:uno.css'
 import 'vant/lib/index.css'
 import './styles/main.scss'
@@ -35,6 +36,13 @@ async function bootstrap() {
     // 先拿 token 再挂页面，避免首屏请求在无 token 状态下触发重登/刷新循环
     // 指纹采集（内部 5s 上限）与请求（axios 10s 超时）都自带兜底，不会无限等待
     await ensureAutoToken().catch(() => null)
+
+    // 主动退出后不再自动登录：直接进入登录页
+    await router.isReady().catch(() => null)
+    const userStore = useUserStore()
+    const path = router.currentRoute.value.path
+    if (!userStore.getToken() && userStore.loggedOut && !path.startsWith('/login') && !path.startsWith('/register'))
+      await router.replace('/login').catch(() => null)
 
     app.mount('#app')
   } catch (err) {

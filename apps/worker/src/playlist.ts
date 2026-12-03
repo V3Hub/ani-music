@@ -15,7 +15,9 @@ export async function handleGetFavorites(request, env) {
   const DB = env.DB
   const { results } = await DB.prepare(
     `
-      SELECT q.id queue_id, q.sort, s.*
+      SELECT q.id queue_id, q.sort,
+      s.id, s.title, s.artist, s.cover_url, s.audio_url, s.duration,
+      s.album, s.genre, s.release_time, s.theme_color
       FROM user_favorite q
       LEFT JOIN songs s ON q.song_id = s.id
       WHERE q.user_id = ?
@@ -176,7 +178,8 @@ export async function handleGetPlaylistDetail(request, env) {
   const { results } = await DB.prepare(
     `
     SELECT ps.song_id, ps.sort,
-    s.*
+    s.id, s.title, s.artist, s.cover_url, s.audio_url, s.duration,
+    s.album, s.genre, s.release_time, s.theme_color
     FROM playlist_song ps
     LEFT JOIN songs s ON ps.song_id = s.id
     WHERE ps.playlist_id = ?
@@ -239,66 +242,8 @@ export async function handleSortPlaylistSongs(request, env) {
     return jsonResp({ code: 403, msg: '仅歌单拥有者可调整顺序' })
   const stmt = DB.prepare(`UPDATE playlist_song SET sort = ? WHERE song_id = ? AND playlist_id = ?`)
   const batch = list.map((item, index) => stmt.bind(index + 1, decodeId(ID_KIND.song, item.id), playlistId))
-  // 拥有者手动整理顺序后，之前的播放失败降序标记全部作废，避免残留 original_sort 干扰后续降序/恢复
-  batch.push(DB.prepare('UPDATE playlist_song SET original_sort = NULL WHERE playlist_id = ?').bind(playlistId))
   await DB.batch(batch)
   return jsonResp({ code: 200, msg: '排序已更新' })
-}
-
-/** 歌单歌曲降序 POST /api/playlist/demote-song：播放失败的歌曲移到歌单末尾，返回新 sort 值供恢复时校验 */
-export async function handleDemotePlaylistSong(request, env) {
-  const body = await request.json().catch(() => ({}))
-  const playlistId = decodeId(ID_KIND.playlist, body.playlistId)
-  const id = decodeId(ID_KIND.song, body.id)
-  if (!playlistId || !id) return jsonResp({ code: 400, msg: '参数不全' })
-  const DB = env.DB
-  const row = await DB.prepare(
-    'SELECT sort FROM playlist_song WHERE playlist_id = ? AND song_id = ?',
-  ).bind(playlistId, id).first()
-  if (!row) return jsonResp({ code: 404, msg: '歌曲不在该歌单中' })
-  // 已经被降序过就不重复处理
-  if (row.original_sort != null) return jsonResp({ code: 200, msg: '已在末尾', data: { demotedSort: row.sort } })
-  const maxRow = await DB.prepare(
-    'SELECT MAX(sort) AS maxSort FROM playlist_song WHERE playlist_id = ?',
-  ).bind(playlistId).first()
-  const nextSort = (Number(maxRow?.maxSort) || 0) + 1
-  await DB.prepare(
-    'UPDATE playlist_song SET sort = ?, original_sort = ? WHERE playlist_id = ? AND song_id = ?',
-  ).bind(nextSort, row.sort, playlistId, id).run()
-  return jsonResp({ code: 200, msg: '已降到末尾', data: { demotedSort: nextSort } })
-}
-
-/**
- * 歌单歌曲恢复排序 POST /api/playlist/promote-song：播放成功后恢复原始排序位置
- * 可选传入 expectedSort（乐观锁），只有当前 sort 仍等于 expectedSort 才恢复，避免覆盖他人编辑
- */
-export async function handlePromotePlaylistSong(request, env) {
-  const body = await request.json().catch(() => ({}))
-  const playlistId = decodeId(ID_KIND.playlist, body.playlistId)
-  const id = decodeId(ID_KIND.song, body.id)
-  const { expectedSort } = body
-  if (!playlistId || !id) return jsonResp({ code: 400, msg: '参数不全' })
-  const DB = env.DB
-  // 带 expectedSort 时用它做条件更新：没人动过这首歌才恢复
-  if (expectedSort != null) {
-    const info = await DB.prepare(
-      `UPDATE playlist_song SET sort = original_sort, original_sort = NULL
-       WHERE playlist_id = ? AND song_id = ? AND original_sort IS NOT NULL AND sort = ?`,
-    ).bind(playlistId, id, expectedSort).run()
-    if (info.changes === 0)
-      return jsonResp({ code: 200, msg: '歌曲已被他人修改，跳过恢复' })
-    return jsonResp({ code: 200, msg: '已恢复排序' })
-  }
-  // 兼容旧客户端：不传 expectedSort 时仍允许恢复（退化逻辑）
-  const row = await DB.prepare(
-    'SELECT original_sort FROM playlist_song WHERE playlist_id = ? AND song_id = ?',
-  ).bind(playlistId, id).first()
-  if (!row || row.original_sort == null)
-    return jsonResp({ code: 200, msg: '无需恢复' })
-  await DB.prepare(
-    'UPDATE playlist_song SET sort = original_sort, original_sort = NULL WHERE playlist_id = ? AND song_id = ?',
-  ).bind(playlistId, id).run()
-  return jsonResp({ code: 200, msg: '已恢复排序' })
 }
 
 /** 歌单移除歌曲 POST /api/playlist/remove-song：仅歌单拥有者可用 */

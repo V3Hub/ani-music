@@ -146,8 +146,18 @@ export function deleteUserMessage(id: string) {
   return request.post<null>('/api/user/message/delete', { id })
 }
 
-export function ensureAutoToken(): Promise<string | null> {
+/**
+ * 自动登录
+ * - 默认：指纹命中游客则复用；命中 VIP / 注册账号时返回 needLogin，要求手动登录
+ * - asGuest：从登录页主动进入游客模式，分配 / 复用游客专属身份
+ */
+export function ensureAutoToken(options: { asGuest?: boolean } = {}): Promise<string | null> {
   const userStore = useUserStore()
+  const asGuest = !!options.asGuest
+
+  // 主动退出登录后不再自动登录账号；游客入口除外
+  if (!asGuest && userStore.loggedOut)
+    return Promise.resolve(null)
 
   // 已有 token —— 直接跳过
   const existing = userStore.getToken()
@@ -161,12 +171,23 @@ export function ensureAutoToken(): Promise<string | null> {
   pendingBootstrap = (async () => {
     try {
       const { thumbmark } = await getThumbmark()
-      // 后端 /api/user/auto 直接返回 token 字符串
-      const token = await request.post<string>('/api/user/auto', { fingerprint: thumbmark })
-      if (!token)
+      const res = await request.post<{ token: string | null, isNew: boolean, needLogin?: boolean }>(
+        '/api/user/auto',
+        asGuest ? { fingerprint: thumbmark, guest: true } : { fingerprint: thumbmark },
+      )
+      // 指纹命中 VIP / 已注册账号：不自动登录，停在登录页要求手动登录
+      if (res?.needLogin) {
+        userStore.setLoggedOut(true)
         return null
-      userStore.setToken(token)
-      return token
+      }
+      if (!res?.token)
+        return null
+      userStore.setToken(res.token)
+      userStore.setLoggedOut(false)
+      // 新建游客：进入播放页后弹一次欢迎提示
+      if (res.isNew)
+        userStore.setNewUserWelcome(true)
+      return res.token
     } catch (err) {
       console.warn('[user] 自动登录失败，跳过', err)
       return null

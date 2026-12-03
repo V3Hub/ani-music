@@ -8,7 +8,7 @@ export const GUEST_USER_TOKEN = 'guest'
 /** 未登录 / 未识别用户的默认显示名（中文 UI 用「游客」） */
 export const DEFAULT_DISPLAY_NAME = '游客'
 
-/** 后端返回的用户 id（已编码）转成与 token 前半段一致的 userToken（base64） */
+/** 后端返回的用户 id（已编码）转成前端展示 / 归属判断用的 userToken（base64） */
 export function toUserToken(userId?: string | number | null): string {
   return userId != null && userId !== '' ? btoa(String(userId)) : GUEST_USER_TOKEN
 }
