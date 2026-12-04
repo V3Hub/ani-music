@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.27',
+    date: '2026-12-04',
+    items: [
+      { type: 'other', text: '禁用源歌曲不可点击播放，切换账号改为必须重新登录' },
+    ],
+  },
+  {
     version: '0.1.26',
     date: '2026-12-04',
     items: [
