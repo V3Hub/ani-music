@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.26',
+    date: '2026-12-04',
+    items: [
+      { type: 'other', text: '播放源改为管理员配置，禁用源歌曲置灰并在播放时跳过' },
+    ],
+  },
+  {
     version: '0.1.25',
     date: '2026-12-04',
     items: [
