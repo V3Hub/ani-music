@@ -502,8 +502,10 @@ function onTopbarClick() {
 
   .more-btn {
     flex-shrink: 0;
-    opacity: 0.5;
+    opacity: 0.45;
     cursor: pointer;
+    // Vant 的 ellipsis 是横向三点，旋转 90° 变成竖向三点，与删除按钮风格统一
+    transform: rotate(90deg);
   }
 
   &.is-unavailable {
@@ -532,8 +534,9 @@ function onTopbarClick() {
   .song-tail {
     display: flex;
     flex-shrink: 0;
+    align-items: center;
     justify-content: flex-end;
-    width: 28px;
+    gap: 12px;
   }
 
   .del-btn {

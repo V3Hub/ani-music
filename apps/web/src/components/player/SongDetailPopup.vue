@@ -6,8 +6,13 @@
     teleport="body"
     class="song-detail-popup"
     @update:show="emit('update:visible', $event)"
+    @closed="resetDrag"
   >
-    <div class="detail-sheet">
+    <div
+      class="detail-sheet"
+      :style="dragStyle"
+      v-on="dragHandlers"
+    >
       <div class="sheet-handle" />
 
       <template v-if="song">
@@ -51,6 +56,7 @@
 import type { Song } from '@/types/music'
 import type { SongStats } from '@/api/music'
 import { getSongDetail, getSongLyric, getSongStats } from '@/api/music'
+import { useSwipeDownClose } from '@/composables/useSwipeDownClose'
 import { computed, ref, watch } from 'vue'
 
 const props = defineProps<{
@@ -63,6 +69,21 @@ const emit = defineEmits<{
 }>()
 
 const LOGO_URL = '/qs.svg'
+
+/** 下滑关闭：仅当详情内容滚动到顶部时才接管手势，避免与内部滚动冲突 */
+const {
+  dragStyle,
+  handlers: dragHandlers,
+  reset: resetDrag,
+} = useSwipeDownClose({
+  onClose: () => emit('update:visible', false),
+  threshold: 90,
+  lockDirection: true,
+  canStart: (event) => {
+    const el = event.currentTarget as HTMLElement | null
+    return !el || el.scrollTop <= 0
+  },
+})
 
 /** 展示用数据：先用列表项占位，详情接口返回后覆盖 */
 const detail = ref<Song | null>(null)
@@ -139,6 +160,7 @@ const lyricText = computed(() => lyric.value.trim())
   color: var(--theme-text, #fff);
   background: var(--popup-bg-raised);
   border-radius: inherit;
+  touch-action: pan-y;
 }
 
 .sheet-handle {
