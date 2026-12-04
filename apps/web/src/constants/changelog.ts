@@ -25,6 +25,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       { type: 'other', text: '播放源改为管理员配置，禁用源歌曲置灰并在播放时跳过' },
       { type: 'other', text: '删除临时播放地址迁移接口及相关逻辑' },
       { type: 'other', text: '临时迁移接口跳过来源校验，支持浏览器直接访问' },
+      { type: 'feat', text: '歌曲详情兼容真实表结构并修正入库时间字段' },
     ],
   },
   {
