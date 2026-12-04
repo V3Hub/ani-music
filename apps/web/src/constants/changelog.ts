@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.24',
+    date: '2026-12-04',
+    items: [
+      { type: 'other', text: '临时迁移接口跳过来源校验，支持浏览器直接访问' },
+    ],
+  },
+  {
     version: '0.1.23',
     date: '2026-12-03',
     items: [
