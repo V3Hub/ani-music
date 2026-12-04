@@ -2,7 +2,7 @@ import { requireActiveUser } from './auth'
 import { mapSongRow } from './db'
 import { jsonResp } from './http'
 import { decodeId, ID_KIND } from './id'
-import { buildSongApiUrl } from './upstream'
+import { buildSongApiUrl, buildSongStreamUrl, parseSourceFromAudioUrl } from './upstream'
 
 /** 歌曲元信息缓存：Worker 实例级，按 songId 存，TTL 10 分钟（歌曲入库后元信息几乎不变） */
 const SONG_META_TTL = 10 * 60 * 1000
@@ -32,11 +32,12 @@ export async function handleUpsertSong(request, env) {
   }
   const DB = env.DB
 
-  // 已入库直接复用
+  // 已入库直接复用（同一上游 id 可能出现在不同音源，按播放源区分）
   const existRow = await DB.prepare(
-    `SELECT id, title, artist, cover_url, audio_url, lyric, album FROM songs WHERE source_song_id = ?`,
+    `SELECT id, title, artist, cover_url, audio_url, lyric, album FROM songs
+     WHERE source_song_id = ? AND (source = ? OR source IS NULL OR source = '')`,
   )
-    .bind(String(id))
+    .bind(String(id), String(source))
     .first()
   if (existRow?.id) {
     return jsonResp({ code: 200, msg: '请求成功', data: mapSongRow(existRow) })
@@ -44,7 +45,6 @@ export async function handleUpsertSong(request, env) {
 
   // 首次入库：回源补全元信息（失败则沿用请求参数）
   const apiUrl = buildSongApiUrl(source, id)
-  const fetchUrl = `https://musapi.v3hub.site/api/song/stream?source=${source}&id=${encodeURIComponent(id)}`
   let fetchLrc = lrc
   const fetchPic = pic
   const duration = 0
@@ -89,35 +89,85 @@ export async function handleUpsertSong(request, env) {
 
   const insertResult = await DB.prepare(`
     INSERT INTO songs
-    (title, artist, cover_url, audio_url, lyric, duration, album, genre, release_time, source_song_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    (title, artist, cover_url, audio_url, lyric, duration, album, genre, release_time, source_song_id, source)
+    VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?)
   `)
     .bind(
       String(title).trim(),
       String(singer).trim(),
       fetchPic,
-      fetchUrl,
       fetchLrc,
       duration,
       fetchAlbum,
       genre,
       releaseTime,
       String(id),
+      String(source),
     )
     .run()
 
+  // 播放地址依赖自增 id 的加密串，插入拿到 id 后再回填
+  const songId = Number(insertResult.meta.last_row_id)
+  const audioUrl = buildSongStreamUrl(songId)
+  await DB.prepare('UPDATE songs SET audio_url = ? WHERE id = ?').bind(audioUrl, songId).run()
+
   const inserted = {
-    id: insertResult.meta.last_row_id,
+    id: songId,
     title: String(title).trim(),
     artist: String(singer).trim(),
     cover_url: fetchPic,
-    audio_url: fetchUrl,
+    audio_url: audioUrl,
     lyric: fetchLrc,
     duration,
     album: fetchAlbum,
     publish_time: releaseTime,
   }
   return jsonResp({ code: 200, msg: '请求成功', data: mapSongRow(inserted) })
+}
+
+/**
+ * 临时：把历史歌曲播放地址迁移为「路径加密 id」格式，并回填播放源
+ * GET /api/admin/song/stream-migrate?offset=0（免鉴权，迁移完成后删除）
+ * 每次最多处理 1000 条，nextOffset 为 null 表示全部完成；可重复调用（幂等）
+ */
+export async function handleAdminMigrateSongStreams(request, env) {
+  const DB = env.DB
+  // 兼容还没手动执行 ALTER 的环境；列已存在时报错忽略
+  try {
+    await DB.prepare('ALTER TABLE songs ADD COLUMN source TEXT').run()
+  } catch {}
+
+  const offset = Math.max(0, Number(new URL(request.url).searchParams.get('offset')) || 0)
+  const PAGE = 100
+  const MAX_ROWS = 1000
+  let scanned = 0
+  let updated = 0
+  let cursor = offset
+  while (scanned < MAX_ROWS) {
+    const { results } = await DB.prepare(
+      'SELECT id, audio_url, source FROM songs ORDER BY id LIMIT ? OFFSET ?',
+    ).bind(PAGE, cursor).all()
+    const rows = results || []
+    if (!rows.length)
+      return jsonResp({ code: 200, msg: '迁移完成', data: { scanned, updated, nextOffset: null } })
+    const batch = []
+    for (const row of rows) {
+      const source = row.source || parseSourceFromAudioUrl(row.audio_url)
+      const audioUrl = buildSongStreamUrl(row.id)
+      if (row.audio_url === audioUrl && row.source === source)
+        continue
+      batch.push(
+        DB.prepare('UPDATE songs SET source = ?, audio_url = ? WHERE id = ?')
+          .bind(source || '', audioUrl, row.id),
+      )
+      updated += 1
+    }
+    if (batch.length)
+      await DB.batch(batch)
+    scanned += rows.length
+    cursor += rows.length
+  }
+  return jsonResp({ code: 200, msg: '本批次已迁移', data: { scanned, updated, nextOffset: cursor } })
 }
 /**
  * 听歌模式排序策略：切换模式时前端会带着 mode 重新请求热门推荐，

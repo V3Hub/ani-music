@@ -1,3 +1,23 @@
+import { encodeId, ID_KIND } from './id'
+
+/** 本站播放直链前缀：audio 元素直接请求，免 token */
+const SONG_STREAM_BASE = 'https://musapi.v3hub.site/api/song/stream'
+
+/** 生成对外播放地址：路径携带加密后的歌曲 id，避免暴露真实 id 与上游参数 */
+export function buildSongStreamUrl(songId: unknown) {
+  return `${SONG_STREAM_BASE}/${encodeId(ID_KIND.song, songId)}`
+}
+
+/** 从旧版播放地址（?source=xx&id=xx）解析播放源，兼容未迁移的历史数据 */
+export function parseSourceFromAudioUrl(audioUrl?: string | null) {
+  if (!audioUrl) return ''
+  try {
+    return new URL(audioUrl).searchParams.get('source') || ''
+  } catch {
+    return ''
+  }
+}
+
 export function buildSongApiUrl(source, id) {
   switch (source) {
     case 'netease': {

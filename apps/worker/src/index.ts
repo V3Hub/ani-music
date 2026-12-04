@@ -11,7 +11,7 @@ import {
 } from './auth'
 import { deleteUserCascade } from './db'
 import { jsonResp } from './http'
-import { PUBLIC_PATHS, ROUTES } from './router'
+import { isPublicPath, matchRoute } from './router'
 
 export default {
   /**
@@ -45,11 +45,11 @@ export default {
     }
 
     const path = new URL(request.url).pathname
-    const isPublicPath = PUBLIC_PATHS.has(path)
+    const publicPath = isPublicPath(path)
     let userId = null
     try {
       // 除免 token 接口外，其余接口都必须携带有效 token，且用户仍然存在
-      if (!isPublicPath) {
+      if (!publicPath) {
         userId = await getUserIdFromToken(request, env)
         if (!userId) return jsonResp({ code: 401, msg: '登录状态已失效，请重新登录' }, 401)
         // 写入当前请求上下文，业务方法用 getRequestUserId 直接读取
@@ -65,7 +65,7 @@ export default {
       }
 
       // 业务接口：查路由表统一分发
-      const handler = ROUTES[path]?.[request.method]
+      const handler = matchRoute(path, request.method)
       if (handler) return await handler(request, env)
 
       return jsonResp({ code: 404, msg: '接口不存在' }, 404)

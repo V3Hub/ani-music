@@ -1,3 +1,4 @@
+import { decodeId, ID_KIND } from './id'
 import { jsonResp } from './http'
 import { buildSearchApiUrl, buildSongApiUrl } from './upstream'
 
@@ -65,18 +66,30 @@ export async function handleSearchMusic(request, _env) {
 }
 
 /**
- * 播放地址 GET /api/song/stream
+ * 播放地址 GET /api/song/stream/<加密歌曲id>
+ * 路径携带加密后的歌曲 id，播放源与上游 id 从 songs 表读取
  * 解析上游直链后 302 跳转（netease 需二次请求拿真实地址）
  * 该地址会写入 songs.audio_url 供 audio 元素直接播放，浏览器无法携带 Authorization，必须免 token
  */
-export async function handleSongStreamRedirect(request, _env) {
+export async function handleSongStreamRedirect(request, env) {
   const url = new URL(request.url)
-  const id = url.searchParams.get('id') || ''
-  const source = url.searchParams.get('source') || ''
-  if (!id || !source) {
+  const code = decodeURIComponent(url.pathname.slice('/api/song/stream/'.length))
+  const songId = decodeId(ID_KIND.song, code)
+  if (!songId) {
     return jsonResp({ code: 400, msg: '资源不存在' })
   }
-  const apiUrl = buildSongApiUrl(source, id)
+  const row = await env.DB.prepare(
+    'SELECT source, source_song_id FROM songs WHERE id = ?',
+  ).bind(songId).first()
+  if (!row) {
+    return jsonResp({ code: 404, msg: '资源不存在' })
+  }
+  const source = String(row.source || '')
+  const sourceId = String(row.source_song_id || '')
+  if (!source || !sourceId) {
+    return jsonResp({ code: 400, msg: '资源不存在' })
+  }
+  const apiUrl = buildSongApiUrl(source, sourceId)
   if (!apiUrl) {
     return jsonResp({ code: 400, msg: '不支持的 source' })
   }
@@ -110,7 +123,7 @@ export async function handleSongStreamRedirect(request, _env) {
         break
     }
   } catch (err) {
-    console.error('播放地址接口异常', { source, id, apiUrl, err: err.message })
+    console.error('播放地址接口异常', { source, sourceId, apiUrl, err: err.message })
     return jsonResp({ code: 500, msg: '服务繁忙' })
   }
   if (!finalUrl) {

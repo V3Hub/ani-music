@@ -8,7 +8,7 @@ import { handleDeleteNotification, handleListNotifications, handleMarkNotificati
 import { handleAddFavorite, handleAddPlaylistSong, handleCreatePlaylist, handleDeletePlaylist, handleGetDiscoverPlaylists, handleGetFavorites, handleGetMyPlaylists, handleGetPlaylistDetail, handleGetPlaylistInfo, handleRemoveFavorite, handleRemovePlaylistSong, handleSearchPlaylists, handleSortPlaylistSongs, handleSubscribePlaylist, handleUnsubscribePlaylist } from './playlist'
 import { handleSearchMusic, handleSongStreamRedirect } from './search'
 import { handleCreateShareToken, handleGetPlaylistShareCount, handleGetSongShareCount, handleReportPlaylistShare, handleReportSongShare, handleResolveShareToken } from './share'
-import { handleGetSongDetail, handleUpsertSong } from './song'
+import { handleGetSongDetail, handleUpsertSong, handleAdminMigrateSongStreams } from './song'
 import { handleAddSongTag, handleAdminDeleteSongTag, handleAdminDeleteSongTagByName, handleAdminListSongTags, handleDeleteSongTag, handleGetHotSongTags, handleGetSongTags } from './tag'
 import { handleGetSongThemeColor, handleUpdateSongMeta } from './theme-color'
 import { handleDeleteUserMessage, handleGetUserMessages, handleReplyUserMessage, handleSendUserMessage } from './user-message'
@@ -62,8 +62,8 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/playRecord/add': { POST: handleAddRecentPlay },
   '/api/playRecord/remove': { POST: handleRemoveRecentPlay },
   '/api/music/search': { GET: handleSearchMusic },
-  // 播放直链：会被写入 songs.audio_url 供 audio 元素播放，浏览器无法带 Authorization
-  '/api/song/stream': { GET: handleSongStreamRedirect },
+  // 临时：历史播放地址迁移（免鉴权，迁移完成后删除）
+  '/api/admin/song/stream-migrate': { GET: handleAdminMigrateSongStreams },
   '/api/favorite/list': { GET: handleGetFavorites },
   '/api/favorite/add': { POST: handleAddFavorite },
   '/api/favorite/remove': { POST: handleRemoveFavorite },
@@ -105,15 +105,40 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/song/meta': { POST: handleUpdateSongMeta },
 }
 
-/** 免 token 白名单：自动登录；播放直链（audio 元素请求无法携带 Authorization 头）；错误上报 */
+/** 免 token 白名单：自动登录；播放直链（audio 元素请求无法携带 Authorization 头）；错误上报。以 / 结尾的条目按前缀匹配 */
 export const PUBLIC_PATHS = new Set([
   '/api/user/auto',
   '/api/user/login',
   '/api/user/register',
   '/api/user/register/status',
-  '/api/song/stream',
+  '/api/song/stream/',
+  '/api/admin/song/stream-migrate',
   // 错误上报：登录失效（401）时也要能记录，token 有则关联用户、无则匿名
   '/api/error-log/report',
 ])
+
+/** 是否免 token：精确匹配，或以 / 结尾的条目按前缀匹配（如播放直链） */
+export function isPublicPath(path: string) {
+  if (PUBLIC_PATHS.has(path))
+    return true
+  for (const entry of PUBLIC_PATHS) {
+    if (entry.endsWith('/') && path.startsWith(entry))
+      return true
+  }
+  return false
+}
+
+/** 播放直链的动态路径：/api/song/stream/<加密歌曲id> */
+export function isSongStreamPath(path: string) {
+  return path.startsWith('/api/song/stream/')
+}
+
+/** 按 path + method 解析处理函数（含播放直链的动态路径） */
+export function matchRoute(path: string, method: string): RouteHandler | undefined {
+  const exact = ROUTES[path]?.[method as 'GET' | 'POST']
+  if (exact) return exact
+  if (method === 'GET' && isSongStreamPath(path)) return handleSongStreamRedirect
+  return undefined
+}
 
 /** 已确认存在的用户 id 缓存：userId → 校验时间戳（isolate 内存，5 分钟有效） */
