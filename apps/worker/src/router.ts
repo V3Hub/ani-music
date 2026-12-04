@@ -8,7 +8,7 @@ import { handleDeleteNotification, handleListNotifications, handleMarkNotificati
 import { handleAddFavorite, handleAddPlaylistSong, handleCreatePlaylist, handleDeletePlaylist, handleGetDiscoverPlaylists, handleGetFavorites, handleGetMyPlaylists, handleGetPlaylistDetail, handleGetPlaylistInfo, handleRemoveFavorite, handleRemovePlaylistSong, handleSearchPlaylists, handleSortPlaylistSongs, handleSubscribePlaylist, handleUnsubscribePlaylist } from './playlist'
 import { handleSearchMusic, handleSongStreamRedirect } from './search'
 import { handleCreateShareToken, handleGetPlaylistShareCount, handleGetSongShareCount, handleReportPlaylistShare, handleReportSongShare, handleResolveShareToken } from './share'
-import { handleGetSongDetail, handleUpsertSong, handleAdminMigrateSongStreams } from './song'
+import { handleGetSongDetail, handleUpsertSong } from './song'
 import { handleAddSongTag, handleAdminDeleteSongTag, handleAdminDeleteSongTagByName, handleAdminListSongTags, handleDeleteSongTag, handleGetHotSongTags, handleGetSongTags } from './tag'
 import { handleGetSongThemeColor, handleUpdateSongMeta } from './theme-color'
 import { handleDeleteUserMessage, handleGetUserMessages, handleReplyUserMessage, handleSendUserMessage } from './user-message'
@@ -62,8 +62,6 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/playRecord/add': { POST: handleAddRecentPlay },
   '/api/playRecord/remove': { POST: handleRemoveRecentPlay },
   '/api/music/search': { GET: handleSearchMusic },
-  // 临时：历史播放地址迁移（免鉴权，迁移完成后删除）
-  '/api/admin/song/stream-migrate': { GET: handleAdminMigrateSongStreams },
   '/api/favorite/list': { GET: handleGetFavorites },
   '/api/favorite/add': { POST: handleAddFavorite },
   '/api/favorite/remove': { POST: handleRemoveFavorite },
@@ -112,7 +110,6 @@ export const PUBLIC_PATHS = new Set([
   '/api/user/register',
   '/api/user/register/status',
   '/api/song/stream/',
-  '/api/admin/song/stream-migrate',
   // 错误上报：登录失效（401）时也要能记录，token 有则关联用户、无则匿名
   '/api/error-log/report',
 ])

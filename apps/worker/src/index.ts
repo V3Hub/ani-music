@@ -17,7 +17,7 @@ export default {
   /**
    * Worker 入口：先做爬虫与来源校验、token 校验，再按 path + method 分发到各业务方法
    */
-  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+  async fetch(request: Request, env: Env) {
     // 允许用环境变量覆盖敏感常量（未配置时使用内置默认值）
     applyEnvOverrides(env)
     if (request.method === 'OPTIONS') {
@@ -25,9 +25,7 @@ export default {
     }
     if (!isHumanRequest(request)) return jsonResp({ code: 403, msg: '禁止爬虫访问' }, 403)
     const path = new URL(request.url).pathname
-    // 临时迁移接口常从浏览器地址栏直接访问（无 Referer），跳过来源校验
-    if (!isAllowedReferer(request) && path !== '/api/admin/song/stream-migrate')
-      return jsonResp({ code: 403, msg: '非法请求来源' }, 403)
+    if (!isAllowedReferer(request)) return jsonResp({ code: 403, msg: '非法请求来源' }, 403)
     // 全局限流：同一 IP 每分钟超过上限直接拒绝，避免批量抓取与刷接口
     if (await isRateLimited(request, env)) {
       return jsonResp({ code: 429, msg: '请求过于频繁，请稍后再试' }, 429)
@@ -78,7 +76,7 @@ export default {
     }
   },
   /** 定时任务：清理 30 天内无任何活动的非 VIP 用户（热度在推荐接口实时统计） */
-  async scheduled(event: ScheduledEvent, env: Env, _ctx: ExecutionContext) {
+  async scheduled(event: ScheduledEvent, env: Env) {
     const DB = env.DB
     try {
       // 清理 30 天内没有任何活动的非 VIP 用户（VIP 与有歌单/收藏等记录的用户保留）
