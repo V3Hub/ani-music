@@ -14,10 +14,9 @@ export interface AdminUserItem {
   vip_level: number
   status: 'active' | 'banned'
   ban_reason: string
-  ban_time: string
   /** 封禁截止时间（UTC），空表示永久 */
   ban_until: string
-  /** 注册时间（users.created_at） */
+  /** 注册时间（users.create_time） */
   create_time: string
   last_login_ip: string
 }

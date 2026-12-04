@@ -48,7 +48,7 @@ export async function handleAdminListUsers(request, env) {
   const { results } = await env.DB.prepare(
     `SELECT id, username, nickname, avatar_url, is_admin, vip_level,
             COALESCE(status, 'active') AS status,
-            ban_reason, ban_time, ban_until, created_at AS create_time
+            ban_reason, ban_until, create_time
      FROM users WHERE ${whereSql}
      ORDER BY id DESC LIMIT ? OFFSET ?`,
   ).bind(...params, pageSize, (page - 1) * pageSize).all()
@@ -75,7 +75,6 @@ export async function handleAdminListUsers(request, env) {
     vip_level: Number(row.vip_level) || 0,
     status: row.status || 'active',
     ban_reason: row.ban_reason || '',
-    ban_time: row.ban_time || '',
     ban_until: row.ban_until || '',
     create_time: row.create_time || '',
     last_login_ip: ipMap.get(row.id) || '',
@@ -112,7 +111,7 @@ export async function handleAdminBanUser(request, env) {
     return jsonResp({ code: 404, msg: '用户不存在' }, 404)
 
   await env.DB.prepare(
-    `UPDATE users SET status = 'banned', ban_reason = ?, ban_time = DATETIME('now'), ban_until = ? WHERE id = ?`,
+    `UPDATE users SET status = 'banned', ban_reason = ?, ban_until = ? WHERE id = ?`,
   ).bind(reason, banUntil, id).run()
   return jsonResp({ code: 200, msg: days > 0 ? `已封禁 ${days} 天` : '已永久封禁' })
 }
@@ -132,7 +131,7 @@ export async function handleAdminUnbanUser(request, env) {
     return jsonResp({ code: 404, msg: '用户不存在' }, 404)
 
   await env.DB.prepare(
-    `UPDATE users SET status = 'active', ban_reason = '', ban_time = NULL, ban_until = NULL WHERE id = ?`,
+    `UPDATE users SET status = 'active', ban_reason = '', ban_until = NULL WHERE id = ?`,
   ).bind(id).run()
   return jsonResp({ code: 200, msg: '已解封' })
 }
@@ -325,9 +324,9 @@ export async function handleAdminReviewRegistration(request, env) {
   if (action === 'reject') {
     await DB.prepare(
       `UPDATE registration_request
-       SET status = 'rejected', reject_reason = ?, review_time = DATETIME('now'), reviewer_id = ?
+       SET status = 'rejected', reject_reason = ?, review_time = DATETIME('now')
        WHERE id = ?`,
-    ).bind(rejectReason || '未通过审核', adminId, id).run()
+    ).bind(rejectReason || '未通过审核', id).run()
     return jsonResp({ code: 200, msg: '已拒绝该申请' })
   }
 
@@ -361,8 +360,8 @@ export async function handleAdminReviewRegistration(request, env) {
   ).bind(targetUserId, fromLevel, adminId).run()
   await DB.prepare(
     `UPDATE registration_request
-     SET status = 'approved', review_time = DATETIME('now'), reviewer_id = ? WHERE id = ?`,
-  ).bind(adminId, id).run()
+     SET status = 'approved', review_time = DATETIME('now') WHERE id = ?`,
+  ).bind(id).run()
   return jsonResp({ code: 200, msg: '已通过，账号已生效（永久 VIP）' })
 }
 

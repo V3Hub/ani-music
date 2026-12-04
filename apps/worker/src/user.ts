@@ -117,18 +117,18 @@ export function mapUserProfile(row) {
 }
 
 /**
- * 记录最近登录时间到 users.last_login（DATETIME，UTC）
+ * 记录最近登录时间到 users.last_login_time（DATETIME，UTC）
  * 表结构缺少该列时只打日志，不影响登录流程
  */
 export async function touchLastLogin(env, userId) {
   if (!userId)
     return
   try {
-    await env.DB.prepare('UPDATE users SET last_login = DATETIME(\'now\') WHERE id = ?')
+    await env.DB.prepare('UPDATE users SET last_login_time = DATETIME(\'now\') WHERE id = ?')
       .bind(userId)
       .run()
   } catch (err) {
-    console.error('【last_login 更新失败】', err.message)
+    console.error('【last_login_time 更新失败】', err.message)
   }
 }
 
