@@ -99,7 +99,7 @@
       @download="onDownloadCurrent"
       @remove-song="removeSong"
       @open-add-to-playlist="openAddToPlaylistFromQueue"
-      @more="onOpenSongActions"
+      @more="onOpenQueueSongActions"
     />
 
     <SongListDrawer
@@ -318,6 +318,8 @@ const creatingPlaylist = ref(false)
 const songActionVisible = ref(false)
 const addToPlaylistVisible = ref(false)
 const actionSong = ref<Song | null>(null)
+/** 歌曲操作面板是否来自播放队列：决定删除项是「移出队列」还是「移出歌单」 */
+const songActionFromQueue = ref(false)
 /** 歌曲详细弹框 */
 const songDetailVisible = ref(false)
 const songDetail = ref<Song | null>(null)
@@ -673,6 +675,9 @@ const activePlaylistIsOwner = computed(() => {
 
 /** 当前上下文是否允许删除歌曲 */
 const canDeleteActionSong = computed(() => {
+  // 播放队列内始终允许「移出队列」
+  if (songActionFromQueue.value)
+    return true
   const ctx = activePlaylist.value
   if (!ctx)
     return false
@@ -682,6 +687,14 @@ const canDeleteActionSong = computed(() => {
 })
 
 function onOpenSongActions(song: Song) {
+  songActionFromQueue.value = false
+  actionSong.value = song
+  songActionVisible.value = true
+}
+
+/** 播放队列的「更多」：删除项执行「移出播放队列」 */
+function onOpenQueueSongActions(song: Song) {
+  songActionFromQueue.value = true
   actionSong.value = song
   songActionVisible.value = true
 }
@@ -708,9 +721,17 @@ function onActionFavorite() {
 /** 从当前歌单移除操作歌曲 */
 function onActionDelete() {
   const song = actionSong.value
-  if (song)
-    removeSongFromActive(song.id)
   songActionVisible.value = false
+  if (!song)
+    return
+  // 播放队列来源：按 id 找到当前索引后移出队列
+  if (songActionFromQueue.value) {
+    const index = player.playList.findIndex(item => item.id === song.id)
+    if (index >= 0)
+      removeSong(index)
+    return
+  }
+  removeSongFromActive(song.id)
 }
 
 /** 分享单曲：成功后同步分享人数 */

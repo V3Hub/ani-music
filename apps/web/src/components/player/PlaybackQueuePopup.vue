@@ -100,52 +100,54 @@
         </div>
 
         <div class="song-scroll">
-          <div
+          <van-swipe-cell
             v-for="(song, index) in displayList"
             :key="song.id"
-            class="song-row"
-            :class="{ 'is-current': song.id === player.currentSong?.id, 'is-dragging': sorting && index === draggingIndex, 'is-unavailable': song.unavailable }"
-            :style="sorting && index === draggingIndex ? { transform: `translateY(${dragY}px)` } : undefined"
-            @click="onRowClick(song)"
+            :disabled="sorting"
+            class="song-swipe"
           >
-            <div class="song-main">
-              <p class="song-title">
-                {{ song.title }}
-              </p>
-              <p class="song-meta">
-                {{ song.singer }}<template v-if="song.album"> · {{ song.album }}</template>
-              </p>
-            </div>
-            <div v-if="sorting" class="song-tail">
-              <van-icon
-                name="bars"
-                size="18"
-                class="drag-handle"
-                @touchstart.stop="onDragStart($event, index)"
-              />
-            </div>
-            <template v-else>
-              <div class="song-tail">
+            <div
+              class="song-row"
+              :class="{ 'is-current': song.id === player.currentSong?.id, 'is-dragging': sorting && index === draggingIndex, 'is-unavailable': song.unavailable }"
+              :style="sorting && index === draggingIndex ? { transform: `translateY(${dragY}px)` } : undefined"
+              @click="onRowClick(song)"
+            >
+              <div class="song-main">
+                <p class="song-title">
+                  {{ song.title }}
+                </p>
+                <p class="song-meta">
+                  {{ song.singer }}<template v-if="song.album"> · {{ song.album }}</template>
+                </p>
+              </div>
+              <div v-if="sorting" class="song-tail">
+                <van-icon
+                  name="bars"
+                  size="18"
+                  class="drag-handle"
+                  @touchstart.stop="onDragStart($event, index)"
+                />
+              </div>
+              <div v-else class="song-tail">
                 <WaveBox
                   v-if="song.id === player.currentSong?.id"
                   :playing="player.isPlaying"
                 />
                 <van-icon
                   v-else
-                  name="delete-o"
-                  size="18"
-                  class="del-btn"
-                  @click.stop="emit('removeSong', index)"
-                />
-                <van-icon
                   name="ellipsis"
                   size="18"
                   class="more-btn"
                   @click.stop="emit('more', song)"
                 />
               </div>
+            </div>
+            <template #right>
+              <button type="button" class="swipe-delete" @click.stop="emit('removeSong', index)">
+                删除
+              </button>
             </template>
-          </div>
+          </van-swipe-cell>
 
           <p v-if="!player.playList.length" class="queue-empty">
             播放列表还是空的
@@ -538,10 +540,24 @@ function onTopbarClick() {
     justify-content: flex-end;
     gap: 12px;
   }
+}
 
-  .del-btn {
-    opacity: 0.45;
-  }
+/* 左滑删除：整行跟手左移，右侧露出删除按钮 */
+.song-swipe {
+  background: transparent;
+}
+
+.swipe-delete {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 100%;
+  border: none;
+  font-size: 14px;
+  color: #fff;
+  background: #e64b3c;
+  cursor: pointer;
 }
 
 .queue-empty {
