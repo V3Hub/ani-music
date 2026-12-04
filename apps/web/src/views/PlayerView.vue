@@ -190,7 +190,7 @@ import type { PlaylistItem, Song } from '@/types/music'
 import type { SongTagItem } from '@/types/songTag'
 import { addSongToFavorite, fetchSongs, getFavoriteList, getPlaylistInfo, getRecommendList, getSongCommentCount, getSongDetail, getSongShareCount, removeSongFromFavorite, resolveShareToken } from '@/api/music'
 import { getSongTags } from '@/api/song-tag'
-import { ensureAutoToken, getUserProfile } from '@/api/user'
+import { ensureAutoToken } from '@/api/user'
 import { PlaylistSource } from '@/constants/playlist'
 import { showToast } from 'vant'
 import { useListeningMode } from '@/composables/player/useListeningMode'
@@ -268,23 +268,12 @@ function handleRemoveAccount(userId: string) {
 }
 
 /** 切换到历史账号：先验证 token 是否有效，失效则清除并去登录页 */
-async function handleSwitchAccount(userId: string) {
-  const target = userStore.switchAccount(userId)
-  if (!target)
-    return
-  // 先标记为退出状态：验证失败触发 401 时直接回登录页，不会重新自动登录
-  userStore.setLoggedOut(true)
-  try {
-    profileStore.applyProfile(await getUserProfile())
-    userStore.setLoggedOut(false)
-    settingsVisible.value = false
-    window.location.reload()
-  } catch {
-    userStore.removeAccount(userId)
-    userStore.clearToken()
-    profileStore.applyProfile(null)
-    window.location.replace('/login')
-  }
+/** 切换账号：历史账号不再静默登录，跳登录页回填用户名，需重新输入密码 */
+function handleSwitchAccount(userId: string) {
+  const account = userStore.savedAccounts.find(a => a.userId === userId)
+  settingsVisible.value = false
+  sessionStorage.setItem(LOGIN_RETURN_OWNER_KEY, '1')
+  router.push({ path: '/login', query: account ? { account: account.username } : undefined })
 }
 
 /** 添加新账号：跳转登录页 */

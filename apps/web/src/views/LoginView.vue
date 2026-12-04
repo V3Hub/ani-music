@@ -110,15 +110,17 @@ import type { LoginCandidate } from '@/types/user'
 import { resolveAvatarOrDefault } from '@/utils/avatar'
 import { showToast } from 'vant'
 import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 const LOGO_URL = '/qs.svg'
 
 const router = useRouter()
+const route = useRoute()
 const userStore = useUserStore()
 const profileStore = useUserProfileStore()
 
-const username = ref('')
+// 从「切换账号」跳转过来时回填用户名，仍需输入密码
+const username = ref(typeof route.query.account === 'string' ? route.query.account : '')
 const password = ref('')
 const showPassword = ref(false)
 const loading = ref(false)
@@ -180,7 +182,7 @@ async function doLogin(userId?: string) {
     // 手动登录成功：解除主动退出标记
     userStore.setLoggedOut(false)
     profileStore.applyProfile(result.user)
-    userStore.saveAccount(result.user, result.token)
+    userStore.saveAccount(result.user)
     sessionStorage.setItem(LOGIN_RETURN_OWNER_KEY, '1')
     chooseVisible.value = false
     showToast('登录成功')

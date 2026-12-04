@@ -265,10 +265,27 @@ export async function playByIndex(index: number) {
 }
 
 /** 播放当前 store 中 currentSong */
+let unavailableSkipCount = 0
 async function playCurrent() {
   const song = playerStore.currentSong
   if (!song)
     return
+
+  // 播放源已停用的歌曲不发起播放，顺序跳到下一首（跳过整轮后停止，避免死循环）
+  if (song.unavailable) {
+    if (unavailableSkipCount >= playerStore.playList.length) {
+      unavailableSkipCount = 0
+      playerStore.setPlaying(false)
+      return
+    }
+    const nextIdx = playerStore.nextIndex()
+    if (nextIdx < 0)
+      return
+    unavailableSkipCount += 1
+    playerStore.setCurrentIndex(nextIdx)
+    return playCurrent()
+  }
+  unavailableSkipCount = 0
 
   // 记录播放意图：此后加载失败才允许自动切歌
   playRequested = true

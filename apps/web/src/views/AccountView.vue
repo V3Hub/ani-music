@@ -205,9 +205,8 @@ function previewAvatar() {
 async function applyUpdate(payload: { username?: string, nickname?: string, avatar?: string }) {
   const profile = await updateUserProfile(payload)
   profileStore.applyProfile(profile)
-  const token = userStore.getToken()
-  if (token)
-    userStore.saveAccount(profile, token)
+  if (userStore.getToken())
+    userStore.saveAccount(profile)
 }
 
 /** 点击头像直接换头像：压缩到最长边 256px 的 JPEG，控制 D1 单行大小 */

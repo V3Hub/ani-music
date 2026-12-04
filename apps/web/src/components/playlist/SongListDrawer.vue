@@ -68,7 +68,7 @@
             class="song-row"
             :class="{ 'is-current': item.id === currentSong?.id, 'is-dragging': index === draggingIndex, 'is-unavailable': item.unavailable }"
             :style="index === draggingIndex ? { transform: `translateY(${dragY}px)` } : undefined"
-            @click="onRowClick(item.id)"
+            @click="onRowClick(item)"
           >
             <div class="row-index">
               <WaveBox v-if="!sorting && currentSong?.id === item.id" :playing="isPlaying" />
@@ -123,6 +123,7 @@ import { resolveAvatarOrDefault } from '@/utils/avatar'
 import { resolveDisplayName } from '@/utils/user-token'
 import { useSwipeClose } from '@/composables/useSwipeClose'
 import { computed, ref, watch } from 'vue'
+import { showToast } from 'vant'
 
 const props = defineProps<{
   activePlaylist: PlaylistItem | null
@@ -215,10 +216,15 @@ async function playSongList(id?: string | number) {
   visible.value = false
 }
 
-function onRowClick(id: string | number) {
+function onRowClick(song: Song) {
   if (sorting.value)
     return
-  playSongList(id)
+  // 播放源已停用的歌曲不可点击播放
+  if (song.unavailable) {
+    showToast('该歌曲播放源已停用')
+    return
+  }
+  playSongList(song.id)
 }
 
 // ========== 拥有者排序模式 ==========
@@ -515,6 +521,7 @@ function onClosed() {
   &.is-unavailable {
     opacity: 0.4;
     filter: grayscale(0.6);
+    cursor: not-allowed;
   }
 
   &.is-dragging {

@@ -99,13 +99,12 @@ export const useUserStore = defineStore('user', () => {
   }
 
   /** 登录成功后保存账号到历史列表（同 userId 覆盖，最多保留 5 个） */
-  function saveAccount(profile: UserProfile, accountToken: string) {
+  function saveAccount(profile: UserProfile) {
     const item: SavedAccount = {
       userId: profile.id,
       username: profile.username,
       nickname: profile.nickname,
       avatar: profile.avatar,
-      token: accountToken,
     }
     const list = [item, ...savedAccounts.value.filter(a => a.userId !== item.userId)].slice(0, 5)
     savedAccounts.value = list
@@ -116,15 +115,6 @@ export const useUserStore = defineStore('user', () => {
   function removeAccount(userId: string) {
     savedAccounts.value = savedAccounts.value.filter(a => a.userId !== userId)
     writeAccounts(savedAccounts.value)
-  }
-
-  /** 一键切换到历史账号：返回该账号资料供 profile store 使用 */
-  function switchAccount(userId: string): SavedAccount | null {
-    const target = savedAccounts.value.find(a => a.userId === userId)
-    if (!target)
-      return null
-    setToken(target.token)
-    return target
   }
 
   /** 标记/取消「新建用户欢迎提示」 */
@@ -152,7 +142,6 @@ export const useUserStore = defineStore('user', () => {
     getToken,
     saveAccount,
     removeAccount,
-    switchAccount,
     setNewUserWelcome,
     setLoggedOut,
   }

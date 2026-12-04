@@ -106,7 +106,7 @@
             class="song-row"
             :class="{ 'is-current': song.id === player.currentSong?.id, 'is-dragging': sorting && index === draggingIndex, 'is-unavailable': song.unavailable }"
             :style="sorting && index === draggingIndex ? { transform: `translateY(${dragY}px)` } : undefined"
-            @click="onRowClick(song.id)"
+            @click="onRowClick(song)"
           >
             <div class="song-main">
               <p class="song-title">
@@ -161,6 +161,7 @@ import { usePlayerStore } from '@/stores/player'
 import WaveBox from '@/components/waveBox/WaveBox.vue'
 import type { Song } from '@/types/music'
 import { computed, ref } from 'vue'
+import { showToast } from 'vant'
 
 defineProps<{
   playMode: number
@@ -214,10 +215,15 @@ function saveSort() {
   }
 }
 
-function onRowClick(id: string | number) {
+function onRowClick(song: Song) {
   if (sorting.value)
     return
-  playSong(id)
+  // 播放源已停用的歌曲不可点击播放
+  if (song.unavailable) {
+    showToast('该歌曲播放源已停用')
+    return
+  }
+  playSong(song.id)
 }
 
 // ---- 触摸拖拽：从手柄按下后跟踪手指，越过半行与邻项交换 ----
@@ -490,6 +496,7 @@ function onTopbarClick() {
   &.is-unavailable {
     opacity: 0.4;
     filter: grayscale(0.6);
+    cursor: not-allowed;
   }
 
   &.is-dragging {

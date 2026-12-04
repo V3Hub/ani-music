@@ -28,13 +28,12 @@ export interface LoginCandidate {
 /** 登录响应：直接成功，或返回候选账号等待选择 */
 export type LoginResponse = LoginResult | { needChoose: true, accounts: LoginCandidate[] }
 
-/** 本地保存的可切换账号 */
+/** 本地保存的登录账号（仅作登录页快速回填，不保存 token） */
 export interface SavedAccount {
   userId: string
   username: string
   nickname: string
   avatar: string
-  token: string
 }
 
 /** 注册申请状态 */
