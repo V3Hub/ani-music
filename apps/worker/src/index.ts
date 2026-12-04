@@ -24,7 +24,10 @@ export default {
       return new Response(null, { headers })
     }
     if (!isHumanRequest(request)) return jsonResp({ code: 403, msg: '禁止爬虫访问' }, 403)
-    if (!isAllowedReferer(request)) return jsonResp({ code: 403, msg: '非法请求来源' }, 403)
+    const path = new URL(request.url).pathname
+    // 临时迁移接口常从浏览器地址栏直接访问（无 Referer），跳过来源校验
+    if (!isAllowedReferer(request) && path !== '/api/admin/song/stream-migrate')
+      return jsonResp({ code: 403, msg: '非法请求来源' }, 403)
     // 全局限流：同一 IP 每分钟超过上限直接拒绝，避免批量抓取与刷接口
     if (await isRateLimited(request, env)) {
       return jsonResp({ code: 429, msg: '请求过于频繁，请稍后再试' }, 429)
@@ -44,7 +47,6 @@ export default {
       console.warn('[ip-blacklist] 检查失败', e)
     }
 
-    const path = new URL(request.url).pathname
     const publicPath = isPublicPath(path)
     let userId = null
     try {
