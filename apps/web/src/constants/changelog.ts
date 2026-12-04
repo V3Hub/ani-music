@@ -26,6 +26,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       { type: 'other', text: '删除临时播放地址迁移接口及相关逻辑' },
       { type: 'other', text: '临时迁移接口跳过来源校验，支持浏览器直接访问' },
       { type: 'feat', text: '歌曲详情兼容真实表结构并修正入库时间字段' },
+      { type: 'feat', text: '队列更多图标竖向化并支持歌曲详情下滑关闭' },
     ],
   },
   {
