@@ -20,6 +20,10 @@ export async function handleReportErrorLog(request, env) {
     ? body.detail.slice(0, 6000)
     : JSON.stringify(body.detail || {}).slice(0, 6000)
 
+  // 登录失效、无权限属于预期状态，不入库（兼容尚未更新的旧客户端）
+  if ([401, 403].includes(httpStatus) || [401, 403].includes(Number(bizCode ?? 0)))
+    return jsonResp({ code: 200, msg: '预期状态已忽略' })
+
   // 有 token 就关联用户；登录失效（401）时依旧允许匿名上报，避免日志丢失
   const userId = await getUserIdFromToken(request, env)
   let username = ''

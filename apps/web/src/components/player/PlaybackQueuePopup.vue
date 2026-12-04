@@ -137,6 +137,12 @@
                   class="del-btn"
                   @click.stop="emit('removeSong', index)"
                 />
+                <van-icon
+                  name="ellipsis"
+                  size="18"
+                  class="more-btn"
+                  @click.stop="emit('more', song)"
+                />
               </div>
             </template>
           </div>
@@ -175,6 +181,7 @@ const emit = defineEmits<{
   (e: 'download'): void
   (e: 'removeSong', index: number): void
   (e: 'openAddToPlaylist'): void
+  (e: 'more', song: Song): void
 }>()
 
 const visible = defineModel<boolean>('visible', { required: true })
@@ -491,6 +498,12 @@ function onTopbarClick() {
     opacity: 1;
     font-weight: 500;
     color: #35c46a;
+  }
+
+  .more-btn {
+    flex-shrink: 0;
+    opacity: 0.5;
+    cursor: pointer;
   }
 
   &.is-unavailable {

@@ -99,6 +99,7 @@
       @download="onDownloadCurrent"
       @remove-song="removeSong"
       @open-add-to-playlist="openAddToPlaylistFromQueue"
+      @more="onOpenSongActions"
     />
 
     <SongListDrawer
@@ -804,7 +805,9 @@ async function onOpenDiscover(item: PlaylistItem) {
     songs: [],
   })
   drawerRef.value?.open()
-  openContext(await buildDiscoverContext(item))
+  const context = await buildDiscoverContext(item)
+  openContext(context)
+  return context
 }
 
 /** 判断歌曲是否已收藏：优先用播放时获取的状态，其次查本地收藏列表 */
@@ -922,7 +925,8 @@ async function handleShareLink() {
         showToast('分享的歌曲不存在')
         return
       }
-      player.setQueueSource({ type: 'list', label: '分享单曲' })
+      // 分享歌曲直接进入临时播放列表，来源标记为「分享」
+      player.setQueueSource({ type: 'list', label: '分享' })
       await play(song, [song])
     } else if (shareType === 'playlist') {
       const item = await getPlaylistInfo(id)
@@ -930,7 +934,12 @@ async function handleShareLink() {
         showToast('分享的歌单不存在')
         return
       }
-      await onOpenDiscover(item)
+      // 分享歌单：整单加入临时播放列表（来源「分享」），不主动打开歌单抽屉
+      const context = await buildDiscoverContext(item)
+      if (context.songs.length) {
+        player.setQueueSource({ type: 'list', label: '分享' })
+        await play(context.songs[0], context.songs)
+      }
     }
   } catch {
     showToast('分享链接无效或已失效')

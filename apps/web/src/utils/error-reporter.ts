@@ -92,6 +92,10 @@ export function reportApiError(input: ApiErrorReport) {
   if (!url || url.includes(REPORT_PATH) || reportCount >= MAX_REPORTS)
     return
 
+  // 登录失效、无权限属于预期状态（由业务层引导登录/提示），不作为异常上报
+  if ([401, 403].includes(input.httpStatus) || [401, 403].includes(input.bizCode ?? 0))
+    return
+
   const method = (input.method || 'GET').toUpperCase()
   const bizCode = input.bizCode ?? null
   const key = `${method} ${url} ${input.httpStatus} ${bizCode ?? ''} ${input.message}`
