@@ -3,6 +3,7 @@ import { MAX_PLAYLIST_COUNT } from './config'
 import { mapSongRow, trimOldestIfFull } from './db'
 import { jsonResp } from './http'
 import { decodeId, encodeId, ID_KIND } from './id'
+import { getEnabledSourceKeys } from './source'
 
 /** 歌单行统一编码：主键与作者 id 不对外暴露明文 */
 function encodePlaylistRow(row) {
@@ -17,7 +18,7 @@ export async function handleGetFavorites(request, env) {
     `
       SELECT q.id queue_id, q.sort,
       s.id, s.title, s.artist, s.cover_url, s.audio_url, s.duration,
-      s.album, s.genre, s.release_time, s.theme_color
+      s.album, s.genre, s.release_time, s.theme_color, s.source
       FROM user_favorite q
       LEFT JOIN songs s ON q.song_id = s.id
       WHERE q.user_id = ?
@@ -25,7 +26,10 @@ export async function handleGetFavorites(request, env) {
   )
     .bind(userId)
     .all()
-  const data = results.map(item => mapSongRow(item))
+  const enabledSources = new Set(await getEnabledSourceKeys(DB))
+  const data = results.map(item =>
+    mapSongRow(item, { unavailable: !enabledSources.has(String(item.source || '')) }),
+  )
   return jsonResp({ code: 200, data })
 }
 /**
@@ -179,7 +183,7 @@ export async function handleGetPlaylistDetail(request, env) {
     `
     SELECT ps.song_id, ps.sort,
     s.id, s.title, s.artist, s.cover_url, s.audio_url, s.duration,
-    s.album, s.genre, s.release_time, s.theme_color
+    s.album, s.genre, s.release_time, s.theme_color, s.source
     FROM playlist_song ps
     LEFT JOIN songs s ON ps.song_id = s.id
     WHERE ps.playlist_id = ?
@@ -188,7 +192,10 @@ export async function handleGetPlaylistDetail(request, env) {
   )
     .bind(id)
     .all()
-  const data = results.map(item => mapSongRow(item))
+  const enabledSources = new Set(await getEnabledSourceKeys(DB))
+  const data = results.map(item =>
+    mapSongRow(item, { unavailable: !enabledSources.has(String(item.source || '')) }),
+  )
   return jsonResp({ code: 200, msg: '获取成功', data })
 }
 /** 歌单添加歌曲 POST /api/playlist/add-song：新歌追加到末尾，仅歌单拥有者可用 */

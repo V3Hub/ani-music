@@ -66,7 +66,7 @@
             v-for="(item, index) in displaySongs"
             :key="item.id"
             class="song-row"
-            :class="{ 'is-current': item.id === currentSong?.id, 'is-dragging': index === draggingIndex }"
+            :class="{ 'is-current': item.id === currentSong?.id, 'is-dragging': index === draggingIndex, 'is-unavailable': item.unavailable }"
             :style="index === draggingIndex ? { transform: `translateY(${dragY}px)` } : undefined"
             @click="onRowClick(item.id)"
           >
@@ -510,6 +510,11 @@ function onClosed() {
 
   &.is-current .row-title {
     color: #35c46a;
+  }
+
+  &.is-unavailable {
+    opacity: 0.4;
+    filter: grayscale(0.6);
   }
 
   &.is-dragging {

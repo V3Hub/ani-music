@@ -90,6 +90,12 @@
                 <van-icon name="arrow" size="14" class="item-arrow" />
               </span>
             </li>
+            <li class="section-item" @click="emit('adminSongSources')">
+              <span class="item-label">播放源管理</span>
+              <span class="item-value">
+                <van-icon name="arrow" size="14" class="item-arrow" />
+              </span>
+            </li>
           </ul>
         </section>
 
@@ -254,6 +260,7 @@ const emit = defineEmits<{
   (e: 'adminMessages'): void
   (e: 'adminUsers'): void
   (e: 'adminIpBlacklist'): void
+  (e: 'adminSongSources'): void
   (e: 'contactAdmin'): void
 }>()
 

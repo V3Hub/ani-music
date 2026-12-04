@@ -14,6 +14,10 @@ export function buildSongApiUrl(source, id) {
       const rid = encodeURIComponent(id)
       return `https://api.qijieya.cn/meting/?type=song&id=${rid}`
     }
+    case 'qq': {
+      const rid = encodeURIComponent(id)
+      return `https://tang.api.s01s.cn/music_open_api.php?mid=${rid}`
+    }
     case 'mitu': {
       const rid = encodeURIComponent(id)
       return `https://www.qqmp3.vip/api/kw.php?rid=${rid}&type=json&level=exhigh&lrc=true`
@@ -32,6 +36,10 @@ export function buildSearchApiUrl(source, keyword, page, num) {
     case 'netease': {
       const word = encodeURIComponent(keyword)
       return `https://api.vkeys.cn/v2/music/netease?word=${word}&page=${page}&num=${num}`
+    }
+    case 'qq': {
+      const word = encodeURIComponent(keyword)
+      return `https://tang.api.s01s.cn/music_open_api.php?msg=${word}&type=json`
     }
     case 'mitu': {
       const word = encodeURIComponent(keyword)

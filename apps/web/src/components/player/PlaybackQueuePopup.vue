@@ -104,7 +104,7 @@
             v-for="(song, index) in displayList"
             :key="song.id"
             class="song-row"
-            :class="{ 'is-current': song.id === player.currentSong?.id, 'is-dragging': sorting && index === draggingIndex }"
+            :class="{ 'is-current': song.id === player.currentSong?.id, 'is-dragging': sorting && index === draggingIndex, 'is-unavailable': song.unavailable }"
             :style="sorting && index === draggingIndex ? { transform: `translateY(${dragY}px)` } : undefined"
             @click="onRowClick(song.id)"
           >
@@ -485,6 +485,11 @@ function onTopbarClick() {
     opacity: 1;
     font-weight: 500;
     color: #35c46a;
+  }
+
+  &.is-unavailable {
+    opacity: 0.4;
+    filter: grayscale(0.6);
   }
 
   &.is-dragging {

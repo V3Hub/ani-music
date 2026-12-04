@@ -18,6 +18,8 @@ export interface Song {
   title: string
   /** 歌曲来源（PLAYBACK_SOURCES 的 value） */
   source?: PlaybackSource
+  /** 播放源已被管理员禁用：列表置灰，播放时自动跳过 */
+  unavailable?: boolean
   /** 歌曲URL */
   url: string
   /** 歌曲时长（秒） */

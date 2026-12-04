@@ -3,6 +3,7 @@
  */
 import type { PlaybackSource } from '@/constants/player-ui'
 import { PLAYBACK_SOURCES } from '@/constants/player-ui'
+import { getSongSources } from '@/api/song-source'
 import { pause } from '@/services/audio-player'
 import { computed, onUnmounted, ref } from 'vue'
 
@@ -21,12 +22,43 @@ function readStoredSource(): PlaybackSource {
 /** 当前播放源：模块级共享，搜索等其他模块可直接读取；变更时持久化，刷新后不丢失 */
 const playbackSource = ref<PlaybackSource>(readStoredSource())
 
+/** 启用中的播放源（管理员可配置）：加载完成前先用内置默认值 */
+const remoteSources = ref(PLAYBACK_SOURCES)
+let loadPromise: Promise<void> | null = null
+
+/** 拉取启用中的播放源，禁用项不再出现在切换列表中 */
+export function loadPlaybackSources(force = false) {
+  if (loadPromise && !force)
+    return loadPromise
+  loadPromise = (async () => {
+    try {
+      const list = await getSongSources()
+      const options = (list || []).map(item => ({
+        label: item.name,
+        value: item.source as PlaybackSource,
+      }))
+      remoteSources.value = options
+      // 当前选中音源被禁用时，自动切到第一个可用音源
+      if (options.length && !options.some(opt => opt.value === playbackSource.value)) {
+        playbackSource.value = options[0].value
+        localStorage.setItem(SOURCE_STORAGE_KEY, options[0].value)
+      }
+    } catch {
+      // 接口不可用时保留内置默认选项，避免设置页空白
+    }
+  })()
+  return loadPromise
+}
+
 /** 供非组件模块（如搜索）读取当前播放源 */
 export function getPlaybackSource(): PlaybackSource {
   return playbackSource.value
 }
 
 export function usePlaybackSource() {
+  // 首次使用即拉取一次启用音源（此时自动登录已完成，token 可用）
+  void loadPlaybackSources()
+
   const settingsVisible = ref(false)
   const source = playbackSource
   const pickerVisible = ref(false)
@@ -38,9 +70,9 @@ export function usePlaybackSource() {
   let sleepTimer: ReturnType<typeof setTimeout> | null = null
   let sleepTick: ReturnType<typeof setInterval> | null = null
 
-  const sourceOptions = computed(() => PLAYBACK_SOURCES)
+  const sourceOptions = computed(() => remoteSources.value)
   const currentSourceLabel = computed(
-    () => PLAYBACK_SOURCES.find(item => item.value === source.value)?.label ?? source.value,
+    () => remoteSources.value.find(item => item.value === source.value)?.label ?? source.value,
   )
 
   /** 定时关闭当前状态标签 */
@@ -59,6 +91,8 @@ export function usePlaybackSource() {
   })
 
   function openSettings() {
+    // 每次打开设置都刷新启用中的音源，管理员调整后立即生效
+    void loadPlaybackSources(true)
     settingsVisible.value = true
   }
 
@@ -76,7 +110,7 @@ export function usePlaybackSource() {
 
   /** 音源选择器确认（直接传 value） */
   function confirmSource(sourceValue: string) {
-    const matched = PLAYBACK_SOURCES.find(item => item.value === sourceValue)
+    const matched = remoteSources.value.find(item => item.value === sourceValue)
     if (matched) {
       source.value = matched.value
       localStorage.setItem(SOURCE_STORAGE_KEY, matched.value)

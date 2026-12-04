@@ -1,6 +1,7 @@
 import { decodeId, ID_KIND } from './id'
 import { jsonResp } from './http'
 import { buildSearchApiUrl, buildSongApiUrl } from './upstream'
+import { isSourceEnabled } from './source'
 
 export function normalizeSearchResults(source, data) {
   switch (source) {
@@ -13,6 +14,15 @@ export function normalizeSearchResults(source, data) {
             pic: item.cover || '',
             singer: item.singer || '',
             album: item.album || '',
+          }))
+        : []
+    case 'qq':
+      return Array.isArray(data)
+        ? data.map(item => ({
+            id: item.song_mid || '',
+            source,
+            title: item.song_title || '',
+            singer: item.singer_name || '',
           }))
         : []
     case 'mitu':
@@ -34,7 +44,7 @@ export function normalizeSearchResults(source, data) {
  * 多音源搜索 GET /api/music/search
  * 按 source 请求不同上游接口，并把结果统一成 Song 字段结构
  */
-export async function handleSearchMusic(request, _env) {
+export async function handleSearchMusic(request, env) {
   const url = new URL(request.url)
   const keyword = url.searchParams.get('keyword')?.trim() || ''
   const page = Math.max(1, Number(url.searchParams.get('page')) || 1)
@@ -42,6 +52,10 @@ export async function handleSearchMusic(request, _env) {
   const source = url.searchParams.get('source') || ''
   if (!keyword) {
     return jsonResp({ code: 400, msg: 'keyword 不能为空' })
+  }
+  // 管理员已禁用的播放源不允许搜索
+  if (!(await isSourceEnabled(env.DB, source))) {
+    return jsonResp({ code: 400, msg: '该播放源已停用' })
   }
   const api = buildSearchApiUrl(source, keyword, page, num)
   if (!api) {
@@ -89,6 +103,10 @@ export async function handleSongStreamRedirect(request, env) {
   if (!source || !sourceId) {
     return jsonResp({ code: 400, msg: '资源不存在' })
   }
+  // 禁用播放源的歌曲不再提供播放地址
+  if (!(await isSourceEnabled(env.DB, source))) {
+    return jsonResp({ code: 404, msg: '资源不存在' })
+  }
   const apiUrl = buildSongApiUrl(source, sourceId)
   if (!apiUrl) {
     return jsonResp({ code: 400, msg: '不支持的 source' })
@@ -118,6 +136,9 @@ export async function handleSongStreamRedirect(request, env) {
         finalUrl = resp.url
         break
       }
+      case 'qq':
+        finalUrl = data?.song_play_url
+        break
       case 'mitu':
         finalUrl = data?.data?.url
         break

@@ -1,0 +1,70 @@
+import { requireAdmin } from './auth'
+import { jsonResp } from './http'
+
+/**
+ * 播放源配置：管理员可启用 / 禁用
+ * 表结构需手动执行 SQL 创建；启用列表在 Worker 实例内缓存 60 秒，启停后立即失效
+ */
+const ENABLED_TTL = 60 * 1000
+let enabledCache: { keys: string[], expireAt: number } | null = null
+
+/** 当前启用的播放源标识列表 */
+export async function getEnabledSourceKeys(DB) {
+  if (enabledCache && enabledCache.expireAt > Date.now())
+    return enabledCache.keys
+  const { results } = await DB.prepare(
+    'SELECT source FROM song_sources WHERE enabled = 1 ORDER BY sort ASC, source ASC',
+  ).all()
+  const keys = (results || []).map(row => String(row.source))
+  enabledCache = { keys, expireAt: Date.now() + ENABLED_TTL }
+  return keys
+}
+
+/** 判断播放源是否启用（未配置过的音源按禁用处理） */
+export async function isSourceEnabled(DB, source) {
+  const keys = await getEnabledSourceKeys(DB)
+  return keys.includes(String(source || ''))
+}
+
+/** 启停后清空实例内缓存 */
+function invalidateSourceCache() {
+  enabledCache = null
+}
+
+/** 前台：启用中的播放源列表 GET /api/song/sources */
+export async function handleGetSongSources(_request, env) {
+  const { results } = await env.DB.prepare(
+    'SELECT source, name FROM song_sources WHERE enabled = 1 ORDER BY sort ASC, source ASC',
+  ).all()
+  return jsonResp({ code: 200, data: results || [] })
+}
+
+/** 管理员：全部播放源 GET /api/admin/song-sources */
+export async function handleAdminListSongSources(request, env) {
+  const adminId = await requireAdmin(request, env)
+  if (!adminId)
+    return jsonResp({ code: 403, msg: '无管理员权限' }, 403)
+  const { results } = await env.DB.prepare(
+    'SELECT source, name, enabled, sort FROM song_sources ORDER BY sort ASC, source ASC',
+  ).all()
+  return jsonResp({ code: 200, data: results || [] })
+}
+
+/** 管理员：启用 / 禁用播放源 POST /api/admin/song-source/toggle body: { source, enabled } */
+export async function handleAdminToggleSongSource(request, env) {
+  const adminId = await requireAdmin(request, env)
+  if (!adminId)
+    return jsonResp({ code: 403, msg: '无管理员权限' }, 403)
+  const body = await request.json().catch(() => ({}))
+  const source = String(body.source || '').trim()
+  if (!source)
+    return jsonResp({ code: 400, msg: '缺少播放源标识' })
+  const enabled = body.enabled ? 1 : 0
+  const result = await env.DB.prepare(
+    'UPDATE song_sources SET enabled = ? WHERE source = ?',
+  ).bind(enabled, source).run()
+  if (!result.meta.changes)
+    return jsonResp({ code: 404, msg: '播放源不存在' }, 404)
+  invalidateSourceCache()
+  return jsonResp({ code: 200, msg: enabled ? '已启用' : '已禁用' })
+}

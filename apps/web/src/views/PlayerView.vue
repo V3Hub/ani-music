@@ -140,6 +140,7 @@
       @admin-messages="openAdminMessages"
       @admin-users="openAdminUsers"
       @admin-ip-blacklist="openAdminIpBlacklist"
+      @admin-song-sources="openAdminSongSources"
       @contact-admin="contactAdminVisible = true"
     />
 
@@ -487,6 +488,11 @@ function openAdminUsers() {
 /** 打开 IP 黑名单页 */
 function openAdminIpBlacklist() {
   leaveSettingsFor('/admin/ip-blacklist')
+}
+
+/** 打开播放源管理页 */
+function openAdminSongSources() {
+  leaveSettingsFor('/admin/song-sources')
 }
 const { listenTimeText } = useListenTimeStat()
 

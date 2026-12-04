@@ -8,6 +8,8 @@ export interface MapSongRowOptions {
   withLyric?: boolean
   /** 附带收藏状态与收藏数 */
   withFavorite?: boolean
+  /** 播放源已禁用：前端置灰显示，播放时自动跳过 */
+  unavailable?: boolean
 }
 
 export function mapSongRow(item: any, options: MapSongRowOptions = {}) {
@@ -28,6 +30,7 @@ export function mapSongRow(item: any, options: MapSongRowOptions = {}) {
   }
   // 客户端上报过主题色时才带上，避免列表里出现空字段
   if (item.theme_color) song.themeColor = item.theme_color
+  if (options.unavailable) song.unavailable = true
   return song
 }
 

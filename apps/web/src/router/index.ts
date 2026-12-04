@@ -76,6 +76,11 @@ const router = createRouter({
       component: () => import('@/views/AdminIpBlacklistView.vue'),
     },
     {
+      path: '/admin/song-sources',
+      name: 'adminSongSources',
+      component: () => import('@/views/AdminSongSourceView.vue'),
+    },
+    {
       path: '/about',
       name: 'about',
       component: () => import('@/views/AboutView.vue'),

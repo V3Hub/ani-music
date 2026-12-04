@@ -14,6 +14,7 @@ export interface PlaybackSourceOption {
 
 export const PLAYBACK_SOURCES: PlaybackSourceOption[] = [
   { label: '网抑云音乐', value: 'netease' },
+  { label: '蛋蛋音乐', value: 'qq' },
   { label: '米兔音乐', value: 'mitu' },
 ]
 

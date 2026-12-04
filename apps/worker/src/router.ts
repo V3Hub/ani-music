@@ -9,6 +9,7 @@ import { handleAddFavorite, handleAddPlaylistSong, handleCreatePlaylist, handleD
 import { handleSearchMusic, handleSongStreamRedirect } from './search'
 import { handleCreateShareToken, handleGetPlaylistShareCount, handleGetSongShareCount, handleReportPlaylistShare, handleReportSongShare, handleResolveShareToken } from './share'
 import { handleGetSongDetail, handleUpsertSong } from './song'
+import { handleAdminListSongSources, handleAdminToggleSongSource, handleGetSongSources } from './source'
 import { handleAddSongTag, handleAdminDeleteSongTag, handleAdminDeleteSongTagByName, handleAdminListSongTags, handleDeleteSongTag, handleGetHotSongTags, handleGetSongTags } from './tag'
 import { handleGetSongThemeColor, handleUpdateSongMeta } from './theme-color'
 import { handleDeleteUserMessage, handleGetUserMessages, handleReplyUserMessage, handleSendUserMessage } from './user-message'
@@ -57,6 +58,9 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/admin/ip-blacklist/add': { POST: handleAdminAddIpBlacklist },
   '/api/admin/ip-blacklist/remove': { POST: handleAdminRemoveIpBlacklist },
   '/api/song/add': { POST: handleUpsertSong },
+  '/api/song/sources': { GET: handleGetSongSources },
+  '/api/admin/song-sources': { GET: handleAdminListSongSources },
+  '/api/admin/song-source/toggle': { POST: handleAdminToggleSongSource },
   '/api/recommend/hot': { GET: handleGetHotList },
   '/api/playRecord/list': { GET: handleGetRecentPlay },
   '/api/playRecord/add': { POST: handleAddRecentPlay },

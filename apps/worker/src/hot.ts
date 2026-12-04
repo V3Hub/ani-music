@@ -3,6 +3,7 @@ import { getHotCacheTtl } from './config'
 import { mapSongRow, trimOldestIfFull } from './db'
 import { jsonResp } from './http'
 import { decodeId, decodeIdList, ID_KIND } from './id'
+import { getEnabledSourceKeys } from './source'
 
 export const HOT_MODE_PROFILES = {
   default: { playedPenalty: 10, playedBonus: 0, affinityWeight: 2, freshWeight: 1, genres: [] },
@@ -41,7 +42,7 @@ export async function handleGetHotList(request, env) {
 
   // 候选池：全部歌曲带上近 7 天实时热度，最多取 300 首参与排序
   // KV 缓存 5 分钟：热度是全局数据，与用户无关，缓存可大幅减少 user_play_record 的 GROUP BY 扫描
-  const cacheKey = `hot:candidates:${tagFilter || 'all'}`
+  const cacheKey = `hot:candidates:v2:${tagFilter || 'all'}`
   let results = null
   if (env.HOT_KV) {
     const cached = await env.HOT_KV.get(cacheKey, { type: 'json' })
@@ -51,7 +52,7 @@ export async function handleGetHotList(request, env) {
     const query = await DB.prepare(
       `
       SELECT s.id, s.title, s.artist, s.cover_url, s.audio_url, s.duration,
-             s.album, s.genre, s.release_time, s.theme_color,
+             s.album, s.genre, s.release_time, s.theme_color, s.source,
              COALESCE(h.day_plays, 0) AS day_plays,
              COALESCE(h.week_plays, 0) AS week_plays
       FROM songs s
@@ -80,7 +81,8 @@ export async function handleGetHotList(request, env) {
       env.HOT_KV.put(cacheKey, JSON.stringify(results), { expirationTtl: getHotCacheTtl(env) }).catch(() => {})
     }
   }
-  // 换批次：排除已播放过的歌曲，保证下一批不重复
+  // 换批次：排除已播放过的歌曲；禁用播放源的歌曲保留返回，由前端置灰并在播放时跳过
+  const enabledSources = new Set(await getEnabledSourceKeys(DB))
   const rows = (results || []).filter(row => !excludeIds.has(Number(row.id)))
   if (!rows.length)
     return jsonResp({ code: 200, msg: '请求成功', data: [] })
@@ -155,7 +157,7 @@ export async function handleGetHotList(request, env) {
       if (used >= 2) continue
       artistCount.set(artist, used + 1)
     }
-    data.push(mapSongRow(row))
+    data.push(mapSongRow(row, { unavailable: !enabledSources.has(String(row.source || '')) }))
     if (data.length >= 30) break
   }
 
@@ -173,7 +175,7 @@ export async function handleGetRecentPlay(request, env) {
       q.id AS queue_id,
       q.sort,
       s.id, s.title, s.artist, s.cover_url, s.audio_url, s.duration,
-      s.album, s.genre, s.release_time, s.theme_color
+      s.album, s.genre, s.release_time, s.theme_color, s.source
     FROM user_play_record q
     LEFT JOIN songs s ON q.song_id = s.id
     WHERE q.user_id = ?
@@ -182,7 +184,10 @@ export async function handleGetRecentPlay(request, env) {
   )
     .bind(userId)
     .all()
-  const data = results.map(item => mapSongRow(item))
+  const enabledSources = new Set(await getEnabledSourceKeys(DB))
+  const data = results.map(item =>
+    mapSongRow(item, { unavailable: !enabledSources.has(String(item.source || '')) }),
+  )
   return jsonResp({ code: 200, msg: '请求成功', data })
 }
 

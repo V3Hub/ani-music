@@ -2,6 +2,7 @@ import { requireActiveUser } from './auth'
 import { mapSongRow } from './db'
 import { jsonResp } from './http'
 import { decodeId, ID_KIND } from './id'
+import { isSourceEnabled } from './source'
 import { buildSongApiUrl, buildSongStreamUrl } from './upstream'
 
 /** 歌曲元信息缓存：Worker 实例级，按 songId 存，TTL 10 分钟（歌曲入库后元信息几乎不变） */
@@ -32,6 +33,11 @@ export async function handleUpsertSong(request, env) {
   }
   const DB = env.DB
 
+  // 管理员已禁用的播放源不再接受入库
+  if (!(await isSourceEnabled(DB, source))) {
+    return jsonResp({ code: 400, msg: '该播放源已停用' })
+  }
+
   // 已入库直接复用（同一上游 id 可能出现在不同音源，按播放源区分）
   const existRow = await DB.prepare(
     `SELECT id, title, artist, cover_url, audio_url, lyric, album FROM songs
@@ -46,11 +52,11 @@ export async function handleUpsertSong(request, env) {
   // 首次入库：回源补全元信息（失败则沿用请求参数）
   const apiUrl = buildSongApiUrl(source, id)
   let fetchLrc = lrc
-  const fetchPic = pic
-  const duration = 0
-  const fetchAlbum = album
-  const genre = ''
-  const releaseTime = null
+  let fetchPic = pic
+  let duration = 0
+  let fetchAlbum = album
+  let genre = ''
+  let releaseTime = null
   if (apiUrl) {
     try {
       const upstream: any = await fetch(apiUrl, {
@@ -77,6 +83,14 @@ export async function handleUpsertSong(request, env) {
             fetchLrc = await lrcRes.text().catch(() => null)
             break
           }
+          case 'qq':
+            fetchPic = upstream?.album_pic
+            fetchLrc = upstream?.song_lyric
+            duration = Number(upstream?.song_play_time || 0)
+            fetchAlbum = upstream?.album_name || ''
+            genre = upstream?.genre || ''
+            releaseTime = upstream?.public_time || null
+            break
           case 'mitu':
             fetchLrc = upstream?.data?.lrc
             break
@@ -148,7 +162,7 @@ export async function handleGetSongDetail(request, env) {
   if (!meta) {
     meta = await DB.prepare(
       `SELECT id, title, artist, cover_url, audio_url, lyric, duration,
-              album, genre, release_time, theme_color
+              album, genre, release_time, theme_color, source
        FROM songs WHERE id = ?`,
     ).bind(id).first()
     if (!meta?.id) {
@@ -156,6 +170,9 @@ export async function handleGetSongDetail(request, env) {
     }
     rememberSongMeta(id, meta)
   }
+
+  // 禁用播放源的歌曲仍可展示（前端置灰），仅播放地址被拦截、播放时自动跳过
+  const unavailable = !(await isSourceEnabled(DB, meta.source))
 
   // 2. 收藏状态与收藏数：实时查（随用户操作变化，不缓存）
   const favRow = await DB.prepare(
@@ -168,7 +185,7 @@ export async function handleGetSongDetail(request, env) {
     favorite: favRow?.fav ? 1 : 0,
     favorite_count: Number(favRow?.cnt) || 0,
   }
-  return jsonResp({ code: 200, msg: '请求成功', data: mapSongRow(results, { withLyric: true, withFavorite: true }) })
+  return jsonResp({ code: 200, msg: '请求成功', data: mapSongRow(results, { withLyric: true, withFavorite: true, unavailable }) })
 }
 
 /** 规范化标签文本：压缩空白并限制长度，非法时返回空串 */
