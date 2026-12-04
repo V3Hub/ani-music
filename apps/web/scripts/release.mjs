@@ -19,6 +19,9 @@
  *
  * 约定格式：类型:描述 或 类型：描述（中英文冒号都支持）
  *   类型：feat / fix / opt / docs / other
+ *
+ * 一天只保留一个版本：当天已有版本时，新条目直接融合进该版本，不再 bump 版本号。
+ * 破坏性更新例外：commit 带 `feat!:` / `BREAKING CHANGE` 或使用 --breaking 时，当天单独发一个版本。
  */
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -41,8 +44,10 @@ const autoCommit = args.includes('--auto-commit')
 const dryRun = args.includes('--dry-run')
 const level = args.find(a => ['patch', 'minor', 'major'].includes(a)) || 'patch'
 const itemArgs = args.filter(a =>
-  !['patch', 'minor', 'major', '--from-git-message', '--auto-commit', '--dry-run'].includes(a),
+  !['patch', 'minor', 'major', '--from-git-message', '--auto-commit', '--dry-run', '--breaking'].includes(a),
 )
+/** 破坏性更新：当天也单独发版本 */
+let breaking = args.includes('--breaking')
 
 /** 读取最新一条 commit message */
 function readLatestCommitMessage() {
@@ -143,6 +148,11 @@ if (fromGitMessage) {
     console.log(`  (commit "${message.split('\n')[0]}" 不需 bump，跳过)`)
     process.exit(0)
   }
+  // 破坏性标记：首行 `类型!:描述`、正文 BREAKING CHANGE 或文案含「破坏性 / 重大」
+  breaking = breaking
+    || /^[^\n]*!\s*[:：]/.test(message)
+    || /BREAKING[ -]CHANGE/i.test(message)
+    || /破坏性|重大更新|重大变更/.test(message)
   items = parseItemsFromMessage(message)
   if (!items.length) {
     // commit message 里没提取到明确条目，把第一行兜底
@@ -162,7 +172,66 @@ if (!items.length) {
   process.exit(0)
 }
 
-// 1. bump 根 package.json（apps/web 的版本号不再跟随）
+// 1. 读取 changelog，判断今天是否已有版本：一天只保留一个版本，后续条目融合进当天版本
+const changelogSrc = readFileSync(CHANGELOG_PATH, 'utf-8')
+const today = formatDate(new Date())
+const topMatch = changelogSrc.match(/version: '([^']+)',\s*\n\s*date: '([^']+)',/)
+const sameDayVersion = topMatch && topMatch[2] === today && !breaking ? topMatch[1] : null
+
+const formatItem = item => `      { type: '${item.type}', text: '${item.text.replace(/'/g, '\\\'')}' },`
+
+if (sameDayVersion) {
+  const versionIndex = changelogSrc.indexOf(`version: '${sameDayVersion}'`)
+  const itemsStart = changelogSrc.indexOf('items: [', versionIndex)
+  const itemsEnd = changelogSrc.indexOf('    ],', itemsStart)
+  if (versionIndex < 0 || itemsStart < 0 || itemsEnd < 0) {
+    console.error('✗ 无法定位今日版本的条目区块，脚本未修改 changelog.ts')
+    process.exit(1)
+  }
+  // 已存在的同文案条目不再重复写入
+  const existBlock = changelogSrc.slice(itemsStart, itemsEnd)
+  const merged = items.filter(item => !existBlock.includes(`text: '${item.text.replace(/'/g, '\\\'')}'`))
+  if (!merged.length) {
+    console.log(`  (今日 v${sameDayVersion} 已包含相同条目，跳过)`)
+    process.exit(0)
+  }
+
+  if (dryRun) {
+    console.log(`  [dry-run] 今日已有 v${sameDayVersion}，将融合以下条目：`)
+    merged.forEach(it => console.log(`    - ${it.type}: ${it.text}`))
+    process.exit(0)
+  }
+
+  const nextSrc = `${changelogSrc.slice(0, itemsEnd)}${merged.map(formatItem).join('\n')}\n${changelogSrc.slice(itemsEnd)}`
+  writeFileSync(CHANGELOG_PATH, nextSrc)
+  console.log(`  changelog.ts: 已融合进今日 v${sameDayVersion}`)
+
+  if (autoCommit) {
+    try {
+      execFileSync('git', ['add', 'apps/web/src/constants/changelog.ts'], {
+        cwd: REPO_ROOT,
+        stdio: 'inherit',
+      })
+      execFileSync(
+        'git',
+        ['commit', '--no-verify', '-m', `chore(changelog): 融合今日更新条目 v${sameDayVersion}`],
+        { cwd: REPO_ROOT, stdio: 'inherit' },
+      )
+      console.log('\n✓ 已自动提交今日更新条目')
+    } catch (err) {
+      console.error(`\n✗ 自动提交失败：${err.message}`)
+      console.log('  请手动提交 apps/web/src/constants/changelog.ts')
+      process.exit(1)
+    }
+  } else {
+    console.log('\n✓ 今日条目已融合')
+    console.log('  git add apps/web/src/constants/changelog.ts')
+    console.log(`  git commit -m "chore(changelog): 融合今日更新条目 v${sameDayVersion}"`)
+  }
+  process.exit(0)
+}
+
+// 2. 当天第一个版本：bump 根 package.json（apps/web 的版本号不再跟随）
 let oldVersion = null
 for (const PKG_PATH of PKG_PATHS) {
   const pkg = JSON.parse(readFileSync(PKG_PATH, 'utf-8'))
@@ -186,14 +255,12 @@ if (dryRun) {
   process.exit(0)
 }
 
-// 2. 读取 changelog.ts，在 CHANGELOG 数组首项前插入新版本
-const changelogSrc = readFileSync(CHANGELOG_PATH, 'utf-8')
-
+// 3. 在 CHANGELOG 数组首项前插入新版本
 const newEntry = `  {
     version: '${newVersion}',
-    date: '${formatDate(new Date())}',
+    date: '${today}',
     items: [
-${items.map(item => `      { type: '${item.type}', text: '${item.text.replace(/'/g, '\\\'')}' },`).join('\n')}
+${items.map(formatItem).join('\n')}
     ],
   },`
 

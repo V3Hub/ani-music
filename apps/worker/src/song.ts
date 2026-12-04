@@ -162,7 +162,7 @@ export async function handleGetSongDetail(request, env) {
   if (!meta) {
     meta = await DB.prepare(
       `SELECT id, title, artist, cover_url, audio_url, duration,
-              album, genre, release_time, theme_color, source, create_time
+              album, genre, release_time, theme_color, source, created_time
        FROM songs WHERE id = ?`,
     ).bind(id).first()
     if (!meta?.id) {
@@ -191,7 +191,7 @@ export async function handleGetSongDetail(request, env) {
   data.sourceName = await getSourceName(DB, meta.source)
   data.genre = meta.genre || ''
   data.releaseTime = meta.release_time || ''
-  data.createTime = meta.create_time || ''
+  data.createTime = meta.created_time || ''
   return jsonResp({ code: 200, msg: '请求成功', data })
 }
 

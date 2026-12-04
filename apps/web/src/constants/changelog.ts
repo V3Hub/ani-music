@@ -1,6 +1,6 @@
 /**
  * 更新日志 —— 版本号与 package.json 保持一致，
- * 由 `npm run release` 自动 bump 并追加条目。
+ * 由 `npm run release` 自动 bump 并追加条目；同一天多次提交会融合进当天版本。
  *
  * 条目类型：feat 新功能 / fix 修复 / opt 优化 / docs 文档 / other 其他
  */
@@ -20,40 +20,10 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-04',
     items: [
       { type: 'feat', text: '歌曲更多支持查看详细，详情展示来源与互动统计，歌词与统计接口拆分' },
-    ],
-  },
-  {
-    version: '0.1.28',
-    date: '2026-12-04',
-    items: [
       { type: 'other', text: '分享内容进入临时播放列表，错误上报忽略登录/权限失效' },
-    ],
-  },
-  {
-    version: '0.1.27',
-    date: '2026-12-04',
-    items: [
       { type: 'other', text: '禁用源歌曲不可点击播放，切换账号改为必须重新登录' },
-    ],
-  },
-  {
-    version: '0.1.26',
-    date: '2026-12-04',
-    items: [
       { type: 'other', text: '播放源改为管理员配置，禁用源歌曲置灰并在播放时跳过' },
-    ],
-  },
-  {
-    version: '0.1.25',
-    date: '2026-12-04',
-    items: [
       { type: 'other', text: '删除临时播放地址迁移接口及相关逻辑' },
-    ],
-  },
-  {
-    version: '0.1.24',
-    date: '2026-12-04',
-    items: [
       { type: 'other', text: '临时迁移接口跳过来源校验，支持浏览器直接访问' },
     ],
   },
@@ -76,47 +46,11 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-01',
     items: [
       { type: 'other', text: '重构：代理池，反代改为直连并新增浏览方案文档' },
-    ],
-  },
-  {
-    version: '0.1.20',
-    date: '2026-12-01',
-    items: [
       { type: 'opt', text: '代理请求失败后换下一个可用代理重试一次' },
-    ],
-  },
-  {
-    version: '0.1.19',
-    date: '2026-12-01',
-    items: [
       { type: 'opt', text: '代理嗅探阈值放宽至 800 毫秒并修复超时归类' },
-    ],
-  },
-  {
-    version: '0.1.18',
-    date: '2026-12-01',
-    items: [
       { type: 'opt', text: '代理嗅探放宽为两秒内完成并输出分组失败原因' },
-    ],
-  },
-  {
-    version: '0.1.17',
-    date: '2026-12-01',
-    items: [
       { type: 'opt', text: '代理池改为三组并行嗅探并取消目标访问超时' },
-    ],
-  },
-  {
-    version: '0.1.16',
-    date: '2026-12-01',
-    items: [
       { type: 'opt', text: '接口标识改为防刷签名短码，设置弹框返回后自动恢复' },
-    ],
-  },
-  {
-    version: '0.1.15',
-    date: '2026-12-01',
-    items: [
       { type: 'opt', text: '后端服务源码迁移为类型化脚本并补全类型标注' },
     ],
   },
@@ -125,12 +59,6 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-11-27',
     items: [
       { type: 'fix', text: '独立窗口顶部留白改用状态栏安全区高度' },
-    ],
-  },
-  {
-    version: '0.1.13',
-    date: '2026-11-27',
-    items: [
       { type: 'feat', text: '用户详情页支持管理员封禁与解封' },
       { type: 'feat', text: '用户列表编号改为加密展示并支持按编号搜索' },
     ],
@@ -155,19 +83,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-11-20',
     items: [
       { type: 'feat', text: '播放失败歌曲排序恢复、歌单拥有者手动排序与底部标签切换动画' },
-    ],
-  },
-  {
-    version: '0.1.9',
-    date: '2026-11-20',
-    items: [
       { type: 'feat', text: '播放列表来源标注、统一下拉关闭手势与轻量版下载卡片优化' },
-    ],
-  },
-  {
-    version: '0.1.8',
-    date: '2026-11-20',
-    items: [
       { type: 'feat', text: '账号详情与留言、图片查看、轻量版描述文件及播放页体验优化' },
     ],
   },
@@ -176,26 +92,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-11-19',
     items: [
       { type: 'other', text: '描述文件独立打开时顶部留白' },
-    ],
-  },
-  {
-    version: '0.1.6',
-    date: '2026-11-19',
-    items: [
       { type: 'feat', text: '站内消息通知、用户主页留言与轻量版应用安装' },
-    ],
-  },
-  {
-    version: '0.1.5',
-    date: '2026-11-19',
-    items: [
       { type: 'fix', text: '发布脚本注释清理' },
-    ],
-  },
-  {
-    version: '0.1.4',
-    date: '2026-11-19',
-    items: [
       { type: 'feat', text: '新增歌曲标签：用户可给歌曲打标签，听歌模式根据热门标签动态生成场景' },
       { type: 'feat', text: '管理员歌曲标签管理页：搜索、批量删除标签' },
       { type: 'feat', text: '账号详情支持修改密码、逐项编辑用户名/昵称/头像' },
