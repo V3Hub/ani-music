@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.25',
+    date: '2026-12-04',
+    items: [
+      { type: 'other', text: '删除临时播放地址迁移接口及相关逻辑' },
+    ],
+  },
+  {
     version: '0.1.24',
     date: '2026-12-04',
     items: [
