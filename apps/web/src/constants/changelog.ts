@@ -27,6 +27,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       { type: 'other', text: '临时迁移接口跳过来源校验，支持浏览器直接访问' },
       { type: 'feat', text: '歌曲详情兼容真实表结构并修正入库时间字段' },
       { type: 'feat', text: '队列更多图标竖向化并支持歌曲详情下滑关闭' },
+      { type: 'feat', text: '队列行支持左滑删除并精简更多入口' },
     ],
   },
   {
