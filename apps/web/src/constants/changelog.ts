@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.29',
+    date: '2026-12-04',
+    items: [
+      { type: 'feat', text: '歌曲更多支持查看详细，详情展示来源与互动统计，歌词与统计接口拆分' },
+    ],
+  },
+  {
     version: '0.1.28',
     date: '2026-12-04',
     items: [
