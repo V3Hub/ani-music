@@ -2,7 +2,7 @@ import { requireActiveUser } from './auth'
 import { mapSongRow } from './db'
 import { jsonResp } from './http'
 import { decodeId, ID_KIND } from './id'
-import { isSourceEnabled } from './source'
+import { getSourceName, isSourceEnabled } from './source'
 import { buildSongApiUrl, buildSongStreamUrl } from './upstream'
 
 /** 歌曲元信息缓存：Worker 实例级，按 songId 存，TTL 10 分钟（歌曲入库后元信息几乎不变） */
@@ -161,8 +161,8 @@ export async function handleGetSongDetail(request, env) {
   let meta = getSongMeta(id)
   if (!meta) {
     meta = await DB.prepare(
-      `SELECT id, title, artist, cover_url, audio_url, lyric, duration,
-              album, genre, release_time, theme_color, source
+      `SELECT id, title, artist, cover_url, audio_url, duration,
+              album, genre, release_time, theme_color, source, create_time
        FROM songs WHERE id = ?`,
     ).bind(id).first()
     if (!meta?.id) {
@@ -174,7 +174,7 @@ export async function handleGetSongDetail(request, env) {
   // 禁用播放源的歌曲仍可展示（前端置灰），仅播放地址被拦截、播放时自动跳过
   const unavailable = !(await isSourceEnabled(DB, meta.source))
 
-  // 2. 收藏状态与收藏数：实时查（随用户操作变化，不缓存）
+  // 2. 收藏状态：随用户操作变化，实时查（歌词与统计已拆分到独立接口）
   const favRow = await DB.prepare(
     `SELECT EXISTS(SELECT 1 FROM user_favorite WHERE user_id = ? AND song_id = ?) AS fav,
             (SELECT COUNT(*) FROM user_favorite WHERE song_id = ?) AS cnt`,
@@ -185,7 +185,67 @@ export async function handleGetSongDetail(request, env) {
     favorite: favRow?.fav ? 1 : 0,
     favorite_count: Number(favRow?.cnt) || 0,
   }
-  return jsonResp({ code: 200, msg: '请求成功', data: mapSongRow(results, { withLyric: true, withFavorite: true, unavailable }) })
+  const data = mapSongRow(results, { withFavorite: true, unavailable })
+  // 详情页额外展示的元信息：播放源、曲风、发行时间、入库时间
+  data.source = meta.source || ''
+  data.sourceName = await getSourceName(DB, meta.source)
+  data.genre = meta.genre || ''
+  data.releaseTime = meta.release_time || ''
+  data.createTime = meta.create_time || ''
+  return jsonResp({ code: 200, msg: '请求成功', data })
+}
+
+/** 歌词缓存：实例级 30 分钟，按歌曲 id 缓存，避免每次播放都读大字段 */
+const SONG_LYRIC_TTL = 30 * 60 * 1000
+const SONG_LYRIC_MAX = 1000
+const songLyricCache = new Map<number, { lyric: string, expireAt: number }>()
+
+/** 歌词 GET /api/song/lyric?id=xx（从歌曲详情拆出，仅播放时按需拉取） */
+export async function handleGetSongLyric(request, env) {
+  const id = decodeId(ID_KIND.song, new URL(request.url).searchParams.get('id'))
+  if (!id)
+    return jsonResp({ code: 400, msg: '资源不存在' })
+
+  const cached = songLyricCache.get(id)
+  if (cached && cached.expireAt > Date.now())
+    return jsonResp({ code: 200, data: { lrc: cached.lyric } })
+
+  const row = await env.DB.prepare('SELECT lyric FROM songs WHERE id = ?').bind(id).first()
+  if (!row)
+    return jsonResp({ code: 404, msg: '歌曲不存在' }, 404)
+  const lyric = row.lyric || ''
+  if (songLyricCache.size >= SONG_LYRIC_MAX)
+    songLyricCache.clear()
+  songLyricCache.set(id, { lyric, expireAt: Date.now() + SONG_LYRIC_TTL })
+  return jsonResp({ code: 200, data: { lrc: lyric } })
+}
+
+/** 歌曲互动统计 GET /api/song/stats?id=xx（从歌曲详情拆出，仅详情页使用） */
+export async function handleGetSongStats(request, env) {
+  const id = decodeId(ID_KIND.song, new URL(request.url).searchParams.get('id'))
+  if (!id)
+    return jsonResp({ code: 400, msg: '资源不存在' })
+  const DB = env.DB
+  const [playRow, shareRow, commentRow, playlistRow] = await Promise.all([
+    // 听过人数按去重用户数统计；播放记录每个用户同一首歌只保留一条
+    DB.prepare(
+      'SELECT COUNT(DISTINCT user_id) AS users FROM user_play_record WHERE song_id = ?',
+    ).bind(id).first(),
+    DB.prepare(
+      'SELECT COUNT(*) AS cnt FROM share_user WHERE target_type = \'song\' AND target_id = ?',
+    ).bind(id).first(),
+    DB.prepare('SELECT COUNT(*) AS cnt FROM song_comment WHERE song_id = ?').bind(id).first(),
+    DB.prepare('SELECT COUNT(*) AS cnt FROM playlist_song WHERE song_id = ?').bind(id).first(),
+  ])
+  return jsonResp({
+    code: 200,
+    data: {
+      listenerCount: Number(playRow?.users) || 0,
+      shareCount: Number(shareRow?.cnt) || 0,
+      commentCount: Number(commentRow?.cnt) || 0,
+      playlistCount: Number(playlistRow?.cnt) || 0,
+    },
+  })
 }
 
 /** 规范化标签文本：压缩空白并限制长度，非法时返回空串 */

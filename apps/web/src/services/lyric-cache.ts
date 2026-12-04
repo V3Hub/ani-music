@@ -7,7 +7,7 @@
  *  - 预加载下一首歌词，切歌时零等待
  */
 import type { LyricLine, Song } from '@/types/music'
-import { getLyricList, getSongDetail } from '@/api/music'
+import { getLyricList, getSongDetail, getSongLyric } from '@/api/music'
 
 const lyricCache = new Map<string | number, LyricLine[]>()
 const pending = new Map<string | number, Promise<LyricLine[]>>()
@@ -37,13 +37,15 @@ export function fetchLyric(song: Song): Promise<LyricLine[]> {
 
   const task = (async () => {
     try {
-      let raw = song.lrc
-      // 歌词 / 收藏状态 / 收藏数任一缺失都走详情接口补齐（列表接口不返回收藏数）
-      const needDetail = !raw || typeof song.favorite !== 'boolean' || typeof song.favoriteCount !== 'number'
-      if (needDetail) {
-        const detail = await getSongDetail(key)
-        raw = raw || detail.lrc || ''
-        song.lrc = raw
+      // 歌词与收藏状态并行拉取：歌词走轻量接口，详情只补收藏/主题色
+      const needDetail = typeof song.favorite !== 'boolean' || typeof song.favoriteCount !== 'number'
+      const [lyricText, detail] = await Promise.all([
+        song.lrc ? Promise.resolve(song.lrc) : getSongLyric(key),
+        needDetail ? getSongDetail(key) : Promise.resolve(null),
+      ])
+      const raw = song.lrc || lyricText || ''
+      song.lrc = raw
+      if (detail) {
         if (typeof detail.favorite === 'boolean')
           song.favorite = detail.favorite
         if (typeof detail.favoriteCount === 'number')

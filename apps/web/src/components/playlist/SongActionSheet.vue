@@ -56,6 +56,10 @@
           <van-icon name="share-o" size="22" class="action-icon" />
           <span>分享歌曲</span>
         </button>
+        <button type="button" class="action-item" @click="emit('detail')">
+          <van-icon name="info-o" size="22" class="action-icon" />
+          <span>查看详细</span>
+        </button>
         <button type="button" class="action-item" @click="emit('download')">
           <svg
             class="action-icon"
@@ -99,6 +103,7 @@ const emit = defineEmits<{
   (e: 'favorite'): void
   (e: 'addToPlaylist'): void
   (e: 'share'): void
+  (e: 'detail'): void
   (e: 'download'): void
   (e: 'delete'): void
 }>()

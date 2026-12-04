@@ -26,6 +26,15 @@ export async function isSourceEnabled(DB, source) {
   return keys.includes(String(source || ''))
 }
 
+/** 播放源标识对应的展示名称，未配置时回退为标识本身 */
+export async function getSourceName(DB, source) {
+  const key = String(source || '')
+  if (!key)
+    return ''
+  const row = await DB.prepare('SELECT name FROM song_sources WHERE source = ?').bind(key).first()
+  return row?.name || key
+}
+
 /** 启停后清空实例内缓存 */
 function invalidateSourceCache() {
   enabledCache = null

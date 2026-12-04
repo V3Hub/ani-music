@@ -8,7 +8,7 @@ import { handleDeleteNotification, handleListNotifications, handleMarkNotificati
 import { handleAddFavorite, handleAddPlaylistSong, handleCreatePlaylist, handleDeletePlaylist, handleGetDiscoverPlaylists, handleGetFavorites, handleGetMyPlaylists, handleGetPlaylistDetail, handleGetPlaylistInfo, handleRemoveFavorite, handleRemovePlaylistSong, handleSearchPlaylists, handleSortPlaylistSongs, handleSubscribePlaylist, handleUnsubscribePlaylist } from './playlist'
 import { handleSearchMusic, handleSongStreamRedirect } from './search'
 import { handleCreateShareToken, handleGetPlaylistShareCount, handleGetSongShareCount, handleReportPlaylistShare, handleReportSongShare, handleResolveShareToken } from './share'
-import { handleGetSongDetail, handleUpsertSong } from './song'
+import { handleGetSongDetail, handleGetSongLyric, handleGetSongStats, handleUpsertSong } from './song'
 import { handleAdminListSongSources, handleAdminToggleSongSource, handleGetSongSources } from './source'
 import { handleAddSongTag, handleAdminDeleteSongTag, handleAdminDeleteSongTagByName, handleAdminListSongTags, handleDeleteSongTag, handleGetHotSongTags, handleGetSongTags } from './tag'
 import { handleGetSongThemeColor, handleUpdateSongMeta } from './theme-color'
@@ -84,6 +84,8 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/share/token': { GET: handleCreateShareToken },
   '/api/share/resolve': { GET: handleResolveShareToken },
   '/api/song/detail': { GET: handleGetSongDetail },
+  '/api/song/lyric': { GET: handleGetSongLyric },
+  '/api/song/stats': { GET: handleGetSongStats },
   '/api/song/tags': { GET: handleGetHotSongTags },
   '/api/song/tag': { GET: handleGetSongTags, POST: handleAddSongTag },
   '/api/song/tag/delete': { POST: handleDeleteSongTag },

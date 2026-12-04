@@ -157,9 +157,12 @@
       @favorite="onActionFavorite"
       @add-to-playlist="addToPlaylistVisible = true"
       @share="onActionShare"
+      @detail="onOpenSongDetail"
       @download="onActionDownload"
       @delete="onActionDelete"
     />
+
+    <SongDetailPopup v-model:visible="songDetailVisible" :song="songDetail" />
 
     <SongTagPopup
       v-model:visible="tagVisible"
@@ -227,6 +230,7 @@ import SongListDrawer from '@/components/playlist/SongListDrawer.vue'
 import ContactAdminSheet from '@/components/settings/ContactAdminSheet.vue'
 import CreatePlaylistPopup from '@/components/playlist/CreatePlaylistPopup.vue'
 import SongActionSheet from '@/components/playlist/SongActionSheet.vue'
+import SongDetailPopup from '@/components/player/SongDetailPopup.vue'
 import SongTagPopup from '@/components/playlist/SongTagPopup.vue'
 import AddToPlaylistSheet from '@/components/playlist/AddToPlaylistSheet.vue'
 import OwnerPanel from '@/components/owner/OwnerPanel.vue'
@@ -314,6 +318,18 @@ const creatingPlaylist = ref(false)
 const songActionVisible = ref(false)
 const addToPlaylistVisible = ref(false)
 const actionSong = ref<Song | null>(null)
+/** 歌曲详细弹框 */
+const songDetailVisible = ref(false)
+const songDetail = ref<Song | null>(null)
+
+/** 从歌曲更多操作打开详细页：收起操作面板，展示详情 */
+function onOpenSongDetail() {
+  if (!actionSong.value)
+    return
+  songDetail.value = actionSong.value
+  songActionVisible.value = false
+  songDetailVisible.value = true
+}
 /** 歌曲标签弹框 */
 const tagVisible = ref(false)
 const tagSong = ref<Song | null>(null)
@@ -934,10 +950,10 @@ async function handleShareLink() {
         showToast('分享的歌单不存在')
         return
       }
-      // 分享歌单：整单加入临时播放列表（来源「分享」），不主动打开歌单抽屉
+      // 分享歌单：整单加入临时播放列表，队列来源带上歌单名称
       const context = await buildDiscoverContext(item)
       if (context.songs.length) {
-        player.setQueueSource({ type: 'list', label: '分享' })
+        player.setQueueSource({ type: 'list', label: item.name ? `分享 · ${item.name}` : '分享' })
         await play(context.songs[0], context.songs)
       }
     }

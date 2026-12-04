@@ -274,9 +274,7 @@ export async function deleteSongComment(id: string): Promise<{ count: number }> 
 // ==================== 歌曲 ====================
 
 export async function getSongDetail(id: number | string): Promise<Song> {
-  const data = await request.get<Song>('/api/song/detail', { params: { id } })
-  data.lyricList = getLyricList(data.lrc)
-  return data
+  return request.get<Song>('/api/song/detail', { params: { id } })
 }
 
 /** 后端解析出的封面主题色（worker 内自行解码图片，无第三方依赖） */
@@ -314,15 +312,31 @@ export async function reportSongMeta(
   }
 }
 
-/** 远程获取 LRC 歌词文本（worker 歌词挂在歌曲详情里，无独立歌词接口） */
+/** 歌词：播放时按需拉取，与歌曲详情分离 */
 export async function getSongLyric(id: number | string): Promise<string> {
   try {
-    const song = await request.get<Song>('/api/song/detail', { params: { id } })
-    return song?.lrc || ''
+    const data = await request.get<{ lrc: string }>('/api/song/lyric', { params: { id } })
+    return data?.lrc || ''
   } catch (err) {
     console.warn('[music] getSongLyric 失败', err)
     return ''
   }
+}
+
+/** 歌曲互动统计：仅详情页使用，与高频的歌曲详情接口分离 */
+export interface SongStats {
+  /** 听过的去重用户数 */
+  listenerCount: number
+  /** 被分享次数 */
+  shareCount: number
+  /** 评论数 */
+  commentCount: number
+  /** 被收录进歌单次数 */
+  playlistCount: number
+}
+
+export async function getSongStats(id: number | string): Promise<SongStats> {
+  return request.get<SongStats>('/api/song/stats', { params: { id } })
 }
 
 export async function addSearchSong(item: Song): Promise<Song> {
