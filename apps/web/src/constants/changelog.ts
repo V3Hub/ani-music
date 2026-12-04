@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.28',
+    date: '2026-12-04',
+    items: [
+      { type: 'other', text: '分享内容进入临时播放列表，错误上报忽略登录/权限失效' },
+    ],
+  },
+  {
     version: '0.1.27',
     date: '2026-12-04',
     items: [
