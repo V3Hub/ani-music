@@ -30,6 +30,97 @@ let playerStore!: ReturnType<typeof usePlayerStore>
 /** 本次会话已上报过播放失败的歌曲：同一首歌只报一次，避免刷屏 */
 const reportedFailSongIds = new Set<string>()
 
+/** 上次向锁屏同步进度的播放位置（秒），用于节流 */
+let lastPositionSyncAt = 0
+
+/**
+ * 系统媒体控制（锁屏 / 通知栏 / 蓝牙耳机）
+ * 接管播放暂停、上一首下一首、快进快退，并同步歌曲信息与播放状态
+ */
+function setupMediaSession() {
+  if (!('mediaSession' in navigator))
+    return
+  const session = navigator.mediaSession
+  try {
+    session.setActionHandler('play', () => {
+      void playCurrent()
+    })
+    session.setActionHandler('pause', () => pause())
+    session.setActionHandler('previoustrack', () => {
+      void prev()
+    })
+    session.setActionHandler('nexttrack', () => {
+      void next()
+    })
+    session.setActionHandler('stop', () => pause())
+    session.setActionHandler('seekbackward', (details) => {
+      seek(audio.currentTime - (details.seekOffset || 10))
+    })
+    session.setActionHandler('seekforward', (details) => {
+      seek(audio.currentTime + (details.seekOffset || 10))
+    })
+    session.setActionHandler('seekto', (details) => {
+      if (typeof details.seekTime === 'number')
+        seek(details.seekTime)
+    })
+  } catch {
+    // 部分浏览器不支持个别动作，忽略即可
+  }
+}
+
+/** 更新锁屏 / 通知栏展示的歌名、歌手与封面 */
+function updateMediaMetadata(song: Song | null | undefined) {
+  if (!('mediaSession' in navigator))
+    return
+  if (!song || typeof MediaMetadata === 'undefined') {
+    navigator.mediaSession.metadata = null
+    return
+  }
+  let pic = ''
+  if (song.pic) {
+    try {
+      pic = new URL(song.pic, window.location.origin).href
+    } catch {
+      pic = song.pic
+    }
+  }
+  // 同一张图声明多个尺寸，系统会挑选合适的展示（iOS 锁屏要求较大尺寸）
+  const artwork = pic
+    ? ['96x96', '192x192', '384x384', '512x512'].map(sizes => ({ src: pic, sizes }))
+    : []
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: song.title || '未知歌曲',
+      artist: song.singer || '未知歌手',
+      album: song.album || '',
+      artwork,
+    })
+  } catch {}
+}
+
+/** 同步播放状态，让锁屏按钮与系统媒体面板保持正确 */
+function syncMediaPlaybackState() {
+  if (!('mediaSession' in navigator))
+    return
+  navigator.mediaSession.playbackState = playerStore.isPlaying ? 'playing' : 'paused'
+  updateMediaPositionState()
+}
+
+/** 同步播放进度，驱动锁屏进度条 */
+function updateMediaPositionState() {
+  if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState)
+    return
+  if (!(audio.duration > 0) || !Number.isFinite(audio.duration))
+    return
+  try {
+    navigator.mediaSession.setPositionState({
+      duration: audio.duration,
+      position: Math.min(audio.currentTime, audio.duration),
+      playbackRate: audio.playbackRate || 1,
+    })
+  } catch {}
+}
+
 function reportPlayFailOnce(songId: number | string) {
   // 上报接口需要登录，未登录直接跳过，避免触发 401 重登流程
   if (!useUserStore().isLoggedIn)
@@ -50,6 +141,7 @@ function bindEvents() {
   audio.addEventListener('loadedmetadata', () => {
     playerStore.setDuration(audio.duration || 0)
     syncBuffered()
+    updateMediaPositionState()
     // 库里没有总时长的歌曲，把客户端拿到的真实时长回报后端
     reportSongDuration(playerStore.currentSong, audio.duration)
   })
@@ -65,17 +157,24 @@ function bindEvents() {
   // 播放中约每秒触发 4 次：同步播放进度，驱动进度条与歌词高亮滚动
   audio.addEventListener('timeupdate', () => {
     playerStore.setCurrentTime(audio.currentTime)
+    // 锁屏进度条每秒同步一次即可，避免频繁调用 setPositionState
+    if (Math.abs(audio.currentTime - lastPositionSyncAt) >= 1) {
+      lastPositionSyncAt = audio.currentTime
+      updateMediaPositionState()
+    }
   })
 
   // 开始播放（含恢复播放）：置为播放态，切换按钮图标与唱片动画
   audio.addEventListener('play', () => {
     playerStore.setPlaying(true)
     recordPlayHistory()
+    syncMediaPlaybackState()
   })
 
   // 暂停（含切歌、锁屏暂停）：置为暂停态
   audio.addEventListener('pause', () => {
     playerStore.setPlaying(false)
+    syncMediaPlaybackState()
   })
 
   // 当前歌曲自然播放结束：单曲循环则重播，否则按模式切下一首
@@ -113,6 +212,7 @@ function bindEvents() {
   audio.addEventListener('loadstart', () => {
     playerStore.setBuffered(0)
     playerStore.setCanplay(false)
+    lastPositionSyncAt = 0
   })
 }
 
@@ -234,11 +334,17 @@ async function autoNextOnError() {
 export function initPlayerService() {
   playerStore = usePlayerStore()
   bindEvents()
+  setupMediaSession()
   audio.volume = playerStore.volume
 
   // 当前歌曲变化（含 setPlayList 设好歌单）后立即加载 src 预缓冲，不播放
   watch(() => playerStore.currentSong?.url, (url) => {
     loadSource(url)
+  }, { immediate: true })
+
+  // 同步锁屏 / 通知栏展示的歌曲信息（歌名、歌手、封面）
+  watch(() => playerStore.currentSong, (song) => {
+    updateMediaMetadata(song)
   }, { immediate: true })
 }
 
@@ -362,6 +468,7 @@ export function seek(seconds: number) {
     return
   audio.currentTime = Math.max(0, Math.min(seconds, audio.duration || seconds))
   playerStore.setCurrentTime(audio.currentTime)
+  updateMediaPositionState()
 }
 
 /** 按百分比跳转 (0-100) */

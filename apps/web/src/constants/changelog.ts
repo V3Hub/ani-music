@@ -19,7 +19,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: '0.1.30',
     date: '2026-12-07',
     items: [
-      { type: 'feat', text: '搜索改用网易云官方接口并统一播放列表交互' },
+      { type: 'feat', text: '搜索改用官方接口并统一播放列表交互' },
     ],
   },
   {
