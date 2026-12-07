@@ -23,6 +23,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       { type: 'feat', text: '接入系统媒体控制并增强电视遥控器支持' },
       { type: 'fix', text: '恢复锁屏快进快退与进度拖动能力' },
       { type: 'feat', text: '歌单描述独立成行并支持名称描述单独修改' },
+      { type: 'fix', text: '修复取消收藏无效与歌单描述不显示' },
     ],
   },
   {
