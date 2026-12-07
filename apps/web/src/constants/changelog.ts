@@ -20,6 +20,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-07',
     items: [
       { type: 'feat', text: '搜索改用官方接口并统一播放列表交互' },
+      { type: 'feat', text: '接入系统媒体控制并增强电视遥控器支持' },
     ],
   },
   {
