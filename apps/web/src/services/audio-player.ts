@@ -53,12 +53,10 @@ function setupMediaSession() {
       void next()
     })
     session.setActionHandler('stop', () => pause())
-    session.setActionHandler('seekbackward', (details) => {
-      seek(audio.currentTime - (details.seekOffset || 10))
-    })
-    session.setActionHandler('seekforward', (details) => {
-      seek(audio.currentTime + (details.seekOffset || 10))
-    })
+    // 不注册 seekbackward / seekforward：一旦注册，锁屏会显示「后退 10s / 前进 10s」
+    // 而不是上一曲 / 下一曲；进度拖动仍由 seekto 支持
+    session.setActionHandler('seekbackward', null)
+    session.setActionHandler('seekforward', null)
     session.setActionHandler('seekto', (details) => {
       if (typeof details.seekTime === 'number')
         seek(details.seekTime)
