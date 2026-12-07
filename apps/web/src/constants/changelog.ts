@@ -23,6 +23,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       { type: 'feat', text: '接入系统媒体控制并增强电视遥控器支持' },
       { type: 'fix', text: '锁屏恢复上一曲下一曲按钮' },
       { type: 'fix', text: '锁屏彻底移除快进快退能力恢复上一曲下一曲' },
+      { type: 'fix', text: '恢复锁屏快进快退与进度拖动能力' },
     ],
   },
   {
