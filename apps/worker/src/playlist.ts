@@ -148,6 +148,29 @@ export async function handleCreatePlaylist(request, env) {
   }
   return jsonResp({ code: 200, msg: '创建成功', data: { id: encodeId(ID_KIND.playlist, res.meta.last_row_id) } })
 }
+/** 编辑歌单名称与描述 POST /api/playlist/update：仅歌单拥有者可用 */
+export async function handleUpdatePlaylist(request, env) {
+  const { userId, errResp } = await requireActiveUser(request, env)
+  if (errResp) return errResp
+  const body = await request.json().catch(() => ({}))
+  const id = decodeId(ID_KIND.playlist, body.id)
+  const name = String(body.name || '').trim()
+  const desc = String(body.desc || '').trim()
+  if (!id) return jsonResp({ code: 400, msg: '缺少歌单id' })
+  if (!name) return jsonResp({ code: 400, msg: '歌单名称不能为空' })
+  if (name.length > 30) return jsonResp({ code: 400, msg: '歌单名称最多 30 字' })
+  if (desc.length > 100) return jsonResp({ code: 400, msg: '歌单描述最多 100 字' })
+  const DB = env.DB
+  const row = await DB.prepare(`SELECT user_id FROM user_playlist WHERE id = ?`).bind(id).first()
+  if (!row) return jsonResp({ code: 404, msg: '歌单不存在' })
+  if (row.user_id !== userId) return jsonResp({ code: 403, msg: '无权限修改该歌单' })
+  const res = await DB.prepare(`UPDATE user_playlist SET name = ?, desc = ? WHERE id = ?`)
+    .bind(name, desc || null, id)
+    .run()
+  if (!res.success) return jsonResp({ code: 500, msg: '保存失败' })
+  return jsonResp({ code: 200, msg: '已保存' })
+}
+
 /** 收藏他人歌单 POST /api/subPlaylist/create，不能收藏自己创建的歌单 */
 export async function handleSubscribePlaylist(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)

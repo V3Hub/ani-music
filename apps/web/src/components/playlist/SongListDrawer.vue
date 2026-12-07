@@ -30,7 +30,16 @@
           </div>
         </div>
 
-        <h3 class="playlist-name">{{ activePlaylist?.name }}</h3>
+        <div class="name-row">
+          <h3 class="playlist-name">{{ activePlaylist?.name }}</h3>
+          <van-icon
+            v-if="isOwner"
+            name="edit"
+            size="18"
+            class="field-edit"
+            @click="openEditInfo('name')"
+          />
+        </div>
 
         <div class="playlist-meta">
           <van-image
@@ -41,7 +50,20 @@
           />
           <span class="username">{{ authorName }}</span>
           <VipBadge :level="activePlaylist?.vip_level" small />
-          <span v-if="activePlaylist?.desc" class="playlist-desc">{{ activePlaylist.desc }}</span>
+        </div>
+
+        <div class="desc-row">
+          <p v-if="activePlaylist?.desc" class="playlist-desc">{{ activePlaylist.desc }}</p>
+          <p v-else-if="isOwner" class="playlist-desc is-empty" @click="openEditInfo('desc')">
+            添加歌单描述
+          </p>
+          <van-icon
+            v-if="isOwner && activePlaylist?.desc"
+            name="edit"
+            size="16"
+            class="field-edit"
+            @click="openEditInfo('desc')"
+          />
         </div>
 
         <div v-if="!sorting" class="play-all" :class="{ 'is-disabled': !activeSongs.length }" @click="onPlayAll">
@@ -116,6 +138,16 @@
       @delete="onPlaylistAction('delete')"
       @share="onPlaylistAction('share')"
     />
+
+    <CreatePlaylistPopup
+      v-model:visible="editVisible"
+      :title="editField === 'name' ? '修改歌单名称' : '修改歌单描述'"
+      :mode="editField"
+      :initial-name="activePlaylist?.name"
+      :initial-desc="activePlaylist?.desc"
+      :submitting="savingInfo"
+      @submit="onSubmitPlaylistInfo"
+    />
   </van-popup>
 </template>
 
@@ -125,9 +157,10 @@ import { PlaylistSource } from '@/constants/playlist'
 import { playByIndex } from '@/services/audio-player'
 import { usePlayerStore } from '@/stores/player'
 import PlaylistActionSheet from '@/components/playlist/PlaylistActionSheet.vue'
+import CreatePlaylistPopup from '@/components/playlist/CreatePlaylistPopup.vue'
 import VipBadge from '@/components/common/VipBadge.vue'
 import WaveBox from '@/components/waveBox/WaveBox.vue'
-import { getPlaylistShareCount, sortPlaylistSongs } from '@/api/music'
+import { getPlaylistShareCount, sortPlaylistSongs, updatePlaylist as apiUpdatePlaylist } from '@/api/music'
 import { sharePlaylist } from '@/utils/share'
 import { resolveAvatarOrDefault } from '@/utils/avatar'
 import { resolveDisplayName } from '@/utils/user-token'
@@ -151,6 +184,8 @@ const emit = defineEmits<{
   (e: 'addSubPlaylist', id: string): void
   (e: 'removeSubPlaylist', id: string): void
   (e: 'sorted', songs: Song[]): void
+  /** 歌单名称 / 描述修改成功，父组件同步本地数据 */
+  (e: 'playlistUpdated', payload: { id: string, name: string, desc: string }): void
 }>()
 
 const player = usePlayerStore()
@@ -159,6 +194,9 @@ const isPlaying = computed(() => player.isPlaying)
 
 const visible = ref(false)
 const playlistActionVisible = ref(false)
+const editVisible = ref(false)
+const editField = ref<'name' | 'desc'>('name')
+const savingInfo = ref(false)
 const playlistShareCount = ref(0)
 const LOGO_URL = '/qs.svg'
 
@@ -237,6 +275,32 @@ function onRowClick(song: Song) {
     return
   }
   playSongList(song.id)
+}
+
+/** 打开单字段编辑弹窗：名称与描述分别修改 */
+function openEditInfo(field: 'name' | 'desc') {
+  editField.value = field
+  editVisible.value = true
+}
+
+/** 保存歌单名称与描述：仅拥有者可见入口，接口会再次校验权限 */
+async function onSubmitPlaylistInfo(payload: { name: string, desc: string }) {
+  const id = props.activePlaylist?.id
+  if (!id || savingInfo.value)
+    return
+  savingInfo.value = true
+  try {
+    const ok = await apiUpdatePlaylist(id, payload.name, payload.desc)
+    if (!ok) {
+      showToast('保存失败')
+      return
+    }
+    emit('playlistUpdated', { id, name: payload.name, desc: payload.desc })
+    editVisible.value = false
+    showToast('已保存')
+  } finally {
+    savingInfo.value = false
+  }
 }
 
 // ========== 拥有者排序模式 ==========
@@ -430,12 +494,30 @@ function onClosed() {
   }
 }
 
-.playlist-name {
+.name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 20px 20px 12px;
+
+  .playlist-name {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+}
+
+.playlist-name {
   font-size: 24px;
   font-weight: 600;
   line-height: 1.3;
   color: var(--theme-text, #fff);
+}
+
+.field-edit {
+  flex-shrink: 0;
+  opacity: 0.45;
+  cursor: pointer;
 }
 
 .playlist-meta {
@@ -449,12 +531,33 @@ function onClosed() {
   .username {
     flex-shrink: 0;
   }
+}
 
-  .playlist-desc {
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+.desc-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: -8px 20px 20px;
+
+  .field-edit {
+    margin-top: 1px;
+  }
+}
+
+.playlist-desc {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--theme-text, #fff);
+  opacity: 0.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+
+  &.is-empty {
+    opacity: 0.4;
+    cursor: pointer;
   }
 }
 

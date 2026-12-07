@@ -228,6 +228,19 @@ export function usePlaylistLibrary({ favoriteSongs }: { favoriteSongs: Ref<Song[
     await fetchUserPlaylists()
   }
 
+  /** 编辑歌单信息成功后，同步本地歌单列表与当前打开的歌单 */
+  function applyPlaylistInfo(payload: { id: string, name: string, desc: string }) {
+    const target = playlists.value.find(item => item.id === payload.id)
+    if (target) {
+      target.name = payload.name
+      target.desc = payload.desc
+    }
+    if (activePlaylist.value?.id === payload.id) {
+      activePlaylist.value.name = payload.name
+      activePlaylist.value.desc = payload.desc
+    }
+  }
+
   return {
     userToken,
     playlists,
@@ -246,5 +259,6 @@ export function usePlaylistLibrary({ favoriteSongs }: { favoriteSongs: Ref<Song[
     deletePlaylist,
     savePlaylist,
     removeSavedPlaylist,
+    applyPlaylistInfo,
   }
 }

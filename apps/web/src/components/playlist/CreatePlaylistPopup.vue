@@ -12,13 +12,13 @@
         <button type="button" class="header-btn" @click="close">
           取消
         </button>
-        <span class="sheet-title">创建歌单</span>
+        <span class="sheet-title">{{ title || '创建歌单' }}</span>
         <button type="button" class="header-btn confirm" :disabled="!canSubmit || submitting" @click="onSubmit">
           确认
         </button>
       </div>
 
-      <div class="field">
+      <div v-if="mode !== 'desc'" class="field">
         <input
           v-model="name"
           class="field-input"
@@ -29,7 +29,7 @@
         <span class="counter">{{ name.length }}/30</span>
       </div>
 
-      <div class="field field-area">
+      <div v-if="mode !== 'name'" class="field field-area">
         <textarea
           v-model="desc"
           class="field-textarea"
@@ -49,6 +49,13 @@ import { computed, ref, watch } from 'vue'
 const props = defineProps<{
   visible: boolean
   submitting?: boolean
+  /** 弹窗标题，默认「创建歌单」 */
+  title?: string
+  /** create 双字段；name / desc 只显示对应单个输入框 */
+  mode?: 'create' | 'name' | 'desc'
+  /** 编辑模式：打开时预填名称与描述 */
+  initialName?: string
+  initialDesc?: string
 }>()
 
 const emit = defineEmits<{
@@ -61,11 +68,14 @@ const desc = ref('')
 
 const canSubmit = computed(() => name.value.trim().length > 0)
 
-// 关闭弹窗后清空输入，下次打开是干净状态
+// 打开时填充初始值（编辑），关闭后清空，避免下次打开残留
 watch(
   () => props.visible,
   (visible) => {
-    if (!visible) {
+    if (visible) {
+      name.value = props.initialName || ''
+      desc.value = props.initialDesc || ''
+    } else {
       name.value = ''
       desc.value = ''
     }

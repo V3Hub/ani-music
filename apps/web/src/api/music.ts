@@ -25,7 +25,10 @@ export function getLyricList(lrc?: string): LyricLine[] {
     const matches = [...line.matchAll(timeReg)]
     if (matches.length === 0)
       continue
-    const text = line.replace(timeReg, '').trim()
+    // 去掉时间标签与零宽字符；只有时间、没有内容的行属于脏数据，直接丢弃
+    const text = line.replace(timeReg, '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim()
+    if (!text)
+      continue
     for (const m of matches) {
       const mm = Number(m[1])
       const ss = Number(m[2])
@@ -120,6 +123,16 @@ export async function removeSongFromPlayRecord(songId: string): Promise<boolean>
 export async function createPlaylist(name: string, desc: string): Promise<boolean> {
   try {
     await request.post('/api/playlist/create', { name, desc })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** 编辑歌单名称与描述（仅歌单拥有者） */
+export async function updatePlaylist(id: string, name: string, desc: string): Promise<boolean> {
+  try {
+    await request.post('/api/playlist/update', { id, name, desc })
     return true
   } catch {
     return false

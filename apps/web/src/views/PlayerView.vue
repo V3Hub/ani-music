@@ -114,6 +114,7 @@
       @add-sub-playlist="savePlaylist"
       @remove-sub-playlist="removeSavedPlaylist"
       @sorted="onSongsSorted"
+      @playlist-updated="applyPlaylistInfo"
     />
 
     <PlayerSettingsPopup
@@ -523,6 +524,7 @@ const {
   deletePlaylist,
   savePlaylist,
   removeSavedPlaylist,
+  applyPlaylistInfo,
 } = usePlaylistLibrary({ favoriteSongs })
 
 const { discoverPlaylists, fetchDiscoverPlaylists, buildDiscoverContext, insertDiscoverPlaylist } = usePlaylistDiscovery()
