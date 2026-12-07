@@ -62,35 +62,45 @@
         </div>
 
         <div class="song-rows">
-          <div
+          <van-swipe-cell
             v-for="(item, index) in displaySongs"
             :key="item.id"
-            class="song-row"
-            :class="{ 'is-current': item.id === currentSong?.id, 'is-dragging': index === draggingIndex, 'is-unavailable': item.unavailable }"
-            :style="index === draggingIndex ? { transform: `translateY(${dragY}px)` } : undefined"
-            @click="onRowClick(item)"
+            :disabled="sorting || !canDeleteSongs"
+            class="song-swipe"
           >
-            <div class="row-index">
-              <WaveBox v-if="!sorting && currentSong?.id === item.id" :playing="isPlaying" />
-              <span v-else class="index-num">{{ index + 1 }}</span>
-            </div>
-            <div class="row-main">
-              <div class="row-title">
-                {{ item.title }}
+            <div
+              class="song-row"
+              :class="{ 'is-current': item.id === currentSong?.id, 'is-dragging': index === draggingIndex, 'is-unavailable': item.unavailable }"
+              :style="index === draggingIndex ? { transform: `translateY(${dragY}px)` } : undefined"
+              @click="onRowClick(item)"
+            >
+              <div class="row-index">
+                <WaveBox v-if="!sorting && currentSong?.id === item.id" :playing="isPlaying" />
+                <span v-else class="index-num">{{ index + 1 }}</span>
               </div>
-              <div class="row-sub">
-                {{ item.singer }}<template v-if="item.album"> · {{ item.album }}</template>
+              <div class="row-main">
+                <div class="row-title">
+                  {{ item.title }}
+                </div>
+                <div class="row-sub">
+                  {{ item.singer }}<template v-if="item.album"> · {{ item.album }}</template>
+                </div>
               </div>
+              <van-icon
+                v-if="sorting"
+                name="bars"
+                size="18"
+                class="drag-handle"
+                @touchstart="onDragStart($event, index)"
+              />
+              <van-icon v-else name="ellipsis" size="18" class="row-more" @click.stop="emit('more', item)" />
             </div>
-            <van-icon
-              v-if="sorting"
-              name="bars"
-              size="18"
-              class="drag-handle"
-              @touchstart="onDragStart($event, index)"
-            />
-            <van-icon v-else name="ellipsis" size="18" class="row-more" @click.stop="emit('more', item)" />
-          </div>
+            <template #right>
+              <button type="button" class="swipe-delete" @click.stop="emit('deleteSong', item)">
+                删除
+              </button>
+            </template>
+          </van-swipe-cell>
         </div>
       </div>
     </div>
@@ -135,6 +145,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'more', song: Song): void
+  /** 左滑删除：从当前歌单 / 收藏 / 播放历史移除 */
+  (e: 'deleteSong', song: Song): void
   (e: 'deletePlaylist', id: string): void
   (e: 'addSubPlaylist', id: string): void
   (e: 'removeSubPlaylist', id: string): void
@@ -240,6 +252,16 @@ const canSort = computed(() => {
   return props.isOwner && !!p?.id
     && (p.source === PlaylistSource.playlist || p.source === PlaylistSource.discover)
     && props.activeSongs.length > 1
+})
+
+/** 当前歌单是否允许左滑删除歌曲：收藏 / 播放历史 / 自己的歌单 */
+const canDeleteSongs = computed(() => {
+  const p = props.activePlaylist
+  if (!p)
+    return false
+  if (p.source === PlaylistSource.favorite || p.source === PlaylistSource.playRecord)
+    return true
+  return p.source === PlaylistSource.playlist && props.isOwner
 })
 
 function enterSort() {
@@ -504,6 +526,24 @@ function onClosed() {
 
 .song-rows {
   padding: 8px 8px 0;
+}
+
+/* 左滑删除：整行跟手左移，右侧露出删除按钮 */
+.song-swipe {
+  background: transparent;
+}
+
+.swipe-delete {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 100%;
+  border: none;
+  font-size: 14px;
+  color: #fff;
+  background: #e64b3c;
+  cursor: pointer;
 }
 
 .song-row {

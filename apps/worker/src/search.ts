@@ -1,11 +1,24 @@
 import { decodeId, ID_KIND } from './id'
 import { jsonResp } from './http'
-import { buildSearchApiUrl, buildSongApiUrl } from './upstream'
+import { buildNeteaseSearchFallbackUrl, buildSearchApiUrl, buildSongApiUrl } from './upstream'
 import { isSourceEnabled } from './source'
 
 export function normalizeSearchResults(source, data) {
   switch (source) {
-    case 'netease':
+    case 'netease': {
+      // 网易云官方云搜索结构
+      if (Array.isArray(data?.result?.songs)) {
+        return data.result.songs.map(item => ({
+          id: item.id,
+          source,
+          title: item.name || '',
+          pic: String(item.al?.picUrl || '').replace(/^http:\/\//, 'https://'),
+          singer: (item.ar || []).map(a => a.name).filter(Boolean).join(' / '),
+          album: item.al?.name || '',
+          duration: item.dt > 0 ? Math.round(item.dt / 1000) : 0,
+        }))
+      }
+      // 兜底聚合接口结构
       return Array.isArray(data?.data)
         ? data.data.map(item => ({
             id: item.id,
@@ -16,6 +29,7 @@ export function normalizeSearchResults(source, data) {
             album: item.album || '',
           }))
         : []
+    }
     case 'qq':
       return Array.isArray(data)
         ? data.map(item => ({
@@ -63,15 +77,22 @@ export async function handleSearchMusic(request, env) {
   }
 
   try {
-    const fetchRes = await fetch(api, {
-      method: 'GET',
-      signal: AbortSignal.timeout(25000),
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-        'Referer': new URL(api).origin,
-      },
-    })
-    const data: any = await fetchRes.json()
+    const fetchJson = async (target: string) => {
+      const fetchRes = await fetch(target, {
+        method: 'GET',
+        signal: AbortSignal.timeout(25000),
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+          'Referer': new URL(target).origin,
+        },
+      })
+      return fetchRes.json()
+    }
+
+    let data: any = await fetchJson(api)
+    // 网易云官方搜索可能因风控返回空，回退聚合接口兜底
+    if (source === 'netease' && !(data?.result?.songs?.length))
+      data = await fetchJson(buildNeteaseSearchFallbackUrl(keyword, page, num))
     return jsonResp({ code: 200, data: normalizeSearchResults(source, data) })
   } catch (err) {
     console.error('搜索接口异常', { source, keyword, api, err: err.message })

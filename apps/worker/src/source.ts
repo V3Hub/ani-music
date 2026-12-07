@@ -36,7 +36,7 @@ export async function getSourceName(DB, source) {
 }
 
 /** 启停后清空实例内缓存 */
-function invalidateSourceCache() {
+export function invalidateSourceCache() {
   enabledCache = null
 }
 

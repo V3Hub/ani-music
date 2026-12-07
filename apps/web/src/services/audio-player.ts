@@ -8,9 +8,10 @@ import type { Song } from '@/types/music'
  *  - 进度、时长、播放状态由 audio 事件驱动，避免定时器漂移
  *  - 组件只与 Pinia store 响应式引用绑定，不直接操作 audio
  */
-import { addSongToPlayRecord, getRecommendList } from '@/api/music'
+import { addSongToPlayRecord, getRecommendList, reportPlayFail } from '@/api/music'
 import { reportSongDuration } from '@/services/song-meta-reporter'
 import { usePlayerStore } from '@/stores/player'
+import { useUserStore } from '@/stores/user'
 import { watch } from 'vue'
 
 // 模块级单例 audio；preload=auto 才能在暂停时也产出缓冲进度与 canplay
@@ -25,6 +26,20 @@ let playRequested = false
 
 /** 播放器 store：在 initPlayerService() 中一次性赋值，之后全局直接使用 */
 let playerStore!: ReturnType<typeof usePlayerStore>
+
+/** 本次会话已上报过播放失败的歌曲：同一首歌只报一次，避免刷屏 */
+const reportedFailSongIds = new Set<string>()
+
+function reportPlayFailOnce(songId: number | string) {
+  // 上报接口需要登录，未登录直接跳过，避免触发 401 重登流程
+  if (!useUserStore().isLoggedIn)
+    return
+  const key = String(songId)
+  if (reportedFailSongIds.has(key))
+    return
+  reportedFailSongIds.add(key)
+  void reportPlayFail(songId)
+}
 
 function bindEvents() {
   if (bound)
@@ -86,8 +101,12 @@ function bindEvents() {
     playerStore.setPlaying(false)
     playerStore.setCanplay(false)
     console.warn('[player] audio error', playerStore.currentSong?.url, audio.error)
-    if (playRequested)
+    if (playRequested) {
+      const song = playerStore.currentSong
+      if (song)
+        reportPlayFailOnce(song.id)
       autoNextOnError()
+    }
   })
 
   // 设置新 src 开始加载：缓冲进度归零、锁定拖动，直到新歌 canplay

@@ -32,7 +32,7 @@
         <span class="cancel-btn" @click="closeSearch">取消</span>
       </div>
 
-      <div class="search-body" @scroll="closeMenu">
+      <div class="search-body" @scroll="onBodyScroll">
         <template v-if="!state.searched && !keyword.trim()">
           <div class="empty-tip guide-tip">
             <van-icon name="music-o" size="40" class="guide-icon" />
@@ -96,6 +96,13 @@
               </button>
             </div>
           </li>
+          <li v-if="state.loadingMore" class="load-more-tip">
+            <van-loading size="16" color="var(--theme-text)" />
+            <span>加载中...</span>
+          </li>
+          <li v-else-if="state.hasMore" class="load-more-tip">
+            上拉加载更多
+          </li>
         </ul>
       </div>
     </div>
@@ -141,7 +148,7 @@ const keyword = defineModel<string>('keyword', { required: true })
 const visible = defineModel<boolean>('visible', { required: true })
 
 const player = usePlayerStore()
-const { state, submitSearch, addSongToQueue, warmUpSong, isSongPlaying, closeSearch } = useSongSearch(keyword, visible)
+const { state, submitSearch, loadMore, addSongToQueue, warmUpSong, isSongPlaying, closeSearch } = useSongSearch(keyword, visible)
 
 /** 行操作菜单：当前展开的歌曲与定位 */
 const menuVisible = ref(false)
@@ -167,6 +174,16 @@ function toggleMenu(event: MouseEvent, song: Song) {
 function closeMenu() {
   menuVisible.value = false
   menuSong.value = null
+}
+
+/** 结果区滚动：收起行菜单，接近底部时自动加载下一页 */
+function onBodyScroll(event: Event) {
+  closeMenu()
+  const el = event.target as HTMLElement | null
+  if (!el || state.loadingMore || !state.hasMore)
+    return
+  if (el.scrollHeight - el.scrollTop - el.clientHeight < 80)
+    void loadMore()
 }
 
 /** 菜单「播放」：和点击整行一致 */
@@ -312,6 +329,16 @@ const { swipeStyle, handlers, reset } = useSwipeClose(closeSearch)
   list-style: none;
   margin: 0;
   padding: 4px 8px 24px;
+}
+
+.load-more-tip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px 0;
+  font-size: 12px;
+  opacity: 0.45;
 }
 
 .song-row {

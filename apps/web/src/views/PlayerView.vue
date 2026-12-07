@@ -109,6 +109,7 @@
       :is-owner="activePlaylistIsOwner"
       :subscribed="activePlaylistSubscribed"
       @more="onOpenSongActions"
+      @delete-song="onDeleteSongFromPlaylist"
       @delete-playlist="deletePlaylist"
       @add-sub-playlist="savePlaylist"
       @remove-sub-playlist="removeSavedPlaylist"
@@ -731,6 +732,11 @@ function onActionDelete() {
       removeSong(index)
     return
   }
+  removeSongFromActive(song.id)
+}
+
+/** 歌单抽屉左滑删除：按当前歌单来源移除（收藏 / 播放历史 / 歌单） */
+function onDeleteSongFromPlaylist(song: Song) {
   removeSongFromActive(song.id)
 }
 

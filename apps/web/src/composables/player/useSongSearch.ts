@@ -60,6 +60,14 @@ export function resolveSearchSong(song: Song): Promise<Song | null> {
 /** 搜索结果播放队列的来源标签 */
 const SEARCH_QUEUE_LABEL = '搜索结果'
 
+/** 搜索每页条数 */
+const SEARCH_PAGE_SIZE = 10
+
+/** 支持翻页的播放源（其余音源上游一次返回全部结果） */
+function supportsPaging(source: string) {
+  return source === 'netease'
+}
+
 export function useSongSearch(keyword: Ref<string>, visible: Ref<boolean>) {
   const player = usePlayerStore()
 
@@ -76,8 +84,15 @@ export function useSongSearch(keyword: Ref<string>, visible: Ref<boolean>) {
   const state = reactive({
     resultList: [] as Song[],
     loading: false,
+    loadingMore: false,
     searched: false,
     addingId: null as string | number | null,
+    /** 已加载到第几页 */
+    page: 1,
+    /** 是否还有下一页 */
+    hasMore: false,
+    /** 本次搜索使用的播放源（翻页时保持一致） */
+    searchSource: '',
   })
 
   /** 提交搜索（仅键盘确认 / 点击搜索时触发） */
@@ -86,13 +101,37 @@ export function useSongSearch(keyword: Ref<string>, visible: Ref<boolean>) {
     if (!kw) {
       state.resultList = []
       state.searched = false
+      state.hasMore = false
       return
     }
     if (state.loading) return
     state.loading = true
     state.searched = true
-    state.resultList = await searchSongs(kw, getPlaybackSource())
+    state.page = 1
+    const source = getPlaybackSource()
+    state.searchSource = source
+    const list = await searchSongs(kw, source, 1, SEARCH_PAGE_SIZE)
+    state.resultList = list
+    state.hasMore = supportsPaging(source) && list.length >= SEARCH_PAGE_SIZE
     state.loading = false
+  }
+
+  /** 滚动到底部时加载下一页（仅支持分页的音源） */
+  async function loadMore() {
+    if (state.loading || state.loadingMore || !state.hasMore) return
+    const kw = keyword.value.trim()
+    if (!kw) return
+    state.loadingMore = true
+    const nextPage = state.page + 1
+    const list = await searchSongs(kw, state.searchSource as ReturnType<typeof getPlaybackSource>, nextPage, SEARCH_PAGE_SIZE)
+    // 上游翻页可能返回重复歌曲，按音源 + 上游 id 去重
+    const existed = new Set(state.resultList.map(item => `${item.source}-${item.id}`))
+    const merged = list.filter(item => !existed.has(`${item.source}-${item.id}`))
+    if (merged.length)
+      state.resultList = [...state.resultList, ...merged]
+    state.page = nextPage
+    state.hasMore = list.length >= SEARCH_PAGE_SIZE
+    state.loadingMore = false
   }
 
   /** 清空关键词时重置为未搜索状态 */
@@ -101,6 +140,7 @@ export function useSongSearch(keyword: Ref<string>, visible: Ref<boolean>) {
     if (!val.trim()) {
       state.resultList = []
       state.searched = false
+      state.hasMore = false
     }
   })
 
@@ -147,5 +187,5 @@ export function useSongSearch(keyword: Ref<string>, visible: Ref<boolean>) {
     visible.value = false
   }
 
-  return { state, submitSearch, addSongToQueue, warmUpSong, isSongPlaying, closeSearch }
+  return { state, submitSearch, loadMore, addSongToQueue, warmUpSong, isSongPlaying, closeSearch }
 }

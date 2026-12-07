@@ -35,7 +35,10 @@ export function buildSearchApiUrl(source, keyword, page, num) {
   switch (source) {
     case 'netease': {
       const word = encodeURIComponent(keyword)
-      return `https://api.vkeys.cn/v2/music/netease?word=${word}&page=${page}&num=${num}`
+      const limit = Math.min(100, Math.max(1, Number(num) || 10))
+      const offset = (Math.max(1, Number(page) || 1) - 1) * limit
+      // 网易云官方云搜索：分页为真实 offset，limit 上限 100
+      return `https://music.163.com/api/cloudsearch/pc?s=${word}&type=1&offset=${offset}&limit=${limit}`
     }
     case 'qq': {
       const word = encodeURIComponent(keyword)
@@ -48,6 +51,12 @@ export function buildSearchApiUrl(source, keyword, page, num) {
     default:
       return ''
   }
+}
+
+/** 网易云官方搜索被风控（返回空/异常）时的兜底聚合接口 */
+export function buildNeteaseSearchFallbackUrl(keyword, page, num) {
+  const word = encodeURIComponent(keyword)
+  return `https://api.vkeys.cn/v2/music/netease?word=${word}&page=${page}&num=${num}`
 }
 
 /**

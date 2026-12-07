@@ -112,11 +112,18 @@
               :style="sorting && index === draggingIndex ? { transform: `translateY(${dragY}px)` } : undefined"
               @click="onRowClick(song)"
             >
-              <div class="song-main">
-                <p class="song-title">
+              <div class="row-index">
+                <WaveBox
+                  v-if="!sorting && song.id === player.currentSong?.id"
+                  :playing="player.isPlaying"
+                />
+                <span v-else class="index-num">{{ index + 1 }}</span>
+              </div>
+              <div class="row-main">
+                <p class="row-title">
                   {{ song.title }}
                 </p>
-                <p class="song-meta">
+                <p class="row-sub">
                   {{ song.singer }}<template v-if="song.album"> · {{ song.album }}</template>
                 </p>
               </div>
@@ -129,12 +136,7 @@
                 />
               </div>
               <div v-else class="song-tail">
-                <WaveBox
-                  v-if="song.id === player.currentSong?.id"
-                  :playing="player.isPlaying"
-                />
                 <van-icon
-                  v-else
                   name="ellipsis"
                   size="18"
                   class="more-btn"
@@ -471,12 +473,22 @@ function onTopbarClick() {
   padding: 10px 16px;
   cursor: pointer;
 
-  .song-main {
+  .row-index {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    font-size: 13px;
+    opacity: 0.45;
+  }
+
+  .row-main {
     flex: 1;
     min-width: 0;
   }
 
-  .song-title {
+  .row-title {
     margin: 0;
     font-size: 15px;
     line-height: 1.3;
@@ -486,7 +498,7 @@ function onTopbarClick() {
     text-overflow: ellipsis;
   }
 
-  .song-meta {
+  .row-sub {
     margin: 3px 0 0;
     font-size: 12px;
     line-height: 1.3;
@@ -496,7 +508,7 @@ function onTopbarClick() {
     text-overflow: ellipsis;
   }
 
-  &.is-current .song-title {
+  &.is-current .row-title {
     opacity: 1;
     font-weight: 500;
     color: #35c46a;

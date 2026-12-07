@@ -7,6 +7,7 @@ import { handleAddRecentPlay, handleGetHotList, handleGetRecentPlay, handleRemov
 import { handleDeleteNotification, handleListNotifications, handleMarkNotificationsRead, handleNotificationUnreadCount } from './notification'
 import { handleAddFavorite, handleAddPlaylistSong, handleCreatePlaylist, handleDeletePlaylist, handleGetDiscoverPlaylists, handleGetFavorites, handleGetMyPlaylists, handleGetPlaylistDetail, handleGetPlaylistInfo, handleRemoveFavorite, handleRemovePlaylistSong, handleSearchPlaylists, handleSortPlaylistSongs, handleSubscribePlaylist, handleUnsubscribePlaylist } from './playlist'
 import { handleSearchMusic, handleSongStreamRedirect } from './search'
+import { handleReportPlayFail } from './play-fail'
 import { handleCreateShareToken, handleGetPlaylistShareCount, handleGetSongShareCount, handleReportPlaylistShare, handleReportSongShare, handleResolveShareToken } from './share'
 import { handleGetSongDetail, handleGetSongLyric, handleGetSongStats, handleUpsertSong } from './song'
 import { handleAdminListSongSources, handleAdminToggleSongSource, handleGetSongSources } from './source'
@@ -59,6 +60,7 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/admin/ip-blacklist/remove': { POST: handleAdminRemoveIpBlacklist },
   '/api/song/add': { POST: handleUpsertSong },
   '/api/song/sources': { GET: handleGetSongSources },
+  '/api/song/play-fail': { POST: handleReportPlayFail },
   '/api/admin/song-sources': { GET: handleAdminListSongSources },
   '/api/admin/song-source/toggle': { POST: handleAdminToggleSongSource },
   '/api/recommend/hot': { GET: handleGetHotList },

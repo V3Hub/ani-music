@@ -344,12 +344,26 @@ export async function addSearchSong(item: Song): Promise<Song> {
   return data
 }
 
+/** 播放失败上报：后端按播放源统计，短时间内多首不同歌曲失败会自动禁用该源 */
+export async function reportPlayFail(id: number | string) {
+  try {
+    await request.post('/api/song/play-fail', { id })
+  } catch {
+    // 上报失败不影响播放
+  }
+}
+
 // ==================== 搜索 ====================
 
-export async function searchMusic(keyword: string, source: PlaybackSource): Promise<Song[]> {
+export async function searchMusic(
+  keyword: string,
+  source: PlaybackSource,
+  page = 1,
+  num = 10,
+): Promise<Song[]> {
   try {
     const data = await request.get<Song[]>('/api/music/search', {
-      params: { keyword: keyword.trim(), source },
+      params: { keyword: keyword.trim(), source, page, num },
     })
     return data || []
   } catch (e) {
@@ -363,7 +377,12 @@ export async function searchMusic(keyword: string, source: PlaybackSource): Prom
 /** fetchSongs 等价于 getRecommendList */
 export const fetchSongs = getRecommendList
 
-/** 搜索歌曲，按当前播放源请求对应音源 */
-export async function searchSongs(keyword: string, source: PlaybackSource = 'netease'): Promise<Song[]> {
-  return searchMusic(keyword, source)
+/** 搜索歌曲，按当前播放源请求对应音源；默认每页 10 条 */
+export async function searchSongs(
+  keyword: string,
+  source: PlaybackSource = 'netease',
+  page = 1,
+  num = 10,
+): Promise<Song[]> {
+  return searchMusic(keyword, source, page, num)
 }
