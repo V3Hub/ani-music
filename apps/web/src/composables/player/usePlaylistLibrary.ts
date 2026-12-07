@@ -122,6 +122,7 @@ export function usePlaylistLibrary({ favoriteSongs }: { favoriteSongs: Ref<Song[
       playlist: {
         id,
         name: matched?.name ?? '',
+        desc: matched?.desc ?? '',
         pic: matched?.pic ?? '',
         count: matched?.count ?? 0,
         source: PlaylistSource.playlist,

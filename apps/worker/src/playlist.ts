@@ -321,8 +321,9 @@ export async function handleUnsubscribePlaylist(request, env) {
   const id = decodeId(ID_KIND.playlist, body.id)
   if (!id) return jsonResp({ code: 400, msg: '缺少歌单id' })
   const DB = env.DB
-  await DB.prepare(`DELETE FROM user_playlist_sub WHERE id=? AND user_id=?`).bind(id, userId).run()
-  return jsonResp({ code: 200, msg: '歌单已删除' })
+  // user_playlist_sub 的主键是订阅记录 id，这里要用歌单 id 匹配
+  await DB.prepare(`DELETE FROM user_playlist_sub WHERE playlist_id=? AND user_id=?`).bind(id, userId).run()
+  return jsonResp({ code: 200, msg: '已取消收藏' })
 }
 
 /** 发现歌单 GET /api/playlist/discover：按订阅人数倒序，最多返回 MAX_PLAYLIST_COUNT 条 */
