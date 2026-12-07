@@ -30,12 +30,9 @@ let playerStore!: ReturnType<typeof usePlayerStore>
 /** 本次会话已上报过播放失败的歌曲：同一首歌只报一次，避免刷屏 */
 const reportedFailSongIds = new Set<string>()
 
-/** 上次向锁屏同步进度的播放位置（秒），用于节流 */
-let lastPositionSyncAt = 0
-
 /**
  * 系统媒体控制（锁屏 / 通知栏 / 蓝牙耳机）
- * 接管播放暂停、上一首下一首、快进快退，并同步歌曲信息与播放状态
+ * 接管播放暂停、上一首下一首，并同步歌曲信息与播放状态
  */
 function setupMediaSession() {
   if (!('mediaSession' in navigator))
@@ -53,14 +50,11 @@ function setupMediaSession() {
       void next()
     })
     session.setActionHandler('stop', () => pause())
-    // 不注册 seekbackward / seekforward：一旦注册，锁屏会显示「后退 10s / 前进 10s」
-    // 而不是上一曲 / 下一曲；进度拖动仍由 seekto 支持
+    // 不注册任何 seek 动作：只要媒体会话可 seek，系统就会把锁屏按钮显示成
+    // 「后退 10s / 前进 10s」而不是上一曲 / 下一曲
     session.setActionHandler('seekbackward', null)
     session.setActionHandler('seekforward', null)
-    session.setActionHandler('seekto', (details) => {
-      if (typeof details.seekTime === 'number')
-        seek(details.seekTime)
-    })
+    session.setActionHandler('seekto', null)
   } catch {
     // 部分浏览器不支持个别动作，忽略即可
   }
@@ -101,22 +95,6 @@ function syncMediaPlaybackState() {
   if (!('mediaSession' in navigator))
     return
   navigator.mediaSession.playbackState = playerStore.isPlaying ? 'playing' : 'paused'
-  updateMediaPositionState()
-}
-
-/** 同步播放进度，驱动锁屏进度条 */
-function updateMediaPositionState() {
-  if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState)
-    return
-  if (!(audio.duration > 0) || !Number.isFinite(audio.duration))
-    return
-  try {
-    navigator.mediaSession.setPositionState({
-      duration: audio.duration,
-      position: Math.min(audio.currentTime, audio.duration),
-      playbackRate: audio.playbackRate || 1,
-    })
-  } catch {}
 }
 
 function reportPlayFailOnce(songId: number | string) {
@@ -139,7 +117,6 @@ function bindEvents() {
   audio.addEventListener('loadedmetadata', () => {
     playerStore.setDuration(audio.duration || 0)
     syncBuffered()
-    updateMediaPositionState()
     // 库里没有总时长的歌曲，把客户端拿到的真实时长回报后端
     reportSongDuration(playerStore.currentSong, audio.duration)
   })
@@ -155,11 +132,6 @@ function bindEvents() {
   // 播放中约每秒触发 4 次：同步播放进度，驱动进度条与歌词高亮滚动
   audio.addEventListener('timeupdate', () => {
     playerStore.setCurrentTime(audio.currentTime)
-    // 锁屏进度条每秒同步一次即可，避免频繁调用 setPositionState
-    if (Math.abs(audio.currentTime - lastPositionSyncAt) >= 1) {
-      lastPositionSyncAt = audio.currentTime
-      updateMediaPositionState()
-    }
   })
 
   // 开始播放（含恢复播放）：置为播放态，切换按钮图标与唱片动画
@@ -210,7 +182,6 @@ function bindEvents() {
   audio.addEventListener('loadstart', () => {
     playerStore.setBuffered(0)
     playerStore.setCanplay(false)
-    lastPositionSyncAt = 0
   })
 }
 
@@ -466,7 +437,6 @@ export function seek(seconds: number) {
     return
   audio.currentTime = Math.max(0, Math.min(seconds, audio.duration || seconds))
   playerStore.setCurrentTime(audio.currentTime)
-  updateMediaPositionState()
 }
 
 /** 按百分比跳转 (0-100) */
