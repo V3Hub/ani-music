@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.31',
+    date: '2026-12-08',
+    items: [
+      { type: 'feat', text: '播放页展示专辑并模糊播放源名称' },
+    ],
+  },
+  {
     version: '0.1.30',
     date: '2026-12-07',
     items: [
