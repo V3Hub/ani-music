@@ -26,7 +26,7 @@
               {{ song.singer || '未知歌手' }}
             </div>
             <div class="tags">
-              <span v-if="song.sourceName" class="tag">{{ song.sourceName }}</span>
+              <span v-if="song.source" class="tag">{{ obfuscateSourceLabel(song.source) }}</span>
               <span v-if="song.unavailable" class="tag is-warn">播放源已停用</span>
             </div>
           </div>
@@ -57,6 +57,7 @@ import type { Song } from '@/types/music'
 import type { SongStats } from '@/api/music'
 import { getSongDetail, getSongLyric, getSongStats } from '@/api/music'
 import { useSwipeDownClose } from '@/composables/useSwipeDownClose'
+import { obfuscateSourceLabel } from '@/constants/player-ui'
 import { computed, ref, watch } from 'vue'
 
 const props = defineProps<{
@@ -124,18 +125,12 @@ const rows = computed(() => {
   const item = song.value
   if (!item)
     return []
-  const source = item.sourceName
-    ? `${item.sourceName}${item.source ? `（${item.source}）` : ''}`
-    : (item.source || '未知')
-  return [
-    { label: '歌曲 ID', value: String(item.id) },
+  const list = [
     { label: '歌手', value: item.singer || '未知' },
     { label: '专辑', value: item.album || '未知' },
     { label: '曲风', value: item.genre || '未标注' },
     { label: '时长', value: formatDuration(item.duration) },
     { label: '发行时间', value: item.releaseTime || '未知' },
-    { label: '入库时间', value: item.createTime || '未知' },
-    { label: '播放源', value: source },
     { label: '听过人数', value: `${stats.value?.listenerCount ?? 0} 人` },
     { label: '被分享', value: `${stats.value?.shareCount ?? 0} 次` },
     { label: '收藏数', value: String(item.favoriteCount ?? 0) },
@@ -143,6 +138,8 @@ const rows = computed(() => {
     { label: '收录歌单', value: `${stats.value?.playlistCount ?? 0} 个` },
     { label: '主题色', value: item.themeColor || '未取色' },
   ]
+  list.push({ label: '播放源', value: obfuscateSourceLabel(item.source) })
+  return list
 })
 
 const lyricText = computed(() => lyric.value.trim())

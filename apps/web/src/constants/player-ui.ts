@@ -21,6 +21,18 @@ export const PLAYBACK_SOURCES: PlaybackSourceOption[] = [
 /** 播放源标识 —— 即 PLAYBACK_SOURCES 中各项的 value */
 export type PlaybackSource = (typeof PLAYBACK_SOURCES)[number]['value']
 
+/**
+ * 前台展示用：模糊播放源具体名称，不暴露真实平台。
+ * 按内置顺序映射为「音源 N」；未知或空值统一显示「在线音源」。
+ * 后台管理页面（AdminSongSourceView）仍展示真实名称，不调用本函数。
+ */
+export function obfuscateSourceLabel(source?: string): string {
+  if (!source)
+    return '在线音源'
+  const idx = PLAYBACK_SOURCES.findIndex(item => item.value === source)
+  return idx >= 0 ? `音源 ${idx + 1}` : '在线音源'
+}
+
 /** 听歌模式 */
 export interface ListeningModeOption {
   value: string

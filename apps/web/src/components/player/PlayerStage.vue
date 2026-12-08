@@ -41,7 +41,10 @@
           </div>
 
           <div class="song-title">
-            <h3>{{ song.title }}</h3>
+            <h3>
+              {{ song.title }}
+              <template v-if="song.album"> · <span class="album">{{ song.album }}</span></template>
+            </h3>
             <!-- 当前歌曲标签：无标签时展示占位，点击进入标签面板 -->
             <button
               v-if="isCurrent(song) && songTags[String(song.id)]"
@@ -328,6 +331,12 @@ function onSliderDragEnd() {
       color: var(--theme-text, #fff);
       white-space: nowrap;
       overflow: hidden;
+
+      .album {
+        font-weight: 400;
+        font-size: 0.72em;
+        opacity: 0.55;
+      }
     }
 
     .tag {

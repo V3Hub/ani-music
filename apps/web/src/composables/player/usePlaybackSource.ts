@@ -2,7 +2,7 @@
  * 播放设置 —— 设置弹层与各选项
  */
 import type { PlaybackSource } from '@/constants/player-ui'
-import { PLAYBACK_SOURCES } from '@/constants/player-ui'
+import { obfuscateSourceLabel, PLAYBACK_SOURCES } from '@/constants/player-ui'
 import { getSongSources } from '@/api/song-source'
 import { pause } from '@/services/audio-player'
 import { computed, onUnmounted, ref } from 'vue'
@@ -34,7 +34,8 @@ export function loadPlaybackSources(force = false) {
     try {
       const list = await getSongSources()
       const options = (list || []).map(item => ({
-        label: item.name,
+        // 前台统一模糊展示，不暴露真实平台名
+        label: obfuscateSourceLabel(item.source),
         value: item.source as PlaybackSource,
       }))
       remoteSources.value = options
@@ -72,7 +73,7 @@ export function usePlaybackSource() {
 
   const sourceOptions = computed(() => remoteSources.value)
   const currentSourceLabel = computed(
-    () => remoteSources.value.find(item => item.value === source.value)?.label ?? source.value,
+    () => remoteSources.value.find(item => item.value === source.value)?.label ?? obfuscateSourceLabel(source.value),
   )
 
   /** 定时关闭当前状态标签 */
