@@ -13,6 +13,10 @@ import { deleteUserCascade } from './db'
 import { jsonResp } from './http'
 import { isPublicPath, matchRoute } from './router'
 
+/** user_ip 写入去重：同一 isolate 内，同一用户同一 IP 24 小时内只写一次 KV，避免每个请求都消耗 put 额度 */
+const lastUserIpWrite = new Map<string, { ip: string, ts: number }>()
+const USER_IP_WRITE_INTERVAL = 24 * 3600 * 1000
+
 export default {
   /**
    * Worker 入口：先做爬虫与来源校验、token 校验，再按 path + method 分发到各业务方法
@@ -56,10 +60,18 @@ export default {
         requestUserIds.set(request, userId)
 
         // KV 记录用户最近访问 IP（key: user_ip:{userId}，TTL 30 天）
+        // 写入去重：同一用户同一 IP 24 小时内只写一次，IP 变化时立即写，避免每个请求都 put
         try {
           const ip = getClientIp(request)
           if (ip && env.HOT_KV) {
-            env.HOT_KV.put(`user_ip:${userId}`, ip, { expirationTtl: 2_592_000 })
+            const key = String(userId)
+            const now = Date.now()
+            const last = lastUserIpWrite.get(key)
+            if (!last || last.ip !== ip || now - last.ts > USER_IP_WRITE_INTERVAL) {
+              if (lastUserIpWrite.size > 5000) lastUserIpWrite.clear()
+              lastUserIpWrite.set(key, { ip, ts: now })
+              env.HOT_KV.put(`user_ip:${key}`, ip, { expirationTtl: 2_592_000 }).catch(() => {})
+            }
           }
         } catch {}
       }
