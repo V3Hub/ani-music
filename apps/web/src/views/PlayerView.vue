@@ -102,7 +102,7 @@
       @more="onOpenQueueSongActions"
     />
 
-    <SongListDrawer
+    <PlaylistDetailDrawer
       ref="drawerRef"
       :active-playlist="activePlaylist"
       :active-songs="activeSongs"
@@ -228,7 +228,7 @@ import PlayerStage from '@/components/player/PlayerStage.vue'
 import PlayerToolbar from '@/components/player/PlayerToolbar.vue'
 import SongSearchPopup from '@/components/player/SongSearchPopup.vue'
 import SongCommentPopup from '@/components/player/SongCommentPopup.vue'
-import SongListDrawer from '@/components/playlist/SongListDrawer.vue'
+import PlaylistDetailDrawer from '@/components/playlist/PlaylistDetailDrawer.vue'
 import ContactAdminSheet from '@/components/settings/ContactAdminSheet.vue'
 import CreatePlaylistPopup from '@/components/playlist/CreatePlaylistPopup.vue'
 import SongActionSheet from '@/components/playlist/SongActionSheet.vue'
@@ -312,7 +312,7 @@ function openAdminErrorLogs() {
   leaveSettingsFor('/admin/error-logs')
 }
 
-const drawerRef = ref<InstanceType<typeof SongListDrawer>>()
+const drawerRef = ref<InstanceType<typeof PlaylistDetailDrawer>>()
 const searchVisible = ref(false)
 const queueVisible = ref(false)
 const createVisible = ref(false)
