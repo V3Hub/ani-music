@@ -1,6 +1,7 @@
 import type { Env } from './config'
 import { handleAddAdminMessage, handleAdminInboxList, handleAdminMessageDetail, handleAdminReplyMessage, handleDeleteAdminMessage, handleGetAdminMessages } from './admin-message'
 import { handleAdminAddIpBlacklist, handleAdminBanUser, handleAdminDeleteUser, handleAdminListIpBlacklist, handleAdminListRegistrations, handleAdminListUsers, handleAdminRemoveIpBlacklist, handleAdminResetPassword, handleAdminReviewRegistration, handleAdminSetVipLevel, handleAdminUnbanUser, handleAdminVipRecords } from './admin'
+import { handleAdminStats } from './admin-stats'
 import { handleAddComment, handleDeleteComment, handleGetCommentCount, handleGetComments, handleToggleCommentLike } from './comment'
 import { handleAdminClearErrorLogs, handleAdminDeleteErrorLog, handleAdminListErrorLogs, handleAdminUpdateErrorLogStatus, handleReportErrorLog } from './error-log'
 import { handleAddRecentPlay, handleGetHotList, handleGetRecentPlay, handleRemoveRecentPlay } from './hot'
@@ -51,6 +52,7 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/admin/song-tag/delete': { POST: handleAdminDeleteSongTag },
   '/api/admin/song-tag/delete-tag': { POST: handleAdminDeleteSongTagByName },
   '/api/admin/users': { GET: handleAdminListUsers },
+  '/api/admin/stats': { GET: handleAdminStats },
   '/api/admin/user/ban': { POST: handleAdminBanUser },
   '/api/admin/user/unban': { POST: handleAdminUnbanUser },
   '/api/admin/user/reset-password': { POST: handleAdminResetPassword },

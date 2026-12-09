@@ -142,6 +142,7 @@
       @admin-song-tags="openAdminSongTags"
       @admin-messages="openAdminMessages"
       @admin-users="openAdminUsers"
+      @admin-user-analysis="openAdminUserAnalysis"
       @admin-ip-blacklist="openAdminIpBlacklist"
       @admin-song-sources="openAdminSongSources"
       @contact-admin="contactAdminVisible = true"
@@ -493,6 +494,11 @@ function openAdminMessages() {
 /** 打开用户管理页 */
 function openAdminUsers() {
   leaveSettingsFor('/admin/users')
+}
+
+/** 打开用户分析页 */
+function openAdminUserAnalysis() {
+  leaveSettingsFor('/admin/user-analysis')
 }
 
 /** 打开 IP 黑名单页 */
