@@ -3,7 +3,7 @@
  */
 import type { ListeningSceneOption } from '@/constants/player-ui'
 import { getHotSongTags } from '@/api/song-tag'
-import { LISTENING_MODES, LISTENING_SCENES } from '@/constants/player-ui'
+import { LISTENING_MODES } from '@/constants/player-ui'
 import { getTagIcon } from '@/constants/song-tags'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
@@ -25,10 +25,8 @@ export function useListeningMode() {
   /** 热门标签：其他模式（场景宫格）据此动态生成 */
   const hotTags = ref<Array<{ tag: string, count: number }>>([])
 
-  /** 标签模式列表；还没有任何歌曲标签时回退到内置场景 */
+  /** 标签模式列表；后端暂无数据时为空数组 */
   const sceneList = computed<ListeningSceneOption[]>(() => {
-    if (!hotTags.value.length)
-      return LISTENING_SCENES
     return hotTags.value.map(item => ({
       value: `tag:${item.tag}`,
       label: item.tag,

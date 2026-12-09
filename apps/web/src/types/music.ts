@@ -16,7 +16,7 @@ export interface Song {
   singer: string
   /** 歌曲标题 */
   title: string
-  /** 歌曲来源（PLAYBACK_SOURCES 的 value） */
+  /** 歌曲来源（后端下发的播放源标识） */
   source?: PlaybackSource
   /** 播放源展示名称（歌曲详情接口返回） */
   sourceName?: string
