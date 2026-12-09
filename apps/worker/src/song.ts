@@ -3,7 +3,7 @@ import { mapSongRow } from './db'
 import { jsonResp } from './http'
 import { decodeId, ID_KIND } from './id'
 import { getSourceName, isSourceEnabled } from './source'
-import { buildSongApiUrl, buildSongStreamUrl } from './upstream'
+import { buildNeteaseSongFallbackUrl, buildSongApiUrl, buildSongStreamUrl } from './upstream'
 
 /** 歌曲元信息缓存：Worker 实例级，按 songId 存，TTL 10 分钟（歌曲入库后元信息几乎不变） */
 const SONG_META_TTL = 10 * 60 * 1000
@@ -72,15 +72,34 @@ export async function handleUpsertSong(request, env) {
       if (upstream) {
         switch (source) {
           case 'netease': {
-            const lrcRes = await fetch(upstream[0].lrc, {
-              method: 'GET',
-              headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-                'Referer': new URL(upstream[0].lrc).origin,
-              },
-              cf: { cacheTtl: 60, cacheEverything: true },
-            })
-            fetchLrc = await lrcRes.text().catch(() => null)
+            // meting 主解析：lrc 字段是歌词 URL
+            const lrcUrl = upstream?.[0]?.lrc
+            if (lrcUrl) {
+              const lrcRes = await fetch(lrcUrl, {
+                method: 'GET',
+                headers: {
+                  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                  'Referer': new URL(lrcUrl).origin,
+                },
+                cf: { cacheTtl: 60, cacheEverything: true },
+              })
+              fetchLrc = await lrcRes.text().catch(() => null)
+            }
+            // meting 没有或歌词拿不到 → musicjx 备用（直接返回 LRC 文本）
+            if (!fetchLrc) {
+              try {
+                const fbRes = await fetch(buildNeteaseSongFallbackUrl(id), {
+                  headers: {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                  },
+                  cf: { cacheTtl: 60, cacheEverything: true },
+                })
+                const fb: any = await fbRes.json()
+                fetchLrc = fb?.song?.lyrics || ''
+                fetchPic = fetchPic || fb?.song?.cover || ''
+                fetchAlbum = fetchAlbum || fb?.song?.album || ''
+              } catch (_e) { /* 备用也失败则沿用空 */ }
+            }
             break
           }
           case 'qq':
@@ -94,6 +113,26 @@ export async function handleUpsertSong(request, env) {
           case 'mitu':
             fetchLrc = upstream?.data?.lrc
             break
+          case 'manboyy': {
+            // manboyy words 是 JSON 字符串：[{"time":"0.59","lineLyric":"..."}, ...]
+            const rawWords = upstream?.words
+            if (rawWords) {
+              try {
+                const list = JSON.parse(rawWords)
+                if (Array.isArray(list)) {
+                  fetchLrc = list.map((w: any) => {
+                    const t = Number(w?.time || 0)
+                    const m = Math.floor(t / 60)
+                    const s = (t % 60).toFixed(2).padStart(5, '0')
+                    return `[${String(m).padStart(2, '0')}:${s}]${w?.lineLyric || ''}`
+                  }).join('\n')
+                }
+              } catch (_e) { /* 格式不对则跳过 */ }
+            }
+            fetchPic = upstream?.img || fetchPic
+            duration = Number(upstream?.duration || 0)
+            break
+          }
         }
       }
     } catch (fetchErr) {

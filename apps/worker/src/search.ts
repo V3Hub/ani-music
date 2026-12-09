@@ -1,6 +1,6 @@
 import { decodeId, ID_KIND } from './id'
 import { jsonResp } from './http'
-import { buildNeteaseSearchFallbackUrl, buildSearchApiUrl, buildSongApiUrl } from './upstream'
+import { buildNeteaseSearchFallbackUrl, buildNeteaseSongFallbackUrl, buildSearchApiUrl, buildSongApiUrl } from './upstream'
 import { isSourceEnabled } from './source'
 
 export function normalizeSearchResults(source, data) {
@@ -47,6 +47,16 @@ export function normalizeSearchResults(source, data) {
             title: item.name || '',
             pic: item.pic || '',
             singer: item.artist || '',
+          }))
+        : []
+    case 'manboyy':
+      return Array.isArray(data)
+        ? data.map(item => ({
+            id: String(item.id || ''),
+            source,
+            title: item.name || '',
+            pic: String(item.img || '').replace(/^http:\/\//, 'https://'),
+            singer: item.artist_name || '',
           }))
         : []
     default:
@@ -134,18 +144,27 @@ export async function handleSongStreamRedirect(request, env) {
   }
   let finalUrl = ''
   try {
-    const fetchRes = await fetch(apiUrl, {
-      signal: AbortSignal.timeout(25000),
-      method: 'GET',
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-        'Referer': new URL(apiUrl).origin,
-      },
-    })
-    const data: any = await fetchRes.json()
+    const fetchJson = async (target: string) => {
+      const res = await fetch(target, {
+        signal: AbortSignal.timeout(25000),
+        method: 'GET',
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+          'Referer': new URL(target).origin,
+        },
+      })
+      return res.json()
+    }
+    let data: any = await fetchJson(apiUrl)
     switch (source) {
       case 'netease': {
-        const originUrl = data?.[0]?.url
+        // meting 主解析：先拿 url 字段，若空则 musicjx 备用
+        let originUrl = data?.[0]?.url
+        if (!originUrl) {
+          const fb: any = await fetchJson(buildNeteaseSongFallbackUrl(sourceId))
+          originUrl = fb?.song?.audioUrl
+        }
+        if (!originUrl) break
         const resp = await fetch(originUrl, {
           headers: {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
@@ -163,6 +182,14 @@ export async function handleSongStreamRedirect(request, env) {
       case 'mitu':
         finalUrl = data?.data?.url
         break
+      case 'manboyy': {
+        // manboyy 详情接口直接返回 mp3 直链
+        finalUrl = data?.url
+        // 兜底：http 转 https
+        if (finalUrl?.startsWith('http://'))
+          finalUrl = finalUrl.replace(/^http:\/\//, 'https://')
+        break
+      }
     }
   } catch (err) {
     console.error('播放地址接口异常', { source, sourceId, apiUrl, err: err.message })

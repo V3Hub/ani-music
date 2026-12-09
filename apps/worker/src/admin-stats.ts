@@ -91,7 +91,12 @@ export async function handleAdminStats(request, env) {
     // 近 7 天活跃用户 TOP10（按听歌首数）
     DB.prepare(
       `SELECT r.user_id AS id,
-              COALESCE(NULLIF(u.nickname, ''), NULLIF(u.username, ''), '已注销用户') AS nickname,
+              CASE
+                WHEN u.id IS NULL THEN '已注销用户'
+                WHEN NULLIF(u.nickname, '') IS NOT NULL THEN u.nickname
+                WHEN NULLIF(u.username, '') IS NOT NULL THEN u.username
+                ELSE '游客'
+              END AS nickname,
               COUNT(*) AS songCount, MAX(r.create_time) AS lastActive
        FROM user_play_record r LEFT JOIN users u ON u.id = r.user_id
        WHERE r.create_time >= ${D7} AND r.create_time < ${T1}

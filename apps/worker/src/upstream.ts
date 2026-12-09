@@ -22,9 +22,19 @@ export function buildSongApiUrl(source, id) {
       const rid = encodeURIComponent(id)
       return `https://www.qqmp3.vip/api/kw.php?rid=${rid}&type=json&level=exhigh&lrc=true`
     }
+    case 'manboyy': {
+      const rid = encodeURIComponent(id)
+      return `https://www.manboyy.cc/api/music/getMusicInfoById?id=${rid}`
+    }
     default:
       return ''
   }
+}
+
+/** 网易云 meting 解析失败时的备用 musicjx 解析 */
+export function buildNeteaseSongFallbackUrl(id) {
+  const rid = encodeURIComponent(id)
+  return `https://musicjx.com/api/song?provider=netease&id=${rid}`
 }
 
 /**
@@ -47,6 +57,10 @@ export function buildSearchApiUrl(source, keyword, page, num) {
     case 'mitu': {
       const word = encodeURIComponent(keyword)
       return `https://www.qqmp3.vip/api/songs.php?type=search&keyword=${word}`
+    }
+    case 'manboyy': {
+      const word = encodeURIComponent(keyword)
+      return `https://www.manboyy.cc/api/music/getMusicListByKeyword?keyword=${word}`
     }
     default:
       return ''
