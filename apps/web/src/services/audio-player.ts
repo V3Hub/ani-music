@@ -127,12 +127,17 @@ async function handoffToNext() {
   lastPositionSyncAt = 0
   try {
     await audio.play()
+    // 只暂停旧元素，不清空它的 src：清空会触发一次媒体会话重置，
+    // 让系统短暂把锁屏状态标记为暂停。旧 src 会在下次预载时被覆盖。
     previous.pause()
-    previous.removeAttribute('src')
-    previous.load()
     updateMediaPositionState()
     syncMediaPlaybackState()
     reportSongDuration(playerStore.currentSong, audio.duration)
+    // 旧元素暂停后系统会晚一步更新锁屏状态，延迟再纠正一次
+    window.setTimeout(() => {
+      if (playerStore.isPlaying)
+        syncMediaPlaybackState()
+    }, 300)
   } catch {
     // 接力失败：回滚索引与元素，交给 ended 的常规切歌逻辑兜底
     playerStore.setCurrentIndex(previousIndex)
@@ -282,6 +287,23 @@ function bindAudio(el: HTMLAudioElement) {
       playerStore.setCanplay(true)
   })
 
+  // 拖动进度：活动元素被拖动后立刻回写 store（不依赖 timeupdate 的下一次触发）
+  el.addEventListener('seeked', () => {
+    if (isActive()) {
+      playerStore.setCurrentTime(el.currentTime)
+      updateMediaPositionState()
+      syncMediaPlaybackState()
+      return
+    }
+    // 双元素方案下，系统（锁屏进度条）可能拖动的是非活动的旧元素，
+    // 这里把位置镜像到真正在播放的元素，保证声音与播放界面都跟着跳转
+    if (handoffInProgress || !playerStore.currentSong || audio.readyState < 1)
+      return
+    if (Math.abs(el.currentTime - audio.currentTime) < 1.5)
+      return
+    seek(el.currentTime)
+  })
+
   // 播放中约每秒触发 4 次：同步播放进度，驱动进度条与歌词高亮滚动
   el.addEventListener('timeupdate', () => {
     if (!isActive())
@@ -292,6 +314,9 @@ function bindAudio(el: HTMLAudioElement) {
       lastPositionSyncAt = audio.currentTime
       updateMediaPositionState()
     }
+    // 双元素交接后系统可能把会话状态标成 paused，导致锁屏进度条停走，这里持续纠正
+    if ('mediaSession' in navigator && playerStore.isPlaying && navigator.mediaSession.playbackState !== 'playing')
+      navigator.mediaSession.playbackState = 'playing'
     // 接近结尾：用预载好的备用元素无缝接力，避免中途静默被系统冻结
     if (audio.duration > 0 && audio.duration - audio.currentTime <= 0.6)
       void handoffToNext()
@@ -648,6 +673,8 @@ export function seek(seconds: number) {
   audio.currentTime = Math.max(0, Math.min(seconds, audio.duration || seconds))
   playerStore.setCurrentTime(audio.currentTime)
   updateMediaPositionState()
+  // 系统拖动进度后偶尔会把会话标记为暂停，这里顺手纠正
+  syncMediaPlaybackState()
 }
 
 /** 按百分比跳转 (0-100) */
