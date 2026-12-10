@@ -59,6 +59,49 @@ function ensurePlaybackAudioSession() {
 /** 本次会话已上报过播放失败的歌曲：同一首歌只报一次，避免刷屏 */
 const reportedFailSongIds = new Set<string>()
 
+/**
+ * 下一首预加载：iOS 从描述文件 / 主屏幕打开时，锁屏后页面会被系统挂起，
+ * 切歌时才发起的网络加载会一直停住（表现为没声音、回到页面才开始加载）。
+ * 前台播放时提前用隐藏 audio 缓冲下一首，锁屏切歌可直接命中缓存立即出声。
+ */
+const preloadAudio = new Audio()
+preloadAudio.preload = 'auto'
+/** 已预加载的下一首绝对地址，避免重复预载 */
+let preloadedUrl = ''
+/** 后台 play() 被系统拒绝或挂起时置位，回到前台自动续播 */
+let pendingResume = false
+
+function maybePreloadNext() {
+  if (!(audio.duration > 0))
+    return
+  const remain = audio.duration - audio.currentTime
+  if (remain > 25 || remain <= 0)
+    return
+  if (playerStore.playMode === 'loop')
+    return
+  const nextIdx = playerStore.nextIndex()
+  if (nextIdx < 0)
+    return
+  const nextUrl = toAbsoluteUrl(playerStore.playList[nextIdx]?.url)
+  if (!nextUrl || nextUrl === preloadedUrl)
+    return
+  preloadedUrl = nextUrl
+  try {
+    preloadAudio.src = nextUrl
+  } catch {}
+}
+
+/** 切换到新歌后释放预加载元素，避免和主播放器重复占用缓冲 */
+function releasePreloaderIfConsumed() {
+  if (!preloadedUrl || preloadedUrl !== audio.src)
+    return
+  preloadedUrl = ''
+  try {
+    preloadAudio.removeAttribute('src')
+    preloadAudio.load()
+  } catch {}
+}
+
 /** 上次向锁屏同步进度的播放位置（秒），用于节流 */
 let lastPositionSyncAt = 0
 
@@ -193,11 +236,14 @@ function bindEvents() {
       lastPositionSyncAt = audio.currentTime
       updateMediaPositionState()
     }
+    // 播放过半后开始预缓冲下一首，保证后台锁屏切歌时已有数据
+    maybePreloadNext()
   })
 
   // 开始播放（含恢复播放）：置为播放态，切换按钮图标与唱片动画
   audio.addEventListener('play', () => {
     ensurePlaybackAudioSession()
+    releasePreloaderIfConsumed()
     playerStore.setPlaying(true)
     recordPlayHistory()
     syncMediaPlaybackState()
@@ -374,10 +420,12 @@ export function initPlayerService() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible')
       return
-    if (playerStore.isPlaying && audio.paused && playerStore.currentSong) {
-      ensurePlaybackAudioSession()
-      void playCurrent()
-    }
+    const shouldResume = pendingResume || (playerStore.isPlaying && audio.paused)
+    if (!shouldResume || !playerStore.currentSong)
+      return
+    pendingResume = false
+    ensurePlaybackAudioSession()
+    void playCurrent()
   })
 
   // 当前歌曲变化（含 setPlayList 设好歌单）后立即加载 src 预缓冲，不播放
@@ -469,8 +517,12 @@ async function playCurrent() {
   try {
     await audio.play()
   } catch (err) {
-    playerStore.setPlaying(false)
     console.warn('[player] play failed', err)
+    // 后台（锁屏）被系统拒绝时先不判死，回到前台再自动续播
+    if (document.visibilityState === 'hidden')
+      pendingResume = true
+    else
+      playerStore.setPlaying(false)
   }
 }
 

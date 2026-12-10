@@ -1,0 +1,19 @@
+{
+  "name": "Ani Music",
+  "short_name": "Ani Music",
+  "description": "你的专属音乐播放器",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a0b16",
+  "theme_color": "#000000",
+  "icons": [
+    {
+      "src": "/qs.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
