@@ -126,20 +126,22 @@ async function handoffToNext() {
   syncBuffered()
   lastPositionSyncAt = 0
   try {
-    await audio.play()
-    // 只暂停旧元素，不清空它的 src：清空会触发一次媒体会话重置，
-    // 让系统短暂把锁屏状态标记为暂停。旧 src 会在下次预载时被覆盖。
+    // 先停旧元素、再启动新元素：iOS 的 Now Playing 以「最后一次媒体事件」为准。
+    // 若先 play 后 pause，系统会把锁屏状态定格为暂停、进度条继续绑定旧元素。
     previous.pause()
+    await audio.play()
     updateMediaPositionState()
     syncMediaPlaybackState()
+    // 重建一次元数据，强制系统刷新锁屏歌名 / 时长 / 进度
+    updateMediaMetadata(playerStore.currentSong)
     reportSongDuration(playerStore.currentSong, audio.duration)
-    // 旧元素暂停后系统会晚一步更新锁屏状态，延迟再纠正一次
+    // 系统更新锁屏状态有延迟，稍后再纠正一次
     window.setTimeout(() => {
       if (playerStore.isPlaying)
         syncMediaPlaybackState()
     }, 300)
   } catch {
-    // 接力失败：回滚索引与元素，交给 ended 的常规切歌逻辑兜底
+    // 接力失败：回滚索引与元素，恢复旧元素播放，交给 ended 的常规切歌逻辑兜底
     playerStore.setCurrentIndex(previousIndex)
     playerStore.setDuration(previous.duration || 0)
     playerStore.setCurrentTime(previous.currentTime || 0)
@@ -151,6 +153,7 @@ async function handoffToNext() {
       failed.removeAttribute('src')
       failed.load()
     } catch {}
+    void previous.play().catch(() => {})
   } finally {
     handoffInProgress = false
   }
