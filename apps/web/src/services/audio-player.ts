@@ -27,6 +27,35 @@ let playRequested = false
 /** 播放器 store：在 initPlayerService() 中一次性赋值，之后全局直接使用 */
 let playerStore!: ReturnType<typeof usePlayerStore>
 
+/**
+ * 统一成绝对地址再比较：后端下发的是相对路径（/api/song/stream/xxx），
+ * 而 audio.src 读回是绝对 URL，直接比较会永远不相等，导致每次切歌都重置音频源。
+ */
+function toAbsoluteUrl(url?: string) {
+  if (!url)
+    return ''
+  try {
+    return new URL(url, window.location.href).href
+  } catch {
+    return url
+  }
+}
+
+/**
+ * iOS 16.4+ 音频会话类型：默认 auto 在 PWA（描述文件/添加到主屏幕）锁屏、
+ * 进入后台后会被系统中断，表现为当前歌播完不再自动下一首；
+ * 设为 playback 让媒体会话在锁屏后继续存活。
+ */
+function ensurePlaybackAudioSession() {
+  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession
+  if (!session)
+    return
+  try {
+    if (session.type !== 'playback')
+      session.type = 'playback'
+  } catch {}
+}
+
 /** 本次会话已上报过播放失败的歌曲：同一首歌只报一次，避免刷屏 */
 const reportedFailSongIds = new Set<string>()
 
@@ -168,6 +197,7 @@ function bindEvents() {
 
   // 开始播放（含恢复播放）：置为播放态，切换按钮图标与唱片动画
   audio.addEventListener('play', () => {
+    ensurePlaybackAudioSession()
     playerStore.setPlaying(true)
     recordPlayHistory()
     syncMediaPlaybackState()
@@ -337,7 +367,18 @@ export function initPlayerService() {
   playerStore = usePlayerStore()
   bindEvents()
   setupMediaSession()
+  ensurePlaybackAudioSession()
   audio.volume = playerStore.volume
+
+  // 回到前台时校正状态：后台被系统中断导致实际已暂停，但 store 仍认为在播放，尝试恢复
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible')
+      return
+    if (playerStore.isPlaying && audio.paused && playerStore.currentSong) {
+      ensurePlaybackAudioSession()
+      void playCurrent()
+    }
+  })
 
   // 当前歌曲变化（含 setPlayList 设好歌单）后立即加载 src 预缓冲，不播放
   watch(() => playerStore.currentSong?.url, (url) => {
@@ -352,11 +393,12 @@ export function initPlayerService() {
 
 /** 为指定地址预加载音频资源：只缓冲，不触发播放 */
 function loadSource(url?: string) {
-  if (!url || audio.src === url)
+  const absolute = toAbsoluteUrl(url)
+  if (!absolute || audio.src === absolute)
     return
   playerStore.setCanplay(false)
   playerStore.setBuffered(0)
-  audio.src = url
+  audio.src = absolute
   audio.load()
 }
 
@@ -416,10 +458,12 @@ async function playCurrent() {
 
   // 记录播放意图：此后加载失败才允许自动切歌
   playRequested = true
+  ensurePlaybackAudioSession()
 
-  if (audio.src !== song.url) {
+  const absolute = toAbsoluteUrl(song.url)
+  if (audio.src !== absolute) {
     playerStore.setCanplay(false)
-    audio.src = song.url
+    audio.src = absolute
   }
 
   try {
