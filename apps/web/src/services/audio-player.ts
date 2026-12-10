@@ -14,9 +14,21 @@ import { usePlayerStore } from '@/stores/player'
 import { useUserStore } from '@/stores/user'
 import { watch } from 'vue'
 
-// 模块级单例 audio；preload=auto 才能在暂停时也产出缓冲进度与 canplay
-const audio = new Audio()
-audio.preload = 'auto'
+/**
+ * 双 audio 元素无缝轮播：
+ * iOS 在「一首播完 → 下一首尚未开始」的空隙里会挂起页面，导致后台自动切歌失败。
+ * 这里用备用元素提前预载下一首，并在当前歌结束前直接接力播放，
+ * 让音频永不中断，锁屏后也能连续播下去。
+ */
+function createAudioElement() {
+  const el = new Audio()
+  el.preload = 'auto'
+  return el
+}
+let audio = createAudioElement()
+let standby = createAudioElement()
+/** 正在执行无缝交接，避免 timeupdate 重复触发 */
+let handoffInProgress = false
 
 let bound = false
 /** 连续播放失败的歌曲数，整轮都失败时停止自动切歌，避免死循环 */
@@ -59,47 +71,73 @@ function ensurePlaybackAudioSession() {
 /** 本次会话已上报过播放失败的歌曲：同一首歌只报一次，避免刷屏 */
 const reportedFailSongIds = new Set<string>()
 
-/**
- * 下一首预加载：iOS 从描述文件 / 主屏幕打开时，锁屏后页面会被系统挂起，
- * 切歌时才发起的网络加载会一直停住（表现为没声音、回到页面才开始加载）。
- * 前台播放时提前用隐藏 audio 缓冲下一首，锁屏切歌可直接命中缓存立即出声。
- */
-const preloadAudio = new Audio()
-preloadAudio.preload = 'auto'
-/** 已预加载的下一首绝对地址，避免重复预载 */
-let preloadedUrl = ''
 /** 后台 play() 被系统拒绝或挂起时置位，回到前台自动续播 */
 let pendingResume = false
 
-function maybePreloadNext() {
-  if (!(audio.duration > 0))
-    return
-  const remain = audio.duration - audio.currentTime
-  if (remain > 25 || remain <= 0)
-    return
+/** 当前应播放的下一首（单曲循环 / 无下一首时返回 null） */
+function nextSongInfo() {
   if (playerStore.playMode === 'loop')
+    return null
+  const idx = playerStore.nextIndex()
+  if (idx < 0)
+    return null
+  const song = playerStore.playList[idx]
+  const url = toAbsoluteUrl(song?.url)
+  if (!song || !url)
+    return null
+  return { index: idx, song, url }
+}
+
+/** 用备用元素预缓冲下一首：切歌时可直接出声，不必回到前台再走网络 */
+function maybePreloadNext() {
+  const next = nextSongInfo()
+  if (!next || standby.src === next.url)
     return
-  const nextIdx = playerStore.nextIndex()
-  if (nextIdx < 0)
-    return
-  const nextUrl = toAbsoluteUrl(playerStore.playList[nextIdx]?.url)
-  if (!nextUrl || nextUrl === preloadedUrl)
-    return
-  preloadedUrl = nextUrl
   try {
-    preloadAudio.src = nextUrl
+    standby.src = next.url
   } catch {}
 }
 
-/** 切换到新歌后释放预加载元素，避免和主播放器重复占用缓冲 */
-function releasePreloaderIfConsumed() {
-  if (!preloadedUrl || preloadedUrl !== audio.src)
+/**
+ * 无缝交接：当前歌剩不到 1 秒时，直接用已缓冲好的备用元素接力播放。
+ * 此时页面仍有音频在播放（不会被系统挂起），play() 能成功；
+ * 接力成功后才暂停旧元素，避免出现「静默间隙」被 iOS 冻结。
+ */
+async function handoffToNext() {
+  if (handoffInProgress)
     return
-  preloadedUrl = ''
+  const next = nextSongInfo()
+  if (!next || standby.src !== next.url || standby.readyState < 2)
+    return
+  handoffInProgress = true
+  const previous = audio
+  const previousIndex = playerStore.currentIndex
+  audio = standby
+  standby = previous
+  audio.volume = playerStore.volume
+  // 先切索引再播放：play 事件里的播放历史 / 锁屏信息才能取到正确的下一首
+  playerStore.setCurrentIndex(next.index)
   try {
-    preloadAudio.removeAttribute('src')
-    preloadAudio.load()
-  } catch {}
+    await audio.play()
+    previous.pause()
+    previous.removeAttribute('src')
+    previous.load()
+    playerStore.setCurrentTime(0)
+    lastPositionSyncAt = 0
+  } catch {
+    // 接力失败：回滚索引与元素，交给 ended 的常规切歌逻辑兜底
+    playerStore.setCurrentIndex(previousIndex)
+    const failed = audio
+    audio = previous
+    standby = failed
+    try {
+      failed.pause()
+      failed.removeAttribute('src')
+      failed.load()
+    } catch {}
+  } finally {
+    handoffInProgress = false
+  }
 }
 
 /** 上次向锁屏同步进度的播放位置（秒），用于节流 */
@@ -206,13 +244,17 @@ function reportPlayFailOnce(songId: number | string) {
   void reportPlayFail(songId)
 }
 
-function bindEvents() {
-  if (bound)
-    return
-  bound = true
+/**
+ * 绑定媒体事件：两个 audio 元素都绑，但只有当前活动元素（audio 变量指向的那个）
+ * 才允许更新 store；备用元素只负责静默预缓冲。
+ */
+function bindAudio(el: HTMLAudioElement) {
+  const isActive = () => el === audio
 
   // 已拿到音频元数据：写入总时长（进度条最大值），并同步一次缓冲进度
-  audio.addEventListener('loadedmetadata', () => {
+  el.addEventListener('loadedmetadata', () => {
+    if (!isActive())
+      return
     playerStore.setDuration(audio.duration || 0)
     syncBuffered()
     updateMediaPositionState()
@@ -221,60 +263,80 @@ function bindEvents() {
   })
 
   // 浏览器下载/缓冲有进展：刷新已缓冲秒数，用于进度条的浅色缓冲段
-  audio.addEventListener('progress', syncBuffered)
+  el.addEventListener('progress', () => {
+    if (isActive())
+      syncBuffered()
+  })
 
   // 当前帧已可播放：解锁进度条拖动（canplay=true）
-  audio.addEventListener('canplay', () => {
-    playerStore.setCanplay(true)
+  el.addEventListener('canplay', () => {
+    if (isActive())
+      playerStore.setCanplay(true)
   })
 
   // 播放中约每秒触发 4 次：同步播放进度，驱动进度条与歌词高亮滚动
-  audio.addEventListener('timeupdate', () => {
+  el.addEventListener('timeupdate', () => {
+    if (!isActive())
+      return
     playerStore.setCurrentTime(audio.currentTime)
     // 锁屏进度条每秒同步一次即可，避免频繁调用 setPositionState
     if (Math.abs(audio.currentTime - lastPositionSyncAt) >= 1) {
       lastPositionSyncAt = audio.currentTime
       updateMediaPositionState()
     }
-    // 播放过半后开始预缓冲下一首，保证后台锁屏切歌时已有数据
+    // 接近结尾：用预载好的备用元素无缝接力，避免中途静默被系统冻结
+    if (audio.duration > 0 && audio.duration - audio.currentTime <= 0.6)
+      void handoffToNext()
+    // 平时持续把下一首缓冲好
     maybePreloadNext()
   })
 
   // 开始播放（含恢复播放）：置为播放态，切换按钮图标与唱片动画
-  audio.addEventListener('play', () => {
+  el.addEventListener('play', () => {
+    if (!isActive())
+      return
     ensurePlaybackAudioSession()
-    releasePreloaderIfConsumed()
     playerStore.setPlaying(true)
     recordPlayHistory()
     syncMediaPlaybackState()
   })
 
   // 暂停（含切歌、锁屏暂停）：置为暂停态
-  audio.addEventListener('pause', () => {
+  el.addEventListener('pause', () => {
+    if (!isActive())
+      return
     playerStore.setPlaying(false)
     syncMediaPlaybackState()
   })
 
   // 当前歌曲自然播放结束：单曲循环则重播，否则按模式切下一首
-  audio.addEventListener('ended', () => {
+  // （无缝接力未成功时的兜底路径）
+  el.addEventListener('ended', () => {
+    if (!isActive())
+      return
     playerStore.setPlaying(false)
     handleEnded()
   })
 
   // 播放中被缓冲卡住（readyState 掉档）：暂时禁止拖动，等 canplay 恢复
-  audio.addEventListener('waiting', () => {
-    playerStore.setCanplay(false)
+  el.addEventListener('waiting', () => {
+    if (isActive())
+      playerStore.setCanplay(false)
   })
 
   // 真正出声、缓冲跟上：解除等待态、清零连续失败计数
-  audio.addEventListener('playing', () => {
+  el.addEventListener('playing', () => {
+    if (!isActive())
+      return
     playerStore.setCanplay(true)
     failedCount = 0
   })
 
   // 加载/解码失败（404、格式不支持、网络中断）：复位播放与拖动状态
   // 仅在用户已发起播放时自动切下一首，否则保持当前歌曲不动
-  audio.addEventListener('error', () => {
+  el.addEventListener('error', () => {
+    if (!isActive())
+      return
     playerStore.setPlaying(false)
     playerStore.setCanplay(false)
     console.warn('[player] audio error', playerStore.currentSong?.url, audio.error)
@@ -287,11 +349,21 @@ function bindEvents() {
   })
 
   // 设置新 src 开始加载：缓冲进度归零、锁定拖动，直到新歌 canplay
-  audio.addEventListener('loadstart', () => {
+  el.addEventListener('loadstart', () => {
+    if (!isActive())
+      return
     playerStore.setBuffered(0)
     playerStore.setCanplay(false)
     lastPositionSyncAt = 0
   })
+}
+
+function bindEvents() {
+  if (bound)
+    return
+  bound = true
+  bindAudio(audio)
+  bindAudio(standby)
 }
 
 /** 已写入播放历史的歌曲 id，避免同一首暂停/恢复时重复上报 */
@@ -415,6 +487,7 @@ export function initPlayerService() {
   setupMediaSession()
   ensurePlaybackAudioSession()
   audio.volume = playerStore.volume
+  standby.volume = playerStore.volume
 
   // 回到前台时校正状态：后台被系统中断导致实际已暂停，但 store 仍认为在播放，尝试恢复
   document.addEventListener('visibilitychange', () => {
@@ -579,7 +652,9 @@ export function seekByPercent(percent: number) {
 /** 销毁（SSR/卸载场景） */
 export function dispose() {
   playRequested = false
-  audio.pause()
-  audio.removeAttribute('src')
-  audio.load()
+  for (const el of [audio, standby]) {
+    el.pause()
+    el.removeAttribute('src')
+    el.load()
+  }
 }
