@@ -402,7 +402,7 @@ async function onSaveLyric(action: string) {
     cursor: pointer;
 
     .value {
-      color: var(--theme-color, #ffd166);
+      color: var(--theme-primary, #ffd166);
       opacity: 0.9;
     }
   }
@@ -462,7 +462,7 @@ async function onSaveLyric(action: string) {
     border: 1px solid rgba(128, 128, 128, 0.3);
     border-radius: 999px;
     background: transparent;
-    color: var(--theme-color, #ffd166);
+    color: var(--theme-primary, #ffd166);
     font-family: inherit;
     font-size: 11px;
     cursor: pointer;
