@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.33',
+    date: '2026-12-10',
+    items: [
+      { type: 'fix', text: '锁屏进度拖动与播放界面同步，切换后纠正媒体会话状态' },
+    ],
+  },
+  {
     version: '0.1.32',
     date: '2026-12-09',
     items: [
