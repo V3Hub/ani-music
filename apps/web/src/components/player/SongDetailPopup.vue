@@ -33,15 +33,36 @@
         </div>
 
         <ul class="detail-list">
-          <li v-for="row in rows" :key="row.label">
+          <li
+            v-for="row in rows"
+            :key="row.label"
+            :class="{ editable: row.field }"
+            @click="row.field && openEdit(row.field)"
+          >
             <span class="label">{{ row.label }}</span>
-            <span class="value">{{ row.value }}</span>
+            <span class="value">
+              {{ row.value }}
+              <van-icon v-if="row.field" name="edit" class="edit-icon" />
+            </span>
           </li>
         </ul>
 
-        <div v-if="lyricText" class="lyric-block">
-          <div class="lyric-title">歌词</div>
-          <pre class="lyric-body">{{ lyricText }}</pre>
+        <div v-if="lyricText || isVip" class="lyric-block">
+          <div class="lyric-title">
+            <span>歌词</span>
+            <button
+              v-if="isVip && !lyricText"
+              type="button"
+              class="lyric-edit-btn"
+              @click="openLyricEdit"
+            >
+              补充歌词
+            </button>
+          </div>
+          <pre v-if="lyricText" class="lyric-body">{{ lyricText }}</pre>
+          <p v-else class="lyric-empty" @click="openLyricEdit">
+            暂无歌词，VIP 用户可点击补充
+          </p>
         </div>
       </template>
 
@@ -50,14 +71,55 @@
       </p>
     </div>
   </van-popup>
+
+  <van-dialog
+    v-model:show="editVisible"
+    :title="editTitle"
+    show-cancel-button
+    :before-close="onSaveEdit"
+  >
+    <div class="edit-form">
+      <input
+        v-model="editValue"
+        class="edit-input"
+        :placeholder="editPlaceholder"
+        :maxlength="editField === 'genre' ? 20 : 10"
+      >
+      <p class="edit-hint">
+        {{ editField === 'genre' ? '如：流行、摇滚、民谣、古风' : '支持 年 / 年-月 / 年-月-日，如 2023-05-01' }}
+      </p>
+    </div>
+  </van-dialog>
+
+  <van-dialog
+    v-model:show="lyricVisible"
+    title="补充歌词"
+    show-cancel-button
+    :before-close="onSaveLyric"
+  >
+    <div class="edit-form">
+      <textarea
+        v-model="lyricInput"
+        class="edit-input lyric-input"
+        rows="8"
+        maxlength="8000"
+        placeholder="粘贴 LRC 歌词，如：[00:12.34]第一句歌词"
+      />
+      <p class="edit-hint">
+        支持标准 LRC 格式，带时间轴可在播放页同步滚动
+      </p>
+    </div>
+  </van-dialog>
 </template>
 
 <script setup lang="ts">
 import type { Song } from '@/types/music'
 import type { SongStats } from '@/api/music'
-import { getSongDetail, getSongLyric, getSongStats } from '@/api/music'
+import { getSongDetail, getSongLyric, getSongStats, updateSongExtra } from '@/api/music'
 import { useSwipeDownClose } from '@/composables/useSwipeDownClose'
 import { obfuscateSourceLabel } from '@/constants/player-ui'
+import { useUserProfileStore } from '@/stores/userProfile'
+import { showToast } from 'vant'
 import { computed, ref, watch } from 'vue'
 
 const props = defineProps<{
@@ -113,6 +175,58 @@ watch([() => props.visible, () => props.song?.id], async ([visible]) => {
 
 const song = computed(() => detail.value)
 
+const profileStore = useUserProfileStore()
+const isVip = computed(() => profileStore.vipLevel > 0)
+
+/** 可编辑字段：曲风 / 发行时间（仅未知时对 VIP 开放） */
+type EditableField = 'genre' | 'releaseTime'
+interface DetailRow {
+  label: string
+  value: string
+  field?: EditableField
+}
+
+const editVisible = ref(false)
+const editField = ref<EditableField>('genre')
+const editValue = ref('')
+const editTitle = computed(() => (editField.value === 'genre' ? '补充曲风' : '补充发行时间'))
+const editPlaceholder = computed(() => (editField.value === 'genre' ? '如 流行、摇滚、民谣' : '如 2023-05-01'))
+
+function openEdit(field: EditableField) {
+  editField.value = field
+  editValue.value = ''
+  editVisible.value = true
+}
+
+async function onSaveEdit(action: string) {
+  if (action !== 'confirm')
+    return true
+  const value = editValue.value.trim()
+  if (!value) {
+    showToast('请输入内容')
+    return false
+  }
+  if (editField.value === 'releaseTime' && !/^\d{4}(-\d{2}(-\d{2})?)?$/.test(value)) {
+    showToast('格式应为 2023 / 2023-05 / 2023-05-01')
+    return false
+  }
+  if (!props.song?.id)
+    return true
+  try {
+    await updateSongExtra(
+      props.song.id,
+      editField.value === 'genre' ? { genre: value } : { releaseTime: value },
+    )
+    const meta = await getSongDetail(props.song.id).catch(() => null)
+    if (meta)
+      detail.value = meta
+    showToast('已补充')
+    return true
+  } catch {
+    return false
+  }
+}
+
 function formatDuration(sec?: number) {
   const total = Math.max(0, Math.round(Number(sec) || 0))
   if (!total)
@@ -121,16 +235,18 @@ function formatDuration(sec?: number) {
 }
 
 /** 详情字段：尽量把歌曲元信息完整展示出来 */
-const rows = computed(() => {
+const rows = computed<DetailRow[]>(() => {
   const item = song.value
   if (!item)
     return []
-  const list = [
+  const genreUnknown = !String(item.genre || '').trim()
+  const releaseUnknown = !String(item.releaseTime || '').trim()
+  const list: DetailRow[] = [
     { label: '歌手', value: item.singer || '未知' },
     { label: '专辑', value: item.album || '未知' },
-    { label: '曲风', value: item.genre || '未标注' },
+    { label: '曲风', value: item.genre || '未标注', field: genreUnknown && isVip.value ? 'genre' : undefined },
     { label: '时长', value: formatDuration(item.duration) },
-    { label: '发行时间', value: item.releaseTime || '未知' },
+    { label: '发行时间', value: item.releaseTime || '未知', field: releaseUnknown && isVip.value ? 'releaseTime' : undefined },
     { label: '听过人数', value: `${stats.value?.listenerCount ?? 0} 人` },
     { label: '被分享', value: `${stats.value?.shareCount ?? 0} 次` },
     { label: '收藏数', value: String(item.favoriteCount ?? 0) },
@@ -143,6 +259,35 @@ const rows = computed(() => {
 })
 
 const lyricText = computed(() => lyric.value.trim())
+
+/** VIP 补充歌词 */
+const lyricVisible = ref(false)
+const lyricInput = ref('')
+
+function openLyricEdit() {
+  lyricInput.value = ''
+  lyricVisible.value = true
+}
+
+async function onSaveLyric(action: string) {
+  if (action !== 'confirm')
+    return true
+  const text = lyricInput.value.trim()
+  if (!text) {
+    showToast('请输入歌词')
+    return false
+  }
+  if (!props.song?.id)
+    return true
+  try {
+    await updateSongExtra(props.song.id, { lyric: text })
+    lyric.value = text
+    showToast('已补充歌词')
+    return true
+  } catch {
+    return false
+  }
+}
 </script>
 
 <style lang="scss" scoped>
@@ -252,15 +397,86 @@ const lyricText = computed(() => lyric.value.trim())
     min-width: 0;
     word-break: break-all;
   }
+
+  li.editable {
+    cursor: pointer;
+
+    .value {
+      color: var(--theme-color, #ffd166);
+      opacity: 0.9;
+    }
+  }
+
+  .edit-icon {
+    margin-left: 4px;
+    font-size: 12px;
+    opacity: 0.7;
+  }
+}
+
+.edit-form {
+  padding: 14px 16px 18px;
+
+  .edit-input {
+    width: 100%;
+    height: 40px;
+    padding: 0 12px;
+    border: 1px solid rgba(128, 128, 128, 0.3);
+    border-radius: 10px;
+    background: rgba(128, 128, 128, 0.1);
+    color: inherit;
+    font-family: inherit;
+    font-size: 14px;
+    outline: none;
+  }
+
+  .edit-hint {
+    margin: 8px 0 0;
+    font-size: 11px;
+    line-height: 1.5;
+    opacity: 0.45;
+  }
+
+  .lyric-input {
+    height: auto;
+    padding: 10px 12px;
+    line-height: 1.6;
+    resize: vertical;
+  }
 }
 
 .lyric-block {
   margin-top: 10px;
 
   .lyric-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     margin-bottom: 8px;
     font-size: 12px;
     opacity: 0.45;
+  }
+
+  .lyric-edit-btn {
+    padding: 2px 10px;
+    border: 1px solid rgba(128, 128, 128, 0.3);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--theme-color, #ffd166);
+    font-family: inherit;
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .lyric-empty {
+    margin: 0;
+    padding: 18px 12px;
+    border-radius: 12px;
+    background: rgba(128, 128, 128, 0.08);
+    text-align: center;
+    font-size: 12px;
+    opacity: 0.55;
+    cursor: pointer;
   }
 
   .lyric-body {

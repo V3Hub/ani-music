@@ -1,14 +1,17 @@
+import { getRequestUserId } from './auth'
 import { jsonResp } from './http'
 import { decodeId, encodeId, ID_KIND } from './id'
+import { invalidateSongLyric, invalidateSongMeta } from './song'
 
 export const themeColorCache = new Map()
 export const FALLBACK_PALETTE = ['#7a3b3b', '#3b5a7a', '#4c3b7a', '#7a6a3b', '#3b7a5a', '#7a3b6a']
 
 /**
  * 上报歌曲缺失元信息 POST /api/song/meta
- * body: { id, duration?, themeColor? }
+ * body: { id, duration?, themeColor?, genre?, releaseTime? }
  *  - duration：只在库里为空/0 时补写，不覆盖上游更准确的数据
  *  - themeColor：写入 songs.theme_color
+ *  - genre / releaseTime：仅 VIP 可补充，且只在库里为空时写入
  */
 export async function handleUpdateSongMeta(request, env) {
   const body = await request.json().catch(() => ({}))
@@ -16,7 +19,7 @@ export async function handleUpdateSongMeta(request, env) {
   if (!id) return jsonResp({ code: 400, msg: 'id不能为空' })
 
   const DB = env.DB
-  const song = await DB.prepare('SELECT id, duration FROM songs WHERE id = ?').bind(id).first()
+  const song = await DB.prepare('SELECT id, duration, genre, release_time, lyric FROM songs WHERE id = ?').bind(id).first()
   if (!song) return jsonResp({ code: 404, msg: '歌曲不存在' })
 
   let updated = false
@@ -34,6 +37,35 @@ export async function handleUpdateSongMeta(request, env) {
     const cached = themeColorCache.get(String(id))
     if (cached) cached.color = themeColor
     updated = true
+  }
+
+  // 曲风 / 发行时间 / 歌词：只有 VIP 用户可补充，且仅补空值
+  const genre = typeof body.genre === 'string' ? body.genre.trim().slice(0, 20) : ''
+  const releaseTime = typeof body.releaseTime === 'string' ? body.releaseTime.trim().slice(0, 10) : ''
+  const lyric = typeof body.lyric === 'string' ? body.lyric.trim().slice(0, 8000) : ''
+  if (genre || releaseTime || lyric) {
+    const userId = getRequestUserId(request)
+    if (!userId) return jsonResp({ code: 401, msg: '请先登录' }, 401)
+    const me = await DB.prepare('SELECT vip_level FROM users WHERE id = ?').bind(userId).first()
+    if (!(Number(me?.vip_level) > 0))
+      return jsonResp({ code: 403, msg: '仅 VIP 用户可补充歌曲信息' }, 403)
+
+    if (genre && !String(song.genre || '').trim()) {
+      await DB.prepare('UPDATE songs SET genre = ? WHERE id = ?').bind(genre, id).run()
+      updated = true
+    }
+    // 允许 年 / 年-月 / 年-月-日
+    if (releaseTime && /^\d{4}(-\d{2}(-\d{2})?)?$/.test(releaseTime) && !String(song.release_time || '').trim()) {
+      await DB.prepare('UPDATE songs SET release_time = ? WHERE id = ?').bind(releaseTime, id).run()
+      updated = true
+    }
+    if (lyric && !String(song.lyric || '').trim()) {
+      await DB.prepare('UPDATE songs SET lyric = ? WHERE id = ?').bind(lyric, id).run()
+      invalidateSongLyric(id)
+      updated = true
+    }
+    // 元信息缓存 10 分钟，补充后立即失效，详情页能马上看到
+    if (updated) invalidateSongMeta(id)
   }
 
   return jsonResp({ code: 200, msg: updated ? '上报成功' : '无需更新', data: { id: encodeId(ID_KIND.song, id) } })

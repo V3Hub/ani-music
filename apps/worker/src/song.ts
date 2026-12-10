@@ -25,6 +25,16 @@ function getSongMeta(id: number): any | null {
   return cached.row
 }
 
+/** 歌曲元信息被修改后清掉实例缓存，避免详情页继续返回旧数据 */
+export function invalidateSongMeta(id: number) {
+  songMetaCache.delete(id)
+}
+
+/** 歌词被补充后清掉歌词缓存，避免继续返回空歌词 */
+export function invalidateSongLyric(id: number) {
+  songLyricCache.delete(id)
+}
+
 export async function handleUpsertSong(request, env) {
   const body = await request.json().catch(() => ({}))
   const { lrc = '', pic = '', singer = '', title = '', source = '', id = '', album = '' } = body
