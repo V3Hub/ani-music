@@ -229,32 +229,6 @@
         </div>
       </div>
     </van-popup>
-
-    <van-dialog
-      v-model:show="installVisible"
-      title="添加到主屏幕"
-      confirm-button-text="知道了"
-      :show-cancel-button="false"
-    >
-      <div class="install-guide">
-        <p class="install-lead">
-          用 Safari 打开后再「添加到主屏幕」，从图标启动可获得更完整的后台播放体验：
-        </p>
-        <ol class="install-steps">
-          <li><span class="step-no">1</span>点击 Safari 底部「分享」按钮</li>
-          <li><span class="step-no">2</span>在菜单中选择「添加到主屏幕」</li>
-          <li><span class="step-no">3</span>点右上角「添加」完成</li>
-        </ol>
-        <div class="install-actions">
-          <button type="button" class="install-link" @click="copySiteLink">
-            复制网址
-          </button>
-          <button type="button" class="install-link ghost" @click="downloadProfile">
-            下载描述文件
-          </button>
-        </div>
-      </div>
-    </van-dialog>
   </van-popup>
 </template>
 
@@ -316,9 +290,7 @@ const mobilePlatform = detectMobilePlatform()
 /** 当前构建版本：展示在应用安装卡片上 */
 const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : ''
 
-/** 轻量版 App：Android 走浏览器原生安装，iOS 引导「分享 → 添加到主屏幕」 */
-const installVisible = ref(false)
-
+/** 轻量版 App：iOS 直接下载描述文件安装桌面图标；Android 走浏览器原生安装 */
 async function onDownloadApp() {
   if (isStandaloneApp()) {
     showToast('已在主屏幕中运行')
@@ -328,28 +300,11 @@ async function onDownloadApp() {
   if (await promptInstall())
     return
   if (mobilePlatform === 'ios') {
-    installVisible.value = true
+    await downloadWebClipProfile()
+    showToast('描述文件已下载，请到「设置」中安装')
     return
   }
   showToast('请在浏览器菜单中选择「添加到主屏幕」')
-}
-
-/** 复制站点地址，方便从微信等环境切换到 Safari 打开 */
-async function copySiteLink() {
-  const origin = window.location.origin
-  try {
-    await navigator.clipboard.writeText(origin)
-    showToast('网址已复制，请在 Safari 中打开')
-  } catch {
-    showToast(`请手动复制：${origin}`)
-  }
-}
-
-/** 备用：仍可下载描述文件安装（旧版分发方式） */
-async function downloadProfile() {
-  installVisible.value = false
-  await downloadWebClipProfile()
-  showToast('描述文件已下载，请到「设置」中安装')
 }
 
 const visible = defineModel<boolean>('visible', { required: true })
@@ -611,70 +566,6 @@ function onPickSleep(minutes: number) {
 
     &:active {
       background: rgba(128, 128, 128, 0.28);
-    }
-  }
-}
-
-/** 添加到主屏幕引导 */
-.install-guide {
-  padding: 4px 18px 18px;
-  color: var(--theme-text, #fff);
-
-  .install-lead {
-    margin: 0 0 12px;
-    font-size: 12.5px;
-    line-height: 1.6;
-    opacity: 0.65;
-  }
-
-  .install-steps {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-
-    li {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 13px;
-    }
-  }
-
-  .step-no {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    background: rgba(128, 128, 128, 0.18);
-    font-size: 12px;
-  }
-
-  .install-actions {
-    display: flex;
-    gap: 10px;
-    margin-top: 16px;
-  }
-
-  .install-link {
-    flex: 1;
-    height: 38px;
-    border: 1px solid rgba(128, 128, 128, 0.3);
-    border-radius: 12px;
-    background: rgba(128, 128, 128, 0.12);
-    color: inherit;
-    font-family: inherit;
-    font-size: 13px;
-    cursor: pointer;
-
-    &.ghost {
-      background: transparent;
-      opacity: 0.7;
     }
   }
 }

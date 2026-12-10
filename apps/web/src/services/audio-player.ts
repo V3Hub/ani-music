@@ -38,7 +38,8 @@ let playRequested = false
 
 /** 播放器 store：在 initPlayerService() 中一次性赋值，之后全局直接使用 */
 let playerStore!: ReturnType<typeof usePlayerStore>
-
+/** 上次向锁屏同步进度的播放位置（秒），用于节流 */
+let lastPositionSyncAt = 0
 /**
  * 统一成绝对地址再比较：后端下发的是相对路径（/api/song/stream/xxx），
  * 而 audio.src 读回是绝对 URL，直接比较会永远不相等，导致每次切歌都重置音频源。
@@ -117,16 +118,26 @@ async function handoffToNext() {
   audio.volume = playerStore.volume
   // 先切索引再播放：play 事件里的播放历史 / 锁屏信息才能取到正确的下一首
   playerStore.setCurrentIndex(next.index)
+  // 备用元素是在「非活动」状态下预载的，其 loadedmetadata / canplay 事件都被忽略了，
+  // 交接时必须手动把时长、进度、可播与缓冲状态同步给 store，否则进度条会沿用上一首的数据
+  playerStore.setDuration(audio.duration || 0)
+  playerStore.setCurrentTime(0)
+  playerStore.setCanplay(audio.readyState >= 2)
+  syncBuffered()
+  lastPositionSyncAt = 0
   try {
     await audio.play()
     previous.pause()
     previous.removeAttribute('src')
     previous.load()
-    playerStore.setCurrentTime(0)
-    lastPositionSyncAt = 0
+    updateMediaPositionState()
+    syncMediaPlaybackState()
+    reportSongDuration(playerStore.currentSong, audio.duration)
   } catch {
     // 接力失败：回滚索引与元素，交给 ended 的常规切歌逻辑兜底
     playerStore.setCurrentIndex(previousIndex)
+    playerStore.setDuration(previous.duration || 0)
+    playerStore.setCurrentTime(previous.currentTime || 0)
     const failed = audio
     audio = previous
     standby = failed
@@ -139,9 +150,6 @@ async function handoffToNext() {
     handoffInProgress = false
   }
 }
-
-/** 上次向锁屏同步进度的播放位置（秒），用于节流 */
-let lastPositionSyncAt = 0
 
 /**
  * 系统媒体控制（锁屏 / 通知栏 / 蓝牙耳机）

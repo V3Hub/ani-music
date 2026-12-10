@@ -3,7 +3,7 @@
  * 安装后可在桌面生成直接打开本站的图标，无需安装完整 App。
  */
 
-const APP_ICON_URL = '/qs.svg'
+const APP_ICON_URL = '/icon-180.png'
 /** 桌面图标打开的地址，固定使用线上站点域名 */
 const APP_URL = 'https://music.ani.l.cd'
 const PROFILE_FILE_NAME = 'ani-music.mobileconfig'
