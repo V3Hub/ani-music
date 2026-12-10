@@ -20,6 +20,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-10',
     items: [
       { type: 'fix', text: '锁屏进度拖动与播放界面同步，切换后纠正媒体会话状态' },
+      { type: 'fix', text: '调整无缝接力顺序为先停旧元素再启新元素，纠正锁屏媒体会话绑定' },
     ],
   },
   {
