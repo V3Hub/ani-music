@@ -1,4 +1,5 @@
 import { requireActiveUser } from './auth'
+import { hasBlocked } from './blacklist'
 import { jsonResp } from './http'
 import { decodeId, encodeId, ID_KIND } from './id'
 import { pushNotification } from './notify'
@@ -36,6 +37,9 @@ export async function handleSendUserMessage(request, env) {
   const target = await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(targetId).first()
   if (!target?.id)
     return jsonResp({ code: 404, msg: '用户不存在' }, 404)
+  // 被对方拉黑后不能再留言
+  if (await hasBlocked(env.DB, targetId, userId))
+    return jsonResp({ code: 403, msg: '对方已将你拉黑，无法留言' }, 403)
 
   const identity = await getUserIdentity(env, userId)
   const info = await env.DB.prepare(
@@ -129,6 +133,9 @@ export async function handleReplyUserMessage(request, env) {
     return jsonResp({ code: 404, msg: '留言不存在' }, 404)
   if (String(target.to_user_id) !== String(userId))
     return jsonResp({ code: 403, msg: '只能回复给你的留言' }, 403)
+  // 对方拉黑我后，不能再回复我的留言
+  if (await hasBlocked(env.DB, target.from_user_id, userId))
+    return jsonResp({ code: 403, msg: '对方已将你拉黑，无法回复' }, 403)
 
   // 回复统一挂在顶层留言下，便于列表聚合
   const rootId = Number(target.parent_id) || Number(target.id)

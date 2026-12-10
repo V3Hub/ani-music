@@ -1,4 +1,5 @@
 import { requireActiveUser, requireAdmin } from './auth'
+import { hasBlocked } from './blacklist'
 import { toEpochMs } from './comment'
 import { jsonResp } from './http'
 import { decodeId, encodeId, ID_KIND } from './id'
@@ -207,6 +208,10 @@ export async function handleAddWishMessage(request, env) {
   const wish = await env.DB.prepare('SELECT id, user_id, content FROM wish WHERE id = ?').bind(wishId).first()
   if (!wish) {
     return jsonResp({ code: 404, msg: '心愿不存在' }, 404)
+  }
+  // 心愿作者拉黑我后，不能在他的心愿下留言
+  if (await hasBlocked(env.DB, wish.user_id, userId)) {
+    return jsonResp({ code: 403, msg: '对方已将你拉黑，无法留言' }, 403)
   }
 
   const now = Date.now()

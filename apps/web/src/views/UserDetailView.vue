@@ -62,6 +62,46 @@
         </section>
 
         <section
+          v-if="!profile.mine"
+          class="message-card"
+        >
+          <h2 class="card-title">
+            互动管理
+          </h2>
+          <p class="self-tip">
+            {{ profile.blocked
+              ? '已拉黑：对方无法给你留言、评论或回复'
+              : profile.canBlock
+                ? '拉黑后，对方将无法给你留言、评论或回复'
+                : '对方是 VIP 用户，仅 VIP 用户可拉黑' }}
+          </p>
+          <button
+            v-if="profile.blocked"
+            type="button"
+            class="self-btn"
+            @click="onUnblock"
+          >
+            解除拉黑
+          </button>
+          <button
+            v-else
+            type="button"
+            class="danger-btn"
+            :disabled="!profile.canBlock"
+            @click="onBlock"
+          >
+            拉黑该用户
+          </button>
+          <button
+            type="button"
+            class="report-btn"
+            @click="openReport"
+          >
+            举报该用户
+          </button>
+        </section>
+
+        <section
           v-if="profileStore.isAdmin && !profile.mine"
           class="message-card"
         >
@@ -99,6 +139,35 @@
     <ImageViewer v-model:visible="avatarPreviewVisible" :src="avatarSrc" />
 
     <van-dialog
+      v-model:show="reportVisible"
+      title="举报用户"
+      show-cancel-button
+      :before-close="onReportConfirm"
+    >
+      <div class="ban-form">
+        <div class="dur-row">
+          <button
+            v-for="reason in REPORT_REASONS"
+            :key="reason"
+            type="button"
+            class="dur-chip"
+            :class="{ active: reportForm.reason === reason }"
+            @click="reportForm.reason = reason"
+          >
+            {{ reason }}
+          </button>
+        </div>
+        <textarea
+          v-model="reportForm.detail"
+          class="ban-reason-input"
+          rows="3"
+          maxlength="200"
+          placeholder="补充说明（选填），方便管理员核实"
+        />
+      </div>
+    </van-dialog>
+
+    <van-dialog
       v-model:show="banVisible"
       title="封禁用户"
       show-cancel-button
@@ -132,7 +201,7 @@
 <script setup lang="ts">
 import type { PublicUserProfile } from '@/api/user'
 import { banUser, unbanUser } from '@/api/admin-user'
-import { getPublicUserProfile } from '@/api/user'
+import { blockUser, getPublicUserProfile, reportUser, unblockUser } from '@/api/user'
 import ImageViewer from '@/components/common/ImageViewer.vue'
 import VipBadge from '@/components/common/VipBadge.vue'
 import UserMessageSheet from '@/components/user/UserMessageSheet.vue'
@@ -238,6 +307,61 @@ async function onUnban() {
     showToast('已解封')
     load()
   } catch { /* request 已 toast */ }
+}
+
+/** 拉黑用户：拉黑后对方无法留言、评论、回复 */
+async function onBlock() {
+  if (!profile.value?.canBlock)
+    return
+  try {
+    await showConfirmDialog({
+      title: '拉黑用户',
+      message: '拉黑后，对方将无法给你留言、评论或回复。确定拉黑吗？',
+    })
+  } catch {
+    return
+  }
+  try {
+    await blockUser(profile.value.id)
+    showToast('已拉黑')
+    load()
+  } catch { /* request 已 toast */ }
+}
+
+/** 解除拉黑 */
+async function onUnblock() {
+  if (!profile.value)
+    return
+  try {
+    await unblockUser(profile.value.id)
+    showToast('已解除拉黑')
+    load()
+  } catch { /* request 已 toast */ }
+}
+
+/** 举报用户 */
+const REPORT_REASONS = ['广告诈骗', '辱骂骚扰', '色情低俗', '侵权抄袭', '其他']
+const reportVisible = ref(false)
+const reportForm = ref({ reason: '', detail: '' })
+
+function openReport() {
+  reportForm.value = { reason: '', detail: '' }
+  reportVisible.value = true
+}
+
+async function onReportConfirm(action: string) {
+  if (action !== 'confirm' || !profile.value)
+    return true
+  if (!reportForm.value.reason) {
+    showToast('请选择举报原因')
+    return false
+  }
+  try {
+    await reportUser(profile.value.id, reportForm.value.reason, reportForm.value.detail.trim())
+    return true
+  } catch {
+    return false
+  }
 }
 
 watch(userId, () => {
@@ -424,6 +548,24 @@ watch(userId, () => {
   border-radius: 12px;
   background: rgba(255, 92, 124, 0.14);
   color: #ff5c7c;
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.danger-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.report-btn {
+  width: 100%;
+  height: 40px;
+  margin-top: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.6);
   font-family: inherit;
   font-size: 13px;
   cursor: pointer;

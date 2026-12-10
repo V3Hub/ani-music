@@ -298,11 +298,18 @@ export async function handleGetPublicUserProfile(request, env) {
     return jsonResp({ code: 404, msg: '用户不存在' }, 404)
 
   // 评论 / 心愿的 user_id 以文本存储，歌单为数字
-  const [commentRow, wishRow, playlistRow] = await Promise.all([
+  const [commentRow, wishRow, playlistRow, meRow, blockRow] = await Promise.all([
     env.DB.prepare('SELECT COUNT(*) AS count FROM song_comment WHERE user_id = ?').bind(String(targetId)).first(),
     env.DB.prepare('SELECT COUNT(*) AS count FROM wish WHERE user_id = ?').bind(String(targetId)).first(),
     env.DB.prepare('SELECT COUNT(*) AS count FROM user_playlist WHERE user_id = ?').bind(targetId).first(),
+    env.DB.prepare('SELECT vip_level FROM users WHERE id = ?').bind(currentUserId).first(),
+    env.DB.prepare(
+      'SELECT 1 AS hit FROM user_blacklist WHERE user_id = ? AND blocked_user_id = ? LIMIT 1',
+    ).bind(String(currentUserId), String(targetId)).first(),
   ])
+
+  const targetVip = Number(row.vip_level) || 0
+  const myVip = Number(meRow?.vip_level) || 0
 
   return jsonResp({
     code: 200,
@@ -311,10 +318,14 @@ export async function handleGetPublicUserProfile(request, env) {
       id: encodeId(ID_KIND.user, row.id),
       nickname: row.nickname || '',
       avatar: row.avatar_url || '',
-      vipLevel: Number(row.vip_level) || 0,
+      vipLevel: targetVip,
       isAdmin: !!row.is_admin,
       status: row.status || 'active',
       mine: row.id === currentUserId,
+      /** 我是否已拉黑对方 */
+      blocked: !!blockRow?.hit,
+      /** 是否允许我拉黑：对方非 VIP，或我自己也是 VIP */
+      canBlock: targetVip <= 0 || myVip > 0,
       commentCount: Number(commentRow?.count) || 0,
       wishCount: Number(wishRow?.count) || 0,
       playlistCount: Number(playlistRow?.count) || 0,

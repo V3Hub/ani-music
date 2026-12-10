@@ -90,6 +90,12 @@
                 <van-icon name="arrow" size="14" class="item-arrow" />
               </span>
             </li>
+            <li class="section-item" @click="emit('adminUserReports')">
+              <span class="item-label">举报管理</span>
+              <span class="item-value">
+                <van-icon name="arrow" size="14" class="item-arrow" />
+              </span>
+            </li>
             <li class="section-item" @click="emit('adminIpBlacklist')">
               <span class="item-label">IP 黑名单</span>
               <span class="item-value">
@@ -266,6 +272,7 @@ const emit = defineEmits<{
   (e: 'adminMessages'): void
   (e: 'adminUsers'): void
   (e: 'adminUserAnalysis'): void
+  (e: 'adminUserReports'): void
   (e: 'adminIpBlacklist'): void
   (e: 'adminSongSources'): void
   (e: 'contactAdmin'): void

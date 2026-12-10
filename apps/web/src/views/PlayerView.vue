@@ -57,6 +57,7 @@
         @open-notifications="router.push('/notifications')"
         @open-login="router.push('/login')"
         @open-account="router.push('/account')"
+        @open-vip="router.push('/vip')"
       />
 
       <DiscoverPanel
@@ -143,6 +144,7 @@
       @admin-messages="openAdminMessages"
       @admin-users="openAdminUsers"
       @admin-user-analysis="openAdminUserAnalysis"
+      @admin-user-reports="openAdminUserReports"
       @admin-ip-blacklist="openAdminIpBlacklist"
       @admin-song-sources="openAdminSongSources"
       @contact-admin="contactAdminVisible = true"
@@ -311,6 +313,11 @@ function openAdminReview() {
 /** 打开错误日志页（仅管理员可见入口，接口侧仍有权限校验） */
 function openAdminErrorLogs() {
   leaveSettingsFor('/admin/error-logs')
+}
+
+/** 打开举报管理页（仅管理员可见入口，接口侧仍有权限校验） */
+function openAdminUserReports() {
+  leaveSettingsFor('/admin/user-reports')
 }
 
 const drawerRef = ref<InstanceType<typeof PlaylistDetailDrawer>>()

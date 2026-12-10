@@ -2,6 +2,7 @@ import type { Env } from './config'
 import { handleAddAdminMessage, handleAdminInboxList, handleAdminMessageDetail, handleAdminReplyMessage, handleDeleteAdminMessage, handleGetAdminMessages } from './admin-message'
 import { handleAdminAddIpBlacklist, handleAdminBanUser, handleAdminDeleteUser, handleAdminListIpBlacklist, handleAdminListRegistrations, handleAdminListUsers, handleAdminRemoveIpBlacklist, handleAdminResetPassword, handleAdminReviewRegistration, handleAdminSetVipLevel, handleAdminUnbanUser, handleAdminVipRecords } from './admin'
 import { handleAdminStats } from './admin-stats'
+import { handleBlockUser, handleUnblockUser } from './blacklist'
 import { handleAddComment, handleDeleteComment, handleGetCommentCount, handleGetComments, handleToggleCommentLike } from './comment'
 import { handleAdminClearErrorLogs, handleAdminDeleteErrorLog, handleAdminListErrorLogs, handleAdminUpdateErrorLogStatus, handleReportErrorLog } from './error-log'
 import { handleAddRecentPlay, handleGetHotList, handleGetRecentPlay, handleRemoveRecentPlay } from './hot'
@@ -15,6 +16,7 @@ import { handleAdminListSongSources, handleAdminToggleSongSource, handleGetSongS
 import { handleAddSongTag, handleAdminDeleteSongTag, handleAdminDeleteSongTagByName, handleAdminListSongTags, handleDeleteSongTag, handleGetHotSongTags, handleGetSongTags } from './tag'
 import { handleGetSongThemeColor, handleUpdateSongMeta } from './theme-color'
 import { handleDeleteUserMessage, handleGetUserMessages, handleReplyUserMessage, handleSendUserMessage } from './user-message'
+import { handleAdminDeleteUserReport, handleAdminListUserReports, handleAdminUpdateUserReport, handleReportUser } from './user-report'
 import { handleAutoLogin, handleChangePassword, handleGetPublicUserProfile, handleGetUserProfile, handleRegister, handleRegisterStatus, handleUpdateUserProfile, handleUserLogin } from './user'
 import { handleAddWish, handleAddWishMessage, handleDeleteWish, handleGetWishMessages, handleGetWishes, handleToggleWishLike } from './wish'
 
@@ -35,6 +37,12 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/admin/message/detail': { GET: handleAdminMessageDetail },
   '/api/admin/message/delete': { POST: handleDeleteAdminMessage },
   '/api/user/password': { POST: handleChangePassword },
+  '/api/user/block': { POST: handleBlockUser },
+  '/api/user/unblock': { POST: handleUnblockUser },
+  '/api/user/report': { POST: handleReportUser },
+  '/api/admin/user-reports': { GET: handleAdminListUserReports },
+  '/api/admin/user-report/status': { POST: handleAdminUpdateUserReport },
+  '/api/admin/user-report/delete': { POST: handleAdminDeleteUserReport },
   '/api/user/register': { POST: handleRegister },
   '/api/user/register/status': { GET: handleRegisterStatus },
   '/api/admin/registrations': { GET: handleAdminListRegistrations },

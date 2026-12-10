@@ -1,4 +1,5 @@
 import { requireActiveUser, requireAdmin } from './auth'
+import { hasBlocked } from './blacklist'
 import { jsonResp } from './http'
 import { decodeId, encodeId, ID_KIND } from './id'
 import { clearNotifications, pushNotification } from './notify'
@@ -129,6 +130,10 @@ export async function handleAddComment(request, env) {
       return jsonResp({ code: 400, msg: '回复的评论不存在' })
     }
     replyToUserId = String(parent.user_id || '')
+    // 对方拉黑我后，不能回复他的评论
+    if (await hasBlocked(env.DB, replyToUserId, userId)) {
+      return jsonResp({ code: 403, msg: '对方已将你拉黑，无法回复' }, 403)
+    }
     // 二级回复归到顶层，保持一层结构
     parentId = parent.parent_id || parentId
   }

@@ -98,6 +98,10 @@ export interface PublicUserProfile {
   status: 'active' | 'banned'
   /** 是否是当前登录用户自己 */
   mine: boolean
+  /** 我是否已拉黑对方 */
+  blocked: boolean
+  /** 是否允许我拉黑（对方非 VIP，或我自己也是 VIP） */
+  canBlock: boolean
   commentCount: number
   wishCount: number
   playlistCount: number
@@ -106,6 +110,21 @@ export interface PublicUserProfile {
 /** 查看其他用户公开资料 */
 export function getPublicUserProfile(id: string | number) {
   return request.get<PublicUserProfile>('/api/user/public-profile', { params: { id } })
+}
+
+/** 拉黑用户：对方将无法给我留言、评论回复、心愿留言 */
+export function blockUser(id: string | number) {
+  return request.post<null>('/api/user/block', { userId: id })
+}
+
+/** 解除拉黑 */
+export function unblockUser(id: string | number) {
+  return request.post<null>('/api/user/unblock', { userId: id })
+}
+
+/** 举报用户（管理员可在后台查看处理） */
+export function reportUser(id: string | number, reason: string, detail = '') {
+  return request.post<null>('/api/user/report', { userId: id, reason, detail })
 }
 
 /** 给其他用户留言（同时写入双方的留言记录） */

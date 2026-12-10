@@ -21,7 +21,16 @@
         <div class="user-meta">
           <div class="user-name">
             <span>{{ displayName }}</span>
-            <VipBadge :level="profileStore.vipLevel" />
+            <VipBadge v-if="profileStore.vipLevel > 0" :level="profileStore.vipLevel" />
+            <button
+              v-else
+              type="button"
+              class="vip-guest-badge"
+              @click.stop="emit('openVip')"
+            >
+              <van-icon name="gem-o" />
+              开通 VIP
+            </button>
           </div>
           <div class="user-hint">{{ hintText }}</div>
         </div>
@@ -132,6 +141,7 @@ const emit = defineEmits<{
   (e: 'openNotifications'): void
   (e: 'openLogin'): void
   (e: 'openAccount'): void
+  (e: 'openVip'): void
 }>()
 
 const profileStore = useUserProfileStore()
@@ -260,6 +270,26 @@ function coverOf(pic?: string) {
         font-weight: 500;
         text-overflow: ellipsis;
         white-space: nowrap;
+      }
+
+      // 游客 / 非会员：灰色 VIP 入口，点击进入会员介绍页
+      .vip-guest-badge {
+        display: inline-flex;
+        flex-shrink: 0;
+        align-items: center;
+        gap: 3px;
+        padding: 2px 8px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.08);
+        color: rgba(255, 255, 255, 0.45);
+        font-family: inherit;
+        font-size: 11px;
+        cursor: pointer;
+      }
+
+      .vip-guest-badge:active {
+        opacity: 0.7;
       }
 
       .user-hint {

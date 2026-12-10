@@ -19,6 +19,7 @@ export const ID_KIND = {
   errorLog: 'e',
   registration: 'r',
   vipRecord: 'v',
+  userReport: 'ur',
 } as const
 
 export type IdKind = typeof ID_KIND[keyof typeof ID_KIND]

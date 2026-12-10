@@ -31,6 +31,11 @@ const router = createRouter({
       component: () => import('@/views/RegisterView.vue'),
     },
     {
+      path: '/vip',
+      name: 'vip',
+      component: () => import('@/views/VipView.vue'),
+    },
+    {
       path: '/account',
       name: 'account',
       component: () => import('@/views/AccountView.vue'),
@@ -74,6 +79,11 @@ const router = createRouter({
       path: '/admin/user-analysis',
       name: 'adminUserAnalysis',
       component: () => import('@/views/AdminUserAnalysisView.vue'),
+    },
+    {
+      path: '/admin/user-reports',
+      name: 'adminUserReports',
+      component: () => import('@/views/AdminUserReportView.vue'),
     },
     {
       path: '/admin/ip-blacklist',

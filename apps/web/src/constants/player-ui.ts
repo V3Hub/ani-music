@@ -50,6 +50,13 @@ export const LISTENING_MODES: ListeningModeOption[] = [
   { value: 'fresh', label: '新鲜模式' },
 ]
 
+/** 听歌场景（由后端热门标签动态生成，前端不写死数据） */
+export interface ListeningSceneOption {
+  value: string
+  label: string
+  icon: string
+}
+
 /** 底部导航 */
 export interface PlayerNavItem {
   label: string
