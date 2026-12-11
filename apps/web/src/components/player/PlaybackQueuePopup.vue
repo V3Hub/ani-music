@@ -66,6 +66,13 @@
           </div>
           <span>下载</span>
         </div>
+
+        <div class="quick-item" @click="emit('openDetail')">
+          <div class="quick-circle">
+            <van-icon name="description" size="22" />
+          </div>
+          <span>详情</span>
+        </div>
       </div>
 
       <div class="queue-card">
@@ -183,6 +190,7 @@ const emit = defineEmits<{
   (e: 'togglePlayMode'): void
   (e: 'share'): void
   (e: 'download'): void
+  (e: 'openDetail'): void
   (e: 'removeSong', index: number): void
   (e: 'openAddToPlaylist'): void
   (e: 'more', song: Song): void
@@ -352,7 +360,8 @@ function onTopbarClick() {
 
 .quick-row {
   display: flex;
-  gap: 30px;
+  justify-content: space-between;
+  gap: 12px;
   padding: 6px 4px 20px;
 }
 

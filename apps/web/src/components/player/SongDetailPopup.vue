@@ -43,7 +43,10 @@
             <span class="value">
               <span v-if="row.color" class="color-dot" :style="{ background: row.color }" />
               {{ row.value }}
-              <van-icon v-if="row.field" name="edit" class="edit-icon" />
+              <span v-if="row.field" class="edit-badge">
+                <van-icon name="edit" class="edit-icon" />
+                可补充
+              </span>
             </span>
           </li>
         </ul>
@@ -415,16 +418,38 @@ async function onSaveLyric(action: string) {
   li.editable {
     cursor: pointer;
 
+    &:active {
+      opacity: 0.75;
+    }
+
+    // 可编辑项文字用高对比白色，主题色只做标签底色（主题色本身偏暗，直接当文字色会看不清）
     .value {
-      color: var(--theme-primary, #ffd166);
-      opacity: 0.9;
+      color: #fff;
+      opacity: 0.92;
     }
   }
 
+  // 「可补充」标签：比单独一个淡铅笔更醒目，明确告诉 VIP 这里可以点
+  .edit-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-left: 8px;
+    padding: 2px 8px;
+    border: 1px solid rgba(var(--theme-rgb, 255, 209, 102), 0.6);
+    border-radius: 999px;
+    background: rgba(var(--theme-rgb, 255, 209, 102), 0.22);
+    color: rgba(255, 255, 255, 0.95);
+    font-size: 11px;
+    line-height: 1.5;
+    white-space: nowrap;
+    vertical-align: 1px;
+  }
+
   .edit-icon {
-    margin-left: 4px;
-    font-size: 12px;
-    opacity: 0.7;
+    margin-left: 0;
+    font-size: 11px;
+    opacity: 1;
   }
 }
 

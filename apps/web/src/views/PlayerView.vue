@@ -100,6 +100,7 @@
       @download="onDownloadCurrent"
       @remove-song="removeSong"
       @open-add-to-playlist="openAddToPlaylistFromQueue"
+      @open-detail="onOpenCurrentSongDetail"
       @more="onOpenQueueSongActions"
     />
 
@@ -340,6 +341,15 @@ function onOpenSongDetail() {
     return
   songDetail.value = actionSong.value
   songActionVisible.value = false
+  songDetailVisible.value = true
+}
+
+/** 播放列表快捷行「详情」：查看当前播放歌曲的详细信息 */
+function onOpenCurrentSongDetail() {
+  if (!player.currentSong)
+    return
+  songDetail.value = player.currentSong
+  queueVisible.value = false
   songDetailVisible.value = true
 }
 /** 歌曲标签弹框 */
