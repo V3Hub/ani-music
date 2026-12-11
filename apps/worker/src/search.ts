@@ -158,7 +158,8 @@ export async function handleSongStreamRedirect(request, env) {
  */
 export async function handleSongDirectUrl(request, env) {
   const url = new URL(request.url)
-  const songId = Number(url.searchParams.get('id') || 0)
+  // 对外 id 是编码串（s_xxx_xxxxxxx），需要先解码成数据库自增 id
+  const songId = decodeId(ID_KIND.song, url.searchParams.get('id') || '')
   if (!songId) {
     return jsonResp({ code: 400, msg: 'id 不合法' })
   }
