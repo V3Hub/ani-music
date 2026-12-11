@@ -4,7 +4,75 @@ import { decodeId, encodeId, ID_KIND } from './id'
 import { invalidateSongLyric, invalidateSongMeta } from './song'
 
 export const themeColorCache = new Map()
-export const FALLBACK_PALETTE = ['#7a3b3b', '#3b5a7a', '#4c3b7a', '#7a6a3b', '#3b7a5a', '#7a3b6a']
+
+/**
+ * 内置主题色调色板（唯一来源，前端 constants/theme-palette.ts 需保持同步）。
+ * 12 个色相均匀分布的低饱和中间调：在暗色毛玻璃/半透明背景上做光晕、描边与强调色
+ * 都不会刺眼，白色文字也保持足够对比度。
+ * 取色结果一律收敛到其中最接近的一个，保证全站主题观感统一。
+ */
+export const THEME_PALETTE = [
+  '#a34a4a', // 红
+  '#9c6a3e', // 橙
+  '#9c8a3e', // 金
+  '#7d9c3e', // 黄绿
+  '#4e9c4e', // 绿
+  '#3e9c72', // 青绿
+  '#3e8f9c', // 青
+  '#3e6e9c', // 蓝
+  '#4a55a3', // 靛
+  '#6f4aa3', // 紫
+  '#9c4a9c', // 品红
+  '#a34a72', // 玫红
+]
+
+/**
+ * 把任意颜色收敛到调色板中视觉最接近的一个。
+ * 用色相环距离 + 饱和度/亮度差打分；采样色饱和度低时色相不可靠，自动降低色相权重。
+ */
+export function nearestThemeColor(hex) {
+  const rgb = hexToRgb(hex)
+  if (!rgb) return THEME_PALETTE[0]
+  const src = rgbToHsl(rgb[0], rgb[1], rgb[2])
+  let best = THEME_PALETTE[0]
+  let bestScore = Number.POSITIVE_INFINITY
+  for (const color of THEME_PALETTE) {
+    const c = hexToRgb(color)
+    const target = rgbToHsl(c[0], c[1], c[2])
+    let dh = Math.abs(src.h - target.h)
+    if (dh > 180) dh = 360 - dh
+    const ds = Math.abs(src.s - target.s)
+    const dl = Math.abs(src.l - target.l)
+    const hueWeight = Math.min(src.s, target.s) * 2.2
+    const score = (dh / 180) * hueWeight + ds * 0.9 + dl * 1.4
+    if (score < bestScore) {
+      bestScore = score
+      best = color
+    }
+  }
+  return best
+}
+
+/** RGB → HSL（h: 0-360, s/l: 0-1） */
+export function rgbToHsl(r, g, b) {
+  r /= 255
+  g /= 255
+  b /= 255
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const l = (max + min) / 2
+  const d = max - min
+  let h = 0
+  let s = 0
+  if (d !== 0) {
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+    if (max === r) h = (g - b) / d + (g < b ? 6 : 0)
+    else if (max === g) h = (b - r) / d + 2
+    else h = (r - g) / d + 4
+    h *= 60
+  }
+  return { h, s, l }
+}
 
 /**
  * 上报歌曲缺失元信息 POST /api/song/meta
@@ -32,10 +100,12 @@ export async function handleUpdateSongMeta(request, env) {
 
   const themeColor = typeof body.themeColor === 'string' ? body.themeColor.trim() : ''
   if (/^#[0-9a-f]{6}$/i.test(themeColor)) {
-    await DB.prepare('UPDATE songs SET theme_color = ? WHERE id = ?').bind(themeColor, id).run()
+    // 统一收敛到内置调色板，保证全站主题色观感一致
+    const normalizedColor = nearestThemeColor(themeColor)
+    await DB.prepare('UPDATE songs SET theme_color = ? WHERE id = ?').bind(normalizedColor, id).run()
     // 同步刷新 isolate 缓存，避免旧颜色继续命中
     const cached = themeColorCache.get(String(id))
-    if (cached) cached.color = themeColor
+    if (cached) cached.color = normalizedColor
     updated = true
   }
 
@@ -90,9 +160,10 @@ export async function handleGetSongThemeColor(request, env) {
 
   const pic = row.cover_url || ''
 
-  // 库里已有客户端上报的主题色：直接复用，省掉封面下载 + 解码
+  // 库里已有客户端上报的主题色：收敛到内置调色板后直接复用，省掉封面下载 + 解码
   if (row.theme_color) {
-    const data = { id: encodeId(ID_KIND.song, row.id), pic, color: row.theme_color, rgb: hexToRgb(row.theme_color), fallback: false }
+    const color = nearestThemeColor(row.theme_color)
+    const data = { id: encodeId(ID_KIND.song, row.id), pic, color, rgb: hexToRgb(color), fallback: false }
     if (themeColorCache.size > 500) themeColorCache.clear()
     themeColorCache.set(String(id), data)
     return jsonResp({ code: 200, msg: '请求成功', data })
@@ -101,10 +172,12 @@ export async function handleGetSongThemeColor(request, env) {
   let color = ''
   let fallback = false
   try {
-    color = await extractThemeColor(pic)
+    color = nearestThemeColor(await extractThemeColor(pic))
+    // 入库：后续请求直接命中 songs.theme_color（历史数据在读取时归一化）
+    await env.DB.prepare('UPDATE songs SET theme_color = ? WHERE id = ?').bind(color, id).run()
   } catch (e) {
     console.warn('[theme-color] 取色失败', id, e.message)
-    color = FALLBACK_PALETTE[hashSeed(pic || String(id)) % FALLBACK_PALETTE.length]
+    color = THEME_PALETTE[hashSeed(pic || String(id)) % THEME_PALETTE.length]
     fallback = true
   }
 

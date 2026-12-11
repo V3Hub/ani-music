@@ -41,6 +41,7 @@
           >
             <span class="label">{{ row.label }}</span>
             <span class="value">
+              <span v-if="row.color" class="color-dot" :style="{ background: row.color }" />
               {{ row.value }}
               <van-icon v-if="row.field" name="edit" class="edit-icon" />
             </span>
@@ -184,6 +185,8 @@ interface DetailRow {
   label: string
   value: string
   field?: EditableField
+  /** 主题色等需要展示实际颜色效果的值 */
+  color?: string
 }
 
 const editVisible = ref(false)
@@ -252,7 +255,7 @@ const rows = computed<DetailRow[]>(() => {
     { label: '收藏数', value: String(item.favoriteCount ?? 0) },
     { label: '评论数', value: String(stats.value?.commentCount ?? 0) },
     { label: '收录歌单', value: `${stats.value?.playlistCount ?? 0} 个` },
-    { label: '主题色', value: item.themeColor || '未取色' },
+    { label: '主题色', value: item.themeColor || '未取色', color: item.themeColor },
   ]
   list.push({ label: '播放源', value: obfuscateSourceLabel(item.source) })
   return list
@@ -396,6 +399,17 @@ async function onSaveLyric(action: string) {
     flex: 1;
     min-width: 0;
     word-break: break-all;
+  }
+
+  /* 主题色色块：直接展示实际颜色效果 */
+  .color-dot {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    margin-right: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 50%;
+    vertical-align: -1px;
   }
 
   li.editable {

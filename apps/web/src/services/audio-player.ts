@@ -25,8 +25,19 @@ audio.preload = 'auto'
 
 /** 提前换源的提前量（秒）：给下一首留出加载首包的时间 */
 const EARLY_SWITCH_LEAD = 0.8
+/** 提前换源后多久仍未出声就判定为卡住，跳过当前这首（毫秒） */
+const EARLY_SWITCH_TIMEOUT = 8000
 /** 正在提前换源，避免 timeupdate 连续触发 */
 let earlySwitching = false
+/** 提前换源的超时兜底定时器 */
+let earlySwitchTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearEarlySwitchTimer() {
+  if (earlySwitchTimer) {
+    clearTimeout(earlySwitchTimer)
+    earlySwitchTimer = null
+  }
+}
 
 let bound = false
 /** 连续播放失败的歌曲数，整轮都失败时停止自动切歌，避免死循环 */
@@ -108,8 +119,25 @@ function switchToNextEarly() {
   }
   playerStore.setCurrentTime(0)
   lastPositionSyncAt = 0
-  audio.play().catch(() => {
-    // 后台被拒绝或加载失败：交给 error / ended 流程兜底
+  // 兜底：换源后长时间没有真正出声（网络卡住 / 后台被系统拒绝），
+  // 跳过这首继续往下走，避免播放永久卡死
+  clearEarlySwitchTimer()
+  earlySwitchTimer = setTimeout(() => {
+    earlySwitchTimer = null
+    earlySwitching = false
+    if (playerStore.isPlaying && (audio.paused || audio.readyState < 2)) {
+      console.warn('[player] early switch timeout, skip current song')
+      autoNextOnError()
+    }
+  }, EARLY_SWITCH_TIMEOUT)
+  audio.play().catch((err) => {
+    console.warn('[player] early switch play failed', err)
+    if (document.visibilityState === 'hidden' && err?.name === 'NotAllowedError') {
+      // 后台被系统拒绝：等回到前台再续播，不当作歌曲失败
+      pendingResume = true
+      return
+    }
+    autoNextOnError()
   }).finally(() => {
     earlySwitching = false
   })
@@ -246,7 +274,10 @@ function bindAudio() {
 
   // 播放中约每秒触发 4 次：同步播放进度，驱动进度条与歌词高亮滚动
   audio.addEventListener('timeupdate', () => {
-    playerStore.setCurrentTime(audio.currentTime)
+    // 后台（锁屏）时界面不可见：不写 store，避免触发歌词、进度条等整条渲染链，
+    // 这是锁屏播放持续耗电发热的主要来源。回到前台时在 visibilitychange 里补一次。
+    if (document.visibilityState === 'visible')
+      playerStore.setCurrentTime(audio.currentTime)
     // 锁屏进度条每秒同步一次即可，避免频繁调用 setPositionState
     if (Math.abs(audio.currentTime - lastPositionSyncAt) >= 1) {
       lastPositionSyncAt = audio.currentTime
@@ -277,6 +308,7 @@ function bindAudio() {
   // 当前歌曲自然播放结束：单曲循环则重播，否则按模式切下一首
   // （提前换源未生效时的兜底路径）
   audio.addEventListener('ended', () => {
+    clearEarlySwitchTimer()
     playerStore.setPlaying(false)
     syncMediaPlaybackState()
     handleEnded()
@@ -289,6 +321,7 @@ function bindAudio() {
 
   // 真正出声、缓冲跟上：解除等待态、清零连续失败计数
   audio.addEventListener('playing', () => {
+    clearEarlySwitchTimer()
     playerStore.setCanplay(true)
     failedCount = 0
   })
@@ -296,6 +329,7 @@ function bindAudio() {
   // 加载/解码失败（404、格式不支持、网络中断）：复位播放与拖动状态
   // 仅在用户已发起播放时自动切下一首，否则保持当前歌曲不动
   audio.addEventListener('error', () => {
+    clearEarlySwitchTimer()
     playerStore.setPlaying(false)
     playerStore.setCanplay(false)
     console.warn('[player] audio error', playerStore.currentSong?.url, audio.error)
@@ -448,6 +482,11 @@ export function initPlayerService() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible')
       return
+    // 后台期间跳过了 store 进度写入，回到前台先补齐一次 UI 状态
+    playerStore.setCurrentTime(audio.currentTime)
+    playerStore.setDuration(audio.duration || 0)
+    playerStore.setBuffered(audio.buffered.length ? audio.buffered.end(audio.buffered.length - 1) : 0)
+    playerStore.setCanplay(audio.readyState >= audio.HAVE_CURRENT_DATA)
     const shouldResume = pendingResume || (playerStore.isPlaying && audio.paused)
     if (!shouldResume || !playerStore.currentSong)
       return

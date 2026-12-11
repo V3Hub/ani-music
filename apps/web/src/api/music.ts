@@ -310,12 +310,12 @@ export async function getSongThemeColor(id: string | number): Promise<SongThemeC
 }
 
 /**
- * 上报歌曲缺失的元信息（总时长 / 主题色）
- * 后端只在字段为空时补写，失败静默，不影响播放
+ * 上报歌曲缺失的元信息（总时长）
+ * 后端只在字段为空时补写，失败静默，不影响播放；主题色由后端统一处理
  */
 export async function reportSongMeta(
   id: number | string,
-  meta: { duration?: number, themeColor?: string },
+  meta: { duration?: number },
 ): Promise<boolean> {
   try {
     await request.post('/api/song/meta', { id, ...meta })
