@@ -105,6 +105,20 @@ function nextSongInfo() {
 function switchToNextEarly() {
   if (earlySwitching)
     return
+
+  // 听歌模式最后一首：nextIndex() 会回绕到队列第一首，直接换源就永远走不到
+  // handleEnded 里的「换一批」逻辑，所以这里按模式提前拉取新一批 30 首
+  const source = playerStore.queueSource
+  if (
+    playerStore.playMode !== 'loop'
+    && source?.type === 'mode'
+    && playerStore.currentIndex >= playerStore.playList.length - 1
+  ) {
+    if (!switchingBatch)
+      void loadNextModeBatch(source.mode)
+    return
+  }
+
   const next = nextSongInfo()
   if (!next)
     return
