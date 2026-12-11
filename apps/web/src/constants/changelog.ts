@@ -20,6 +20,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-11',
     items: [
       { type: 'feat', text: '主题色统一后端入库处理并在详情展示色块；优化锁屏播放耗电与换源卡死兜底' },
+      { type: 'feat', text: '播放列表新增查看当前歌曲详情入口；歌曲详情可编辑项改为醒目「可补充」标签' },
     ],
   },
   {
