@@ -177,9 +177,13 @@ export function usePlaylistLibrary({ favoriteSongs }: { favoriteSongs: Ref<Song[
 
   /** 添加歌曲到指定歌单 */
   async function addSongToPlaylist(songId: string | number, playlistId: string) {
-    const ok = await apiAddSongToPlaylist(String(songId), playlistId)
+    const { ok, existed } = await apiAddSongToPlaylist(String(songId), playlistId)
     if (!ok) {
       showToast('添加失败')
+      return
+    }
+    if (existed) {
+      showToast('这首歌已在歌单中')
       return
     }
     await fetchUserPlaylists()

@@ -360,9 +360,16 @@ function onTopbarClick() {
 
 .quick-row {
   display: flex;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 30px;
   padding: 6px 4px 20px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 .sort-btn.sort-confirm {
@@ -390,6 +397,7 @@ function onTopbarClick() {
 
 .quick-item {
   display: flex;
+  flex-shrink: 0;
   flex-direction: column;
   align-items: center;
   gap: 8px;

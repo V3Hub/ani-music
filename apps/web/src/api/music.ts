@@ -157,12 +157,13 @@ export async function getPlaylistDetail(id: number | string): Promise<Song[]> {
   return attachLyrics(data || [])
 }
 
-export async function addSongToPlaylist(id: string, playlistId: string): Promise<boolean> {
+/** 添加到歌单：existed 表示歌曲本来就在该歌单中 */
+export async function addSongToPlaylist(id: string, playlistId: string): Promise<{ ok: boolean, existed: boolean }> {
   try {
-    await request.post('/api/playlist/add-song', { id, playlistId })
-    return true
+    const data = await request.post<{ existed?: boolean } | null>('/api/playlist/add-song', { id, playlistId })
+    return { ok: true, existed: !!data?.existed }
   } catch {
-    return false
+    return { ok: false, existed: false }
   }
 }
 

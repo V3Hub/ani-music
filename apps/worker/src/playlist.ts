@@ -235,6 +235,13 @@ export async function handleAddPlaylistSong(request, env) {
   if (String(owner.user_id) !== String(userId))
     return jsonResp({ code: 403, msg: '仅歌单拥有者可添加歌曲' }, 403)
 
+  // 已在歌单中：直接返回标记，前端据此提示，避免重复插入
+  const existed = await DB.prepare(
+    'SELECT 1 AS hit FROM playlist_song WHERE playlist_id = ? AND song_id = ? LIMIT 1',
+  ).bind(playlistId, id).first()
+  if (existed)
+    return jsonResp({ code: 200, msg: '已在歌单中', data: { existed: true } })
+
   const maxRow = await DB.prepare(
     `
     SELECT MAX(sort) as maxSort FROM playlist_song WHERE playlist_id = ?
@@ -254,7 +261,7 @@ export async function handleAddPlaylistSong(request, env) {
   } catch {
     return jsonResp({ code: 500, msg: '添加失败' })
   }
-  return jsonResp({ code: 200, msg: '添加成功' })
+  return jsonResp({ code: 200, msg: '添加成功', data: { existed: false } })
 }
 
 /** 歌单歌曲排序 POST /api/playlist/sort-song：仅歌单拥有者可用，按数组顺序批量更新 sort */

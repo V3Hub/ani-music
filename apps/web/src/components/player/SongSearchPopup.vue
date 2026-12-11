@@ -4,6 +4,7 @@
     position="right"
     :style="{ width: '100%', height: '100%' }"
     class="search-popup"
+    :close-on-click-overlay="false"
     @closed="reset"
   >
     <div class="search-wrap" :style="swipeStyle" v-on="handlers">
