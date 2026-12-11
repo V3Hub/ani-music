@@ -43,11 +43,9 @@
             <span class="value">
               <span
                 v-if="row.color"
-                class="theme-combo"
-                :style="{ background: row.bgColor || 'transparent' }"
-              >
-                <span class="combo-pill" :style="{ background: row.color }" />
-              </span>
+                class="color-swatch"
+                :style="{ background: row.color }"
+              />
               {{ row.value }}
               <span v-if="row.field" class="edit-badge">
                 <van-icon name="edit" class="edit-icon" />
@@ -195,10 +193,8 @@ interface DetailRow {
   label: string
   value: string
   field?: EditableField
-  /** 主题色等需要展示实际颜色效果的值 */
+  /** 背景色等需要展示实际颜色效果的值 */
   color?: string
-  /** 由主题色派生的背景色，与 color 组合展示搭配效果 */
-  bgColor?: string
 }
 
 const editVisible = ref(false)
@@ -256,6 +252,8 @@ const rows = computed<DetailRow[]>(() => {
     return []
   const genreUnknown = !String(item.genre || '').trim()
   const releaseUnknown = !String(item.releaseTime || '').trim()
+  // 只展示主题色派生出的背景色，与播放器实际底色一致
+  const bgColor = item.themeColor ? deriveBackgroundColor(item.themeColor) : ''
   const list: DetailRow[] = [
     { label: '歌手', value: item.singer || '未知' },
     { label: '专辑', value: item.album || '未知' },
@@ -267,7 +265,7 @@ const rows = computed<DetailRow[]>(() => {
     { label: '收藏数', value: String(item.favoriteCount ?? 0) },
     { label: '评论数', value: String(stats.value?.commentCount ?? 0) },
     { label: '收录歌单', value: `${stats.value?.playlistCount ?? 0} 个` },
-    { label: '主题色', value: item.themeColor || '未取色', color: item.themeColor, bgColor: item.themeColor ? deriveBackgroundColor(item.themeColor) : undefined },
+    { label: '背景色', value: bgColor || '未取色', color: bgColor || undefined },
   ]
   list.push({ label: '播放源', value: obfuscateSourceLabel(item.source) })
   return list
@@ -413,22 +411,15 @@ async function onSaveLyric(action: string) {
     word-break: break-all;
   }
 
-  /* 主题色 + 背景色组合预览：背景色铺底、主题色作为前景元素，直观展示搭配效果 */
-  .theme-combo {
-    display: inline-flex;
-    align-items: center;
-    height: 20px;
-    padding: 0 8px;
+  /* 背景色色块：左侧小方块 + 右侧色值，直观看到播放器实际底色 */
+  .color-swatch {
+    display: inline-block;
+    width: 26px;
+    height: 14px;
     margin-right: 8px;
     border: 1px solid rgba(255, 255, 255, 0.18);
-    border-radius: 6px;
-    vertical-align: -5px;
-  }
-
-  .combo-pill {
-    width: 24px;
-    height: 8px;
-    border-radius: 999px;
+    border-radius: 4px;
+    vertical-align: -2px;
   }
 
   li.editable {
