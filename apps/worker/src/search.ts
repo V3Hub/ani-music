@@ -138,11 +138,66 @@ export async function handleSongStreamRedirect(request, env) {
   if (!(await isSourceEnabled(env.DB, source))) {
     return jsonResp({ code: 404, msg: '资源不存在' })
   }
-  const apiUrl = buildSongApiUrl(source, sourceId)
-  if (!apiUrl) {
+  if (!buildSongApiUrl(source, sourceId)) {
     return jsonResp({ code: 400, msg: '不支持的 source' })
   }
-  let finalUrl = ''
+  const finalUrl = await resolveDirectUrl(env, source, sourceId)
+  if (finalUrl === null) {
+    return jsonResp({ code: 500, msg: '服务繁忙' })
+  }
+  if (!finalUrl) {
+    return jsonResp({ code: 404, msg: '资源不存在' })
+  }
+  return Response.redirect(finalUrl, 302)
+}
+
+/**
+ * 直连播放地址 GET /api/song/direct-url?id=<歌曲id>
+ * 直接返回解析后的上游直链，前端可在切歌前预取，切换时直接用直链播放，
+ * 省掉「请求 stream → 上游解析 → 302」这段首包耗时。免 token，与 stream 接口一致。
+ */
+export async function handleSongDirectUrl(request, env) {
+  const url = new URL(request.url)
+  const songId = Number(url.searchParams.get('id') || 0)
+  if (!songId) {
+    return jsonResp({ code: 400, msg: 'id 不合法' })
+  }
+  const row = await env.DB.prepare(
+    'SELECT source, source_song_id FROM songs WHERE id = ?',
+  ).bind(songId).first()
+  if (!row) {
+    return jsonResp({ code: 404, msg: '资源不存在' })
+  }
+  const source = String(row.source || '')
+  const sourceId = String(row.source_song_id || '')
+  if (!source || !sourceId) {
+    return jsonResp({ code: 400, msg: '资源不存在' })
+  }
+  if (!(await isSourceEnabled(env.DB, source))) {
+    return jsonResp({ code: 404, msg: '资源不存在' })
+  }
+  if (!buildSongApiUrl(source, sourceId)) {
+    return jsonResp({ code: 400, msg: '不支持的 source' })
+  }
+  const directUrl = await resolveDirectUrl(env, source, sourceId)
+  if (directUrl === null) {
+    return jsonResp({ code: 500, msg: '服务繁忙' })
+  }
+  if (!directUrl) {
+    return jsonResp({ code: 404, msg: '资源不存在' })
+  }
+  return jsonResp({ code: 200, data: { url: directUrl } })
+}
+
+/**
+ * 解析歌曲真实播放直链（含跳转后的最终地址）
+ * 由 stream 的 302 跳转与 direct-url 的 JSON 返回共用
+ * 返回 '' 表示资源不存在，null 表示解析过程异常
+ */
+async function resolveDirectUrl(env, source: string, sourceId: string): Promise<string | null> {
+  const apiUrl = buildSongApiUrl(source, sourceId)
+  if (!apiUrl)
+    return ''
   try {
     const fetchJson = async (target: string) => {
       const res = await fetch(target, {
@@ -155,7 +210,8 @@ export async function handleSongStreamRedirect(request, env) {
       })
       return res.json()
     }
-    let data: any = await fetchJson(apiUrl)
+    let finalUrl = ''
+    const data: any = await fetchJson(apiUrl)
     switch (source) {
       case 'netease': {
         // meting 主解析：先拿 url 字段，若空则 musicjx 备用
@@ -191,14 +247,11 @@ export async function handleSongStreamRedirect(request, env) {
         break
       }
     }
+    return finalUrl
   } catch (err) {
-    console.error('播放地址接口异常', { source, sourceId, apiUrl, err: err.message })
-    return jsonResp({ code: 500, msg: '服务繁忙' })
+    console.error('播放地址解析异常', { source, sourceId, apiUrl, err: err.message })
+    return null
   }
-  if (!finalUrl) {
-    return jsonResp({ code: 404, msg: '资源不存在' })
-  }
-  return Response.redirect(finalUrl, 302)
 }
 
 /** 收藏列表 GET /api/favorite/list */

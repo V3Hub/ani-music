@@ -8,7 +8,7 @@ import { handleAdminClearErrorLogs, handleAdminDeleteErrorLog, handleAdminListEr
 import { handleAddRecentPlay, handleGetHotList, handleGetRecentPlay, handleRemoveRecentPlay } from './hot'
 import { handleDeleteNotification, handleListNotifications, handleMarkNotificationsRead, handleNotificationUnreadCount } from './notification'
 import { handleAddFavorite, handleAddPlaylistSong, handleCreatePlaylist, handleDeletePlaylist, handleGetDiscoverPlaylists, handleGetFavorites, handleGetMyPlaylists, handleGetPlaylistDetail, handleGetPlaylistInfo, handleRemoveFavorite, handleRemovePlaylistSong, handleSearchPlaylists, handleSortPlaylistSongs, handleSubscribePlaylist, handleUnsubscribePlaylist, handleUpdatePlaylist } from './playlist'
-import { handleSearchMusic, handleSongStreamRedirect } from './search'
+import { handleSearchMusic, handleSongDirectUrl, handleSongStreamRedirect } from './search'
 import { handleReportPlayFail } from './play-fail'
 import { handleCreateShareToken, handleGetPlaylistShareCount, handleGetSongShareCount, handleReportPlaylistShare, handleReportSongShare, handleResolveShareToken } from './share'
 import { handleGetSongDetail, handleGetSongLyric, handleGetSongStats, handleUpsertSong } from './song'
@@ -119,6 +119,7 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/notification/delete': { POST: handleDeleteNotification },
   '/api/playlist/share': { GET: handleGetPlaylistShareCount, POST: handleReportPlaylistShare },
   '/api/song/theme-color': { GET: handleGetSongThemeColor },
+  '/api/song/direct-url': { GET: handleSongDirectUrl },
   '/api/song/meta': { POST: handleUpdateSongMeta },
 }
 
@@ -129,6 +130,8 @@ export const PUBLIC_PATHS = new Set([
   '/api/user/register',
   '/api/user/register/status',
   '/api/song/stream/',
+  // 直连地址预取：与 stream 同源能力，免 token（游客也要能播放）
+  '/api/song/direct-url',
   // 错误上报：登录失效（401）时也要能记录，token 有则关联用户、无则匿名
   '/api/error-log/report',
 ])
