@@ -57,34 +57,47 @@
       </section>
 
       <section class="about-card changelog">
-        <h2 class="card-title">
-          更新日志
-        </h2>
-        <div
-          v-for="(release, idx) in changelog"
-          :key="release.version"
-          class="release"
-          :class="{ latest: idx === 0, seen: idx === 0 && !isUpdated }"
-        >
-          <div class="release-head">
-            <span class="release-version">v{{ release.version }}</span>
-            <span v-if="idx === 0" class="release-badge">
-              {{ isUpdated ? '有更新' : '最新' }}
-            </span>
-            <span class="release-date">{{ release.date }}</span>
-          </div>
-          <ul class="release-items">
-            <li v-for="(item, i) in release.items" :key="i" class="release-item">
-              <span
-                class="item-tag"
-                :style="{ background: changeLogTypeMeta[item.type].color }"
-              >
-                {{ changeLogTypeMeta[item.type].label }}
-              </span>
-              <span class="item-text">{{ item.text }}</span>
-            </li>
-          </ul>
+        <div class="changelog-head">
+          <h2 class="card-title">
+            更新日志
+          </h2>
+          <button type="button" class="changelog-toggle" @click="changelogExpanded = !changelogExpanded">
+            {{ changelogExpanded ? '收起' : '查看详情' }}
+            <van-icon :name="changelogExpanded ? 'arrow-up' : 'arrow'" size="12" />
+          </button>
         </div>
+        <!-- 默认只展示当前主版本信息，点击「查看详情」才展开完整日志 -->
+        <p v-if="!changelogExpanded" class="changelog-summary">
+          当前版本 v{{ version }}
+          <span v-if="isUpdated" class="update-badge">NEW</span>
+        </p>
+        <template v-else>
+          <div
+            v-for="(release, idx) in changelog"
+            :key="release.version"
+            class="release"
+            :class="{ latest: idx === 0, seen: idx === 0 && !isUpdated }"
+          >
+            <div class="release-head">
+              <span class="release-version">v{{ release.version }}</span>
+              <span v-if="idx === 0" class="release-badge">
+                {{ isUpdated ? '有更新' : '最新' }}
+              </span>
+              <span class="release-date">{{ release.date }}</span>
+            </div>
+            <ul class="release-items">
+              <li v-for="(item, i) in release.items" :key="i" class="release-item">
+                <span
+                  class="item-tag"
+                  :style="{ background: changeLogTypeMeta[item.type].color }"
+                >
+                  {{ changeLogTypeMeta[item.type].label }}
+                </span>
+                <span class="item-text">{{ item.text }}</span>
+              </li>
+            </ul>
+          </div>
+        </template>
       </section>
 
       <footer class="copyright">
@@ -98,6 +111,7 @@
 <script setup lang="ts">
 import { CHANGELOG, CHANGELOG_TYPE_META } from '@/constants/changelog'
 import { LOGIN_RETURN_OWNER_KEY } from '@/constants/auth'
+import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 const LOGO_URL = '/qs.svg'
@@ -108,6 +122,8 @@ const buildTime = typeof __BUILD_TIME__ !== 'undefined' ? __BUILD_TIME__ : '-'
 
 const changelog = CHANGELOG
 const changeLogTypeMeta = CHANGELOG_TYPE_META
+/** 更新日志默认折叠，只显示当前版本；点击「查看详情」展开 */
+const changelogExpanded = ref(false)
 
 /** localStorage 保存用户上次看到的版本号，用于感知更新 */
 const LAST_SEEN_VERSION_KEY = 'ani.last_seen_version'
@@ -346,14 +362,55 @@ function goBack() {
   padding-bottom: 4px;
 }
 
+.changelog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+
+  .card-title {
+    margin: 0;
+  }
+}
+
+.changelog-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 0;
+  border: none;
+  background: none;
+  color: var(--theme-text);
+  font-size: 12px;
+  opacity: 0.7;
+  cursor: pointer;
+
+  &:active {
+    opacity: 0.5;
+  }
+}
+
+.changelog-summary {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.55;
+
+  .update-badge {
+    margin-left: 6px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #ff5c7c, #ff8a3d);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+  }
+}
+
 .release {
   padding: 12px 0;
   border-top: 1px solid rgba(255, 255, 255, 0.07);
-
-  &:first-of-type {
-    border-top: none;
-    padding-top: 0;
-  }
 
   &.latest {
     .release-version {
@@ -367,6 +424,12 @@ function goBack() {
       opacity: 0.6;
     }
   }
+}
+
+/* 展开后第一条日志紧贴标题，不重复分隔线与上间距 */
+.changelog-head + .release {
+  border-top: none;
+  padding-top: 0;
 }
 
 .release-head {

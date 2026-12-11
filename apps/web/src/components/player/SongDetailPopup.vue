@@ -41,7 +41,13 @@
           >
             <span class="label">{{ row.label }}</span>
             <span class="value">
-              <span v-if="row.color" class="color-dot" :style="{ background: row.color }" />
+              <span
+                v-if="row.color"
+                class="theme-combo"
+                :style="{ background: row.bgColor || 'transparent' }"
+              >
+                <span class="combo-pill" :style="{ background: row.color }" />
+              </span>
               {{ row.value }}
               <span v-if="row.field" class="edit-badge">
                 <van-icon name="edit" class="edit-icon" />
@@ -122,6 +128,7 @@ import type { SongStats } from '@/api/music'
 import { getSongDetail, getSongLyric, getSongStats, updateSongExtra } from '@/api/music'
 import { useSwipeDownClose } from '@/composables/useSwipeDownClose'
 import { obfuscateSourceLabel } from '@/constants/player-ui'
+import { deriveBackgroundColor } from '@/services/theme-color'
 import { useUserProfileStore } from '@/stores/userProfile'
 import { showToast } from 'vant'
 import { computed, ref, watch } from 'vue'
@@ -190,6 +197,8 @@ interface DetailRow {
   field?: EditableField
   /** 主题色等需要展示实际颜色效果的值 */
   color?: string
+  /** 由主题色派生的背景色，与 color 组合展示搭配效果 */
+  bgColor?: string
 }
 
 const editVisible = ref(false)
@@ -258,7 +267,7 @@ const rows = computed<DetailRow[]>(() => {
     { label: '收藏数', value: String(item.favoriteCount ?? 0) },
     { label: '评论数', value: String(stats.value?.commentCount ?? 0) },
     { label: '收录歌单', value: `${stats.value?.playlistCount ?? 0} 个` },
-    { label: '主题色', value: item.themeColor || '未取色', color: item.themeColor },
+    { label: '主题色', value: item.themeColor || '未取色', color: item.themeColor, bgColor: item.themeColor ? deriveBackgroundColor(item.themeColor) : undefined },
   ]
   list.push({ label: '播放源', value: obfuscateSourceLabel(item.source) })
   return list
@@ -404,15 +413,22 @@ async function onSaveLyric(action: string) {
     word-break: break-all;
   }
 
-  /* 主题色色块：直接展示实际颜色效果 */
-  .color-dot {
-    display: inline-block;
-    width: 12px;
-    height: 12px;
-    margin-right: 6px;
-    border: 1px solid rgba(255, 255, 255, 0.35);
-    border-radius: 50%;
-    vertical-align: -1px;
+  /* 主题色 + 背景色组合预览：背景色铺底、主题色作为前景元素，直观展示搭配效果 */
+  .theme-combo {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 8px;
+    margin-right: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 6px;
+    vertical-align: -5px;
+  }
+
+  .combo-pill {
+    width: 24px;
+    height: 8px;
+    border-radius: 999px;
   }
 
   li.editable {

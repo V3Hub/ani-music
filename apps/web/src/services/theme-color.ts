@@ -13,6 +13,17 @@ import { getSongThemeColor } from '@/api/music'
 const DEFAULT_COLOR = '#000000'
 
 /**
+ * 由主题色派生背景色（同色系压暗），与 applyThemeColor 使用同一规则。
+ * 用于详情页等处直观展示「主题色 + 背景色」的搭配效果。
+ */
+export function deriveBackgroundColor(hex: string): string {
+  const rgb = hexToRgb(hex)
+  if (!rgb)
+    return ''
+  return shade(rgb, -0.55)
+}
+
+/**
  * 把主题色应用到全局 CSS 变量。
  * 传入颜色已由后端归一化为调色板色，这里只负责应用。
  */
@@ -23,7 +34,7 @@ export function applyThemeColor(hex: string) {
 
   const { r, g, b } = rgb
   // 背景只用纯色：主题色同色系压暗，保证白色文字可读
-  const darker = shade(rgb, -0.55)
+  const darker = deriveBackgroundColor(hex)
 
   const root = document.documentElement
   root.style.setProperty('--theme-primary', hex)
