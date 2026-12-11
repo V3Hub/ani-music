@@ -24,6 +24,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       { type: 'fix', text: '搜索页加入歌单不再误关搜索页并提示已在歌单；快捷按钮行恢复左对齐支持横滑' },
       { type: 'feat', text: '歌曲详情主题色与背景色组合预览；关于页更新日志默认折叠' },
       { type: 'fix', text: '歌曲详情只展示主题色派生的背景色' },
+      { type: 'fix', text: '听歌模式最后一首正确换新一批热歌，不再回绕到队列开头' },
     ],
   },
   {
