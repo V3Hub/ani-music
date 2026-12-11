@@ -23,6 +23,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       { type: 'feat', text: '播放列表新增查看当前歌曲详情入口；歌曲详情可编辑项改为醒目「可补充」标签' },
       { type: 'fix', text: '搜索页加入歌单不再误关搜索页并提示已在歌单；快捷按钮行恢复左对齐支持横滑' },
       { type: 'feat', text: '歌曲详情主题色与背景色组合预览；关于页更新日志默认折叠' },
+      { type: 'fix', text: '歌曲详情只展示主题色派生的背景色' },
     ],
   },
   {
