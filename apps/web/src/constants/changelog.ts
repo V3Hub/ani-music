@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.34',
+    date: '2026-12-11',
+    items: [
+      { type: 'feat', text: '主题色统一后端入库处理并在详情展示色块；优化锁屏播放耗电与换源卡死兜底' },
+    ],
+  },
+  {
     version: '0.1.33',
     date: '2026-12-10',
     items: [
