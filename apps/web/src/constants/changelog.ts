@@ -25,6 +25,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       { type: 'feat', text: '歌曲详情主题色与背景色组合预览；关于页更新日志默认折叠' },
       { type: 'fix', text: '歌曲详情只展示主题色派生的背景色' },
       { type: 'fix', text: '听歌模式最后一首正确换新一批热歌，不再回绕到队列开头' },
+      { type: 'feat', text: '预取下一首直连地址，切歌直接使用直链播放' },
     ],
   },
   {
