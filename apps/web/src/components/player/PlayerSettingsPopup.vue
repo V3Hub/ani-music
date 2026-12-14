@@ -167,10 +167,12 @@
             :key="opt.value"
             type="button"
             class="source-btn"
-            :class="{ 'is-active': opt.value === currentSource }"
+            :class="{ 'is-active': opt.value === currentSource, 'is-disabled': opt.disabled }"
+            :disabled="opt.disabled"
             @click="onPickSource(opt.value)"
           >
             {{ opt.label }}
+            <span v-if="opt.disabled" class="source-badge">不可用</span>
           </button>
         </div>
         <div class="source-sheet-hint">切换播放源后，搜索将使用该音源</div>
@@ -604,6 +606,21 @@ function onPickSleep(minutes: number) {
     color: var(--theme-background, #1a1a1a);
     font-weight: 600;
   }
+
+  // 已禁用（自动熔断 / 管理员关闭）：置灰且不可点击
+  &.is-disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}
+
+.source-badge {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.28);
+  font-size: 10px;
+  vertical-align: 1px;
 }
 
 .source-sheet-hint {

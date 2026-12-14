@@ -25,9 +25,10 @@
         <div class="source-info">
           <span class="source-name">{{ item.name }}</span>
           <span class="source-key">{{ item.source }}</span>
+          <span v-if="item.enabled === 2" class="source-auto-tip">自动禁用（恢复后自动启用）</span>
         </div>
         <van-switch
-          :model-value="!!item.enabled"
+          :model-value="item.enabled === 1"
           :loading="busySource === item.source"
           size="20"
           @update:model-value="value => onToggle(item, value)"
@@ -188,6 +189,12 @@ loadList()
   .source-key {
     font-size: 11px;
     opacity: 0.4;
+  }
+
+  .source-auto-tip {
+    margin-top: 2px;
+    font-size: 11px;
+    color: #fbbf24;
   }
 }
 </style>

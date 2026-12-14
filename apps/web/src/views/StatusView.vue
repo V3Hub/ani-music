@@ -30,12 +30,12 @@
           服务组件
         </h2>
         <ul class="row-list">
-          <li v-for="item in data?.services || []" :key="item.key" class="status-row">
+          <li v-for="item in serviceRows" :key="item.key" class="status-row">
             <span class="row-name">{{ item.name }}</span>
             <span class="row-state" :class="stateOf(item.ok, item.ms)">{{ stateText(item.ok, item.ms) }}</span>
-            <span class="row-ms">{{ item.ok ? `${item.ms} ms` : '-' }}</span>
+            <span class="row-ms">{{ item.ok && item.ms > 0 ? `${item.ms} ms` : '-' }}</span>
           </li>
-          <li v-if="!data?.services?.length" class="empty-tip">
+          <li v-if="!serviceRows.length" class="empty-tip">
             暂无数据
           </li>
         </ul>
@@ -48,7 +48,7 @@
         </h2>
         <ul class="row-list">
           <li v-for="item in data?.sources || []" :key="item.source" class="status-row">
-            <span class="row-name">{{ item.name }}</span>
+            <span class="row-name">{{ obfuscateSourceLabel(item.source) }}</span>
             <span class="row-state" :class="stateOf(item.ok, item.ms)">
               {{ item.ok ? stateText(true, item.ms) : (item.error || '异常') }}
             </span>
@@ -61,7 +61,8 @@
       </section>
 
       <p class="foot-tip">
-        状态每 30 秒自动刷新；播放源耗时取自上游解析接口的一次真实请求。
+        状态每 30 秒自动刷新；播放源耗时取自上游解析接口的一次真实请求，
+        首次访问包含探测耗时，之后命中 30 秒缓存。
       </p>
     </main>
   </div>
@@ -71,6 +72,8 @@
 import type { ServerStatus } from '@/api/status'
 import { getServerStatus } from '@/api/status'
 import { LOGIN_RETURN_OWNER_KEY } from '@/constants/auth'
+import { obfuscateSourceLabel } from '@/constants/player-ui'
+import { loadPlaybackSources } from '@/composables/player/usePlaybackSource'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -93,6 +96,15 @@ const overallText = computed(() => {
 })
 
 const okSourceCount = computed(() => (data.value?.sources || []).filter(item => item.ok).length)
+
+/** 本站接口响应时间：浏览器侧测得的完整往返耗时（含网络与后端探测） */
+const apiMs = ref(0)
+
+/** 服务组件列表：本站接口 + 后端下发的数据库 / 缓存 */
+const serviceRows = computed(() => [
+  { key: 'site', name: '本站接口', ok: !loadError.value, ms: apiMs.value },
+  ...(data.value?.services || []),
+])
 
 const regionText = computed(() => {
   const region = data.value?.region || ''
@@ -119,8 +131,10 @@ async function load() {
   if (loading.value)
     return
   loading.value = true
+  const startedAt = performance.now()
   try {
     data.value = await getServerStatus()
+    apiMs.value = Math.round(performance.now() - startedAt)
     loadError.value = ''
     updatedAt.value = new Date().toLocaleTimeString('zh-CN', { hour12: false })
   } catch {
@@ -143,6 +157,8 @@ function goBack() {
 }
 
 onMounted(() => {
+  // 先注册播放源顺序，页面上的「音源 N」编号才能与播放器保持一致
+  void loadPlaybackSources()
   void load()
   timer = setInterval(() => void load(), REFRESH_INTERVAL)
 })

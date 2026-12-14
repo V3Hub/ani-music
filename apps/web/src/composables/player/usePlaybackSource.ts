@@ -1,7 +1,7 @@
 /**
  * 播放设置 —— 设置弹层与各选项
  */
-import type { PlaybackSource } from '@/constants/player-ui'
+import type { PlaybackSource, PlaybackSourceOption } from '@/constants/player-ui'
 import { obfuscateSourceLabel, registerPlaybackSources } from '@/constants/player-ui'
 import { getSongSources } from '@/api/song-source'
 import { pause } from '@/services/audio-player'
@@ -22,32 +22,31 @@ function readStoredSource(): PlaybackSource {
 /** 当前播放源：模块级共享，搜索等其他模块可直接读取；变更时持久化，刷新后不丢失 */
 const playbackSource = ref<PlaybackSource>(readStoredSource())
 
-/** 启用中的播放源（管理员可配置）：加载完成前先用空数组，UI 可容错 */
-const remoteSources = ref<{ label: string, value: string }[]>([])
+/** 播放源列表（含已禁用的，置灰不可选）：加载完成前先用空数组，UI 可容错 */
+const remoteSources = ref<PlaybackSourceOption[]>([])
 let loadPromise: Promise<void> | null = null
 
-/** 拉取启用中的播放源，禁用项不再出现在切换列表中 */
+/** 拉取全部播放源；禁用项保留在列表中但不可选择 */
 export function loadPlaybackSources(force = false) {
   if (loadPromise && !force)
     return loadPromise
   loadPromise = (async () => {
     try {
       const list = await getSongSources()
-      const sources = (list || []).map(item => item.source)
       // 注册后端下发的顺序，让 obfuscateSourceLabel 按真实 sort ASC 编号
-      registerPlaybackSources(sources)
-      const options = sources.map((s) => {
+      registerPlaybackSources((list || []).map(item => item.source))
+      const options: PlaybackSourceOption[] = (list || []).map(item => ({
         // 前台统一模糊展示，不暴露真实平台名
-        return {
-          label: obfuscateSourceLabel(s),
-          value: s,
-        }
-      })
+        label: obfuscateSourceLabel(item.source),
+        value: item.source,
+        disabled: item.enabled !== 1,
+      }))
       remoteSources.value = options
-      // 当前选中音源被禁用时，自动切到第一个可用音源
-      if (options.length && !options.some(opt => opt.value === playbackSource.value)) {
-        playbackSource.value = options[0].value
-        localStorage.setItem(SOURCE_STORAGE_KEY, options[0].value)
+      // 当前选中音源被禁用或已不存在时，自动切到第一个可用音源
+      const enabledOptions = options.filter(opt => !opt.disabled)
+      if (enabledOptions.length && !enabledOptions.some(opt => opt.value === playbackSource.value)) {
+        playbackSource.value = enabledOptions[0].value
+        localStorage.setItem(SOURCE_STORAGE_KEY, enabledOptions[0].value)
       }
     } catch {
       // 接口不可用时保留空数组，避免显示过期的硬编码音源
@@ -114,10 +113,10 @@ export function usePlaybackSource() {
     pickerVisible.value = false
   }
 
-  /** 音源选择器确认（直接传 value） */
+  /** 音源选择器确认（直接传 value）；禁用项不可选 */
   function confirmSource(sourceValue: string) {
     const matched = remoteSources.value.find(item => item.value === sourceValue)
-    if (matched) {
+    if (matched && !matched.disabled) {
       source.value = matched.value
       localStorage.setItem(SOURCE_STORAGE_KEY, matched.value)
     }

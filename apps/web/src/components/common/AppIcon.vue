@@ -25,6 +25,7 @@ import IconList from '~icons/ph/list'
 import IconShare from '~icons/ph/share-network'
 import IconPlus from '~icons/ph/plus'
 import IconDiamond from '~icons/ph/diamond'
+import IconDiamondFill from '~icons/ph/diamond-fill'
 import IconMusic from '~icons/ph/music-notes'
 import IconStar from '~icons/ph/star'
 import IconStarFill from '~icons/ph/star-fill'
@@ -89,6 +90,7 @@ const ICONS: Record<string, Component> = {
   'share-network': IconShare,
   'plus': IconPlus,
   'diamond': IconDiamond,
+  'diamond-fill': IconDiamondFill,
   'music-notes': IconMusic,
   'star': IconStar,
   'star-fill': IconStarFill,
@@ -153,7 +155,8 @@ const ALIASES: Record<string, string> = {
   'bars': 'list',
   'share-o': 'share-network',
   'add': 'plus',
-  'gem-o': 'diamond',
+  // VIP / 游戏标签：小尺寸用实心宝石，细线条菱形在 12~14px 下会被看成占位符
+  'gem-o': 'diamond-fill',
   'gem': 'diamond',
   'music-o': 'music-notes',
   'star': 'star-fill',

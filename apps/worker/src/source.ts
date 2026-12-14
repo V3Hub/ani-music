@@ -3,6 +3,8 @@ import { jsonResp } from './http'
 
 /**
  * 播放源配置：管理员可启用 / 禁用
+ * enabled 取值：1 启用，0 管理员手动禁用，2 自动禁用（播放失败熔断或探测失败，
+ * 恢复后由 /api/status 的探测自动改回 1，手动禁用不受影响）
  * 表结构需手动执行 SQL 创建；启用列表在 Worker 实例内缓存 60 秒，启停后立即失效
  */
 const ENABLED_TTL = 60 * 1000
@@ -40,10 +42,10 @@ export function invalidateSourceCache() {
   enabledCache = null
 }
 
-/** 前台：启用中的播放源列表 GET /api/song/sources */
+/** 前台：全部播放源 GET /api/song/sources（含禁用的，前端置灰不可选） */
 export async function handleGetSongSources(_request, env) {
   const { results } = await env.DB.prepare(
-    'SELECT source, name FROM song_sources WHERE enabled = 1 ORDER BY sort ASC, source ASC',
+    'SELECT source, name, enabled, sort FROM song_sources ORDER BY sort ASC, source ASC',
   ).all()
   return jsonResp({ code: 200, data: results || [] })
 }

@@ -6,10 +6,12 @@ import { request } from '@/utils/request'
 export interface SongSourceOption {
   source: string
   name: string
+  /** 1 启用，0 管理员手动禁用，2 自动禁用；非 1 时前台置灰不可选 */
+  enabled: number
 }
 
 export interface AdminSongSourceItem extends SongSourceOption {
-  /** 1 启用，0 禁用 */
+  /** 1 启用，0 管理员手动禁用，2 自动禁用（探测或播放失败熔断，恢复后自动启用） */
   enabled: number
   sort: number
 }

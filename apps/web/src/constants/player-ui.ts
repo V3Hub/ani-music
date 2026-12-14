@@ -10,6 +10,8 @@ export interface PlaybackSourceOption {
   value: string
   /** 可选图标（Vant icon 名称） */
   icon?: string
+  /** 已禁用（自动熔断或管理员关闭）：置灰、不可选择 */
+  disabled?: boolean
 }
 
 /** 播放源标识 —— 字符串，后端动态下发 */

@@ -53,9 +53,9 @@ export async function handleReportPlayFail(request, env) {
     if (failSongs < FAIL_SONG_THRESHOLD)
       return jsonResp({ code: 200, data: { disabled: false, failSongs } })
 
-    // 达到阈值：自动禁用该播放源
+    // 达到阈值：自动禁用该播放源（标记为 2，探测恢复后由 /api/status 自动重新启用）
     const result = await env.DB.prepare(
-      'UPDATE song_sources SET enabled = 0 WHERE source = ? AND enabled = 1',
+      'UPDATE song_sources SET enabled = 2 WHERE source = ? AND enabled = 1',
     ).bind(source).run()
     if (result.meta.changes) {
       invalidateSourceCache()

@@ -1,16 +1,31 @@
 import { jsonResp } from './http'
+import { invalidateSourceCache } from './source'
 import { buildSongApiUrl } from './upstream'
 
 /**
  * 服务状态 GET /api/status
  *
- * 供公开的状态页展示：接口自身、数据库、KV，以及各启用播放源的上游连通性与耗时。
+ * 供公开的状态页展示：数据库、KV，以及各播放源的上游连通性与耗时。
  * 上游探测成本较高（每个源一次真实请求），所以在实例内缓存 30 秒，
  * 并发访问不会把探测压力放大到上游。
+ *
+ * 探测结果同时用于播放源熔断：连续失败自动禁用、恢复后自动启用。
  */
 const PROBE_TIMEOUT = 4000
 const STATUS_CACHE_TTL = 30 * 1000
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+
+/** 启用中 */
+const SOURCE_ENABLED = 1
+/** 自动禁用：与管理员手动禁用（0）区分，探测恢复后可自动重新启用 */
+const SOURCE_AUTO_DISABLED = 2
+/**
+ * 连续探测失败多少次才熔断：上游偶发抖动不该直接把播放源摘掉。
+ * 计数按实例内存统计（isolate 重启后重新累计），只会让熔断更保守，不会误禁用。
+ */
+const FAIL_DISABLE_THRESHOLD = 2
+/** source → 连续失败次数 */
+const probeFailCounts = new Map<string, number>()
 
 interface ProbeResult {
   ok: boolean
@@ -26,7 +41,8 @@ interface StatusPayload {
   region: string
   colo: string
   services: Array<{ key: string, name: string, ok: boolean, ms: number }>
-  sources: Array<{ source: string, name: string, ok: boolean, ms: number, code: number, error: string }>
+  /** 播放源只下发标识与探测结果，真实平台名称不在前台暴露 */
+  sources: Array<{ source: string, ok: boolean, ms: number, code: number, error: string }>
   cached: boolean
 }
 
@@ -76,13 +92,54 @@ async function probeKv(KV?: any) {
   }
 }
 
+/**
+ * 探测结果回写播放源启停：
+ *  - 启用中且连续多次探测失败 → 自动禁用（enabled = 2）
+ *  - 自动禁用且探测恢复 → 自动重新启用（enabled = 1）
+ *  - 管理员手动禁用（0）不参与，避免把人工决定覆盖掉
+ */
+async function syncSourceEnabled(
+  env: any,
+  sources: Array<{ source: string, enabled: number }>,
+  probes: ProbeResult[],
+) {
+  const updates: Array<{ source: string, enabled: number, from: number }> = []
+  sources.forEach((item, index) => {
+    const probeOk = probes[index]?.ok ?? false
+    // 成功即清零；失败累加，连续失败达到阈值才熔断
+    const fails = probeOk ? 0 : (probeFailCounts.get(item.source) || 0) + 1
+    probeFailCounts.set(item.source, fails)
+
+    if (item.enabled === SOURCE_ENABLED && !probeOk && fails >= FAIL_DISABLE_THRESHOLD)
+      updates.push({ source: item.source, enabled: SOURCE_AUTO_DISABLED, from: SOURCE_ENABLED })
+    else if (item.enabled === SOURCE_AUTO_DISABLED && probeOk)
+      updates.push({ source: item.source, enabled: SOURCE_ENABLED, from: SOURCE_AUTO_DISABLED })
+  })
+  if (!updates.length)
+    return
+
+  try {
+    for (const item of updates) {
+      await env.DB.prepare(
+        'UPDATE song_sources SET enabled = ? WHERE source = ? AND enabled = ?',
+      ).bind(item.enabled, item.source, item.from).run()
+    }
+    invalidateSourceCache()
+    console.warn('[status] 播放源状态已自动调整', updates.map(item => `${item.source}→${item.enabled === SOURCE_ENABLED ? '启用' : '禁用'}`))
+  } catch (err) {
+    // 状态页是只读展示，回写失败不影响本次探测结果
+    console.error('[status] 播放源状态回写失败', err)
+  }
+}
+
 async function buildStatus(request: Request, env: any): Promise<StatusPayload> {
+  // 自动禁用的源也要探测，才能在其恢复后自动重新启用；管理员手动禁用（0）不参与
   const { results } = await env.DB.prepare(
-    'SELECT source, name FROM song_sources WHERE enabled = 1 ORDER BY sort ASC, source ASC',
+    'SELECT source, enabled FROM song_sources WHERE enabled IN (1, 2) ORDER BY sort ASC, source ASC',
   ).all()
   const sources = (results || []).map((row: any) => ({
     source: String(row.source || ''),
-    name: String(row.name || row.source || ''),
+    enabled: Number(row.enabled) || 0,
   }))
 
   const [db, kv] = await Promise.all([probeDb(env.DB), probeKv(env.HOT_KV)])
@@ -90,12 +147,12 @@ async function buildStatus(request: Request, env: any): Promise<StatusPayload> {
   const probes = await Promise.all(
     sources.map(item => probe(buildSongApiUrl(item.source, '1') || '')),
   )
+  await syncSourceEnabled(env, sources, probes)
 
   const sourceRows = sources.map((item, index) => {
     const result = probes[index]
     return {
       source: item.source,
-      name: item.name,
       ok: result?.ok ?? false,
       ms: result?.ms ?? 0,
       code: result?.code ?? 0,

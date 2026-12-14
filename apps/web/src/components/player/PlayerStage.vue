@@ -176,28 +176,38 @@ function linesOf(song: Song) {
   return lines
 }
 
-/** 进度条本地值：拖拽时不被 timeupdate 覆盖 */
+/** 进度条本地值：拖拽期间不被 timeupdate 覆盖 */
 const sliderValue = ref(0)
-const dragging = ref(false)
+/**
+ * 拖拽保护截止时间（毫秒时间戳）。
+ * 不用布尔标记：drag-end 可能丢失或晚于 Vant 补发的 update（松手在滑块外、手势被打断），
+ * 布尔标记一旦卡在 true，进度条就再也不跟随播放进度。时间戳会自行过期，不会永久冻结。
+ */
+let protectUntil = 0
+/** 拖拽中每次移动都续期，手指按住不动时也留足保护时间 */
+const DRAG_PROTECT_MS = 1200
+/** 松手后给 seek 生效留一点时间，随后恢复跟随播放进度 */
+const SEEK_PROTECT_MS = 300
 
 watch(() => player.currentTime, (t) => {
-  if (!dragging.value)
-    sliderValue.value = t
+  if (Date.now() < protectUntil)
+    return
+  sliderValue.value = t
 })
 
 watch(() => player.currentSong?.id, () => {
-  dragging.value = false
+  protectUntil = 0
   sliderValue.value = 0
 })
 
 function onSliderUpdate(val: number) {
-  dragging.value = true
   sliderValue.value = val
+  protectUntil = Date.now() + DRAG_PROTECT_MS
   onSeeking(val)
 }
 
 function onSliderDragEnd() {
-  dragging.value = false
+  protectUntil = Date.now() + SEEK_PROTECT_MS
   onSeekEnd(sliderValue.value)
 }
 </script>

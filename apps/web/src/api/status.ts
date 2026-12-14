@@ -12,8 +12,8 @@ export interface StatusService {
 }
 
 export interface StatusSource {
+  /** 播放源标识：前台用 obfuscateSourceLabel 显示为「音源 N」，不暴露真实平台名 */
   source: string
-  name: string
   ok: boolean
   ms: number
   /** 上游 HTTP 状态码，0 表示没有拿到响应 */
