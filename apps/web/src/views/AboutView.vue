@@ -2,7 +2,7 @@
   <div class="about-page">
     <header class="about-header">
       <button type="button" class="back-btn" @click="goBack">
-        <van-icon name="arrow-left" />
+        <AppIcon name="arrow-left" />
       </button>
       <span class="header-title">关于</span>
       <span class="header-space" />
@@ -63,7 +63,7 @@
           </h2>
           <button type="button" class="changelog-toggle" @click="changelogExpanded = !changelogExpanded">
             {{ changelogExpanded ? '收起' : '查看详情' }}
-            <van-icon :name="changelogExpanded ? 'arrow-up' : 'arrow'" size="12" />
+            <AppIcon :name="changelogExpanded ? 'arrow-up' : 'arrow'" size="12" />
           </button>
         </div>
         <!-- 默认只展示当前主版本信息，点击「查看详情」才展开完整日志 -->

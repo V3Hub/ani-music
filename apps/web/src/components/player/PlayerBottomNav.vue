@@ -14,8 +14,8 @@
       <template v-if="item.key === 'music'">
         <!-- ===== 播放页：白色描边圆圈 + play/pause 图标切换 ===== -->
         <div v-if="isOnPlayTab" class="play-trigger original" :class="{ 'is-disabled': !canPlay }">
-          <van-icon v-if="!isPlaying || !canPlay" name="play" size="18" />
-          <van-icon v-else name="pause" size="18" />
+          <AppIcon v-if="!isPlaying || !canPlay" name="play" size="18" />
+          <AppIcon v-else name="pause" size="18" />
         </div>
 
         <!-- ===== 非播放页：小封面图标 + 锥形波形 ===== -->
@@ -31,12 +31,12 @@
             >
               <template #error>
                 <div class="cover-fallback">
-                  <van-icon name="music-o" size="10" />
+                  <AppIcon name="music-o" size="10" />
                 </div>
               </template>
             </van-image>
             <div v-else class="cover-fallback">
-              <van-icon name="music-o" size="10" />
+              <AppIcon name="music-o" size="10" />
             </div>
 
             <!-- 统一波形：播放时动画，暂停时静止 -->

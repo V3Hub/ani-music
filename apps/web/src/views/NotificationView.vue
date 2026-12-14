@@ -2,7 +2,7 @@
   <div class="notice-page">
     <header class="notice-header">
       <button type="button" class="back-btn" @click="goBack">
-        <van-icon name="arrow-left" />
+        <AppIcon name="arrow-left" />
       </button>
       <span class="header-title">消息通知</span>
       <button v-if="box === 'inbox'" type="button" class="read-all" :disabled="!unreadCount" @click="markAllRead">
@@ -23,7 +23,7 @@
 
     <main class="notice-main">
       <div v-if="finished && !list.length" class="notice-empty">
-        <van-icon name="bell" size="36" />
+        <AppIcon name="bell" size="36" />
         <p>{{ box === 'inbox' ? '还没有收到消息' : '还没有发出消息' }}</p>
         <span>{{ box === 'inbox' ? '别人回复你的评论、给你的心愿留言或给你留言时，会出现在这里' : '你回复评论、留言或给别人发的消息，会出现在这里' }}</span>
       </div>
@@ -56,16 +56,16 @@
             </p>
             <p class="target">
               <span class="target-info">
-                <van-icon :name="targetIcon(item)" size="12" />
+                <AppIcon :name="targetIcon(item)" size="12" />
                 {{ targetText(item) }}
               </span>
               <span class="actions">
                 <button v-if="box === 'inbox' && canReply(item)" class="reply-btn" type="button" @click.stop="openReply(item)">
-                  <van-icon name="chat-o" />
+                  <AppIcon name="chat-o" />
                   <span>回复</span>
                 </button>
                 <button class="delete-btn" type="button" :disabled="deletingId === item.id" @click.stop="deleteItem(item)">
-                  <van-icon name="delete-o" />
+                  <AppIcon name="delete-o" />
                 </button>
               </span>
             </p>
@@ -618,7 +618,7 @@ onMounted(() => loadMore(true))
   opacity: 0.4;
   cursor: not-allowed;
 }
-.reply-btn .van-icon {
+.reply-btn .app-icon {
   font-size: 13px;
 }
 

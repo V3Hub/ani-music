@@ -10,7 +10,7 @@
     <div class="search-wrap" :style="swipeStyle" v-on="handlers">
       <div class="search-header">
         <div class="search-input-wrap">
-          <van-icon name="search" size="16" class="search-icon" />
+          <AppIcon name="search" size="16" class="search-icon" />
           <form action="#" @submit.prevent="submitSearch">
             <input
               v-model="keyword"
@@ -22,7 +22,7 @@
               autofocus
             >
           </form>
-          <van-icon
+          <AppIcon
             v-if="keyword"
             name="clear"
             size="16"
@@ -36,7 +36,7 @@
       <div class="search-body" @scroll="onBodyScroll">
         <template v-if="!state.searched && !keyword.trim()">
           <div class="empty-tip guide-tip">
-            <van-icon name="music-o" size="40" class="guide-icon" />
+            <AppIcon name="music-o" size="40" class="guide-icon" />
             <div class="guide-text">输入关键词开始搜索</div>
           </div>
         </template>
@@ -44,7 +44,7 @@
           加载中...
         </van-loading>
         <div v-else-if="!state.resultList.length" class="empty-tip">
-          <van-icon name="search" size="36" class="guide-icon" />
+          <AppIcon name="search" size="36" class="guide-icon" />
           <div>没有相关歌曲</div>
         </div>
         <ul v-else class="song-list">
@@ -89,11 +89,7 @@
                 @click.stop="toggleMenu($event, song)"
               >
                 <!-- 竖向三点图标，跟随主题文字色 -->
-                <svg viewBox="0 0 4 16" width="4" height="16" aria-hidden="true">
-                  <circle cx="2" cy="2" r="1.6" fill="currentColor" />
-                  <circle cx="2" cy="8" r="1.6" fill="currentColor" />
-                  <circle cx="2" cy="14" r="1.6" fill="currentColor" />
-                </svg>
+                <AppIcon name="dots-three-vertical" :size="16" />
               </button>
             </div>
           </li>
@@ -114,11 +110,11 @@
     <div v-if="menuVisible" class="row-menu-mask" @click="closeMenu" />
     <div v-if="menuVisible" class="row-menu" :style="menuStyle">
       <button type="button" class="menu-item" @click="onMenuPlay">
-        <van-icon name="play-circle-o" size="16" />
+        <AppIcon name="play-circle-o" size="16" />
         <span>播放</span>
       </button>
       <button type="button" class="menu-item" @click="onMenuAddToPlaylist">
-        <van-icon name="plus" size="16" />
+        <AppIcon name="plus" size="16" />
         <span>加入歌单</span>
       </button>
     </div>

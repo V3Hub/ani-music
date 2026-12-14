@@ -3,7 +3,7 @@
     <div class="panel-header">
       <h1 class="panel-title">
         心愿墙
-        <van-icon name="star-o" class="title-star" />
+        <AppIcon name="star-o" class="title-star" />
       </h1>
       <span class="panel-badge">最近 30 天</span>
     </div>
@@ -13,7 +13,7 @@
 
     <!-- 每周只能许一个心愿：本周已许愿则展示提示 -->
     <section v-if="weeklyWish" class="weekly-lock">
-      <van-icon name="star" class="lock-star" />
+      <AppIcon name="star" class="lock-star" />
       <div class="lock-text">
         <p class="lock-title">
           本周心愿已挂上墙
@@ -40,7 +40,7 @@
           :disabled="!draft.trim() || posting"
           @click="submitWish"
         >
-          <van-icon name="star" />
+          <AppIcon name="star" />
           {{ posting ? '许愿中…' : '挂上心愿墙' }}
         </button>
       </div>
@@ -82,11 +82,11 @@
                 :class="{ liked: wish.liked }"
                 @click.stop="handleLike(wish)"
               >
-                <van-icon :name="wish.liked ? 'liked' : 'like-o'" />
+                <AppIcon :name="wish.liked ? 'liked' : 'like-o'" />
                 <span>{{ wish.likeCount }}</span>
               </button>
               <button class="action" @click.stop="openDetail(wish)">
-                <van-icon name="comment-o" />
+                <AppIcon name="comment-o" />
                 <span>{{ wish.messageCount }}</span>
               </button>
             </div>
@@ -128,11 +128,11 @@
                     :class="{ liked: currentWish.liked }"
                     @click.stop="handleLike(currentWish)"
                   >
-                    <van-icon :name="currentWish.liked ? 'liked' : 'like-o'" />
+                    <AppIcon :name="currentWish.liked ? 'liked' : 'like-o'" />
                     <span>{{ currentWish.likeCount }}</span>
                   </button>
                   <button class="action" @click.stop="openDetail(currentWish)">
-                    <van-icon name="comment-o" />
+                    <AppIcon name="comment-o" />
                     <span>{{ currentWish.messageCount }}</span>
                   </button>
                 </div>
@@ -822,7 +822,7 @@ onBeforeUnmount(pauseRotate)
   text-shadow: 0 0 10px rgba(251, 113, 133, 0.65);
 }
 
-.action.liked :deep(.van-icon) {
+.action.liked :deep(.app-icon) {
   animation: heart-beat 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 

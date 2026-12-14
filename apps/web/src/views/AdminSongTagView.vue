@@ -2,17 +2,17 @@
   <div class="tag-page">
     <header class="tag-header">
       <button type="button" class="icon-btn" @click="goBack">
-        <van-icon name="arrow-left" />
+        <AppIcon name="arrow-left" />
       </button>
       <span class="header-title">歌曲标签</span>
       <button type="button" class="icon-btn" @click="loadList">
-        <van-icon name="replay" />
+        <AppIcon name="replay" />
       </button>
     </header>
 
     <main class="tag-main">
       <div class="search-row">
-        <van-icon name="search" class="search-icon" />
+        <AppIcon name="search" class="search-icon" />
         <input
           v-model="keyword"
           class="search-input"
@@ -20,7 +20,7 @@
           @keyup.enter="loadList"
         >
         <button v-if="keyword" type="button" class="search-clear" @click="clearKeyword">
-          <van-icon name="clear" />
+          <AppIcon name="clear" />
         </button>
       </div>
 

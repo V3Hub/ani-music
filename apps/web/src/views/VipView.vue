@@ -2,7 +2,7 @@
   <div class="vip-page">
     <header class="vip-header">
       <button type="button" class="back-btn" @click="goBack">
-        <van-icon name="arrow-left" />
+        <AppIcon name="arrow-left" />
       </button>
       <span class="header-title">会员中心</span>
       <span class="header-spacer" />
@@ -13,7 +13,7 @@
       <section class="hero-card">
         <div class="hero-glow" />
         <div class="hero-icon">
-          <van-icon name="gem" size="32" />
+          <AppIcon name="gem" size="32" />
         </div>
         <h1 class="hero-title">Ani Music VIP</h1>
         <p class="hero-sub">一次开通 · 永久有效</p>
@@ -33,7 +33,7 @@
         <ul class="benefit-list">
           <li v-for="item in BENEFITS" :key="item.title" class="benefit-item">
             <span class="benefit-icon">
-              <van-icon :name="item.icon" size="20" />
+              <AppIcon :name="item.icon" size="20" />
             </span>
             <div class="benefit-meta">
               <div class="benefit-title">{{ item.title }}</div>

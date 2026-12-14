@@ -4,10 +4,10 @@
       <div class="listen-time">今日已听 {{ listenTime }}</div>
       <div class="header-actions">
         <span v-if="loggedIn" class="notice-wrap" @click="emit('openNotifications')">
-          <van-icon class="notice-btn" name="bell" size="22" />
+          <AppIcon class="notice-btn" name="bell" size="22" />
           <span v-if="unreadCount > 0" class="notice-dot" />
         </span>
-        <van-icon class="settings-btn" name="setting-o" size="22" @click="emit('openSettings')" />
+        <AppIcon class="settings-btn" name="setting-o" size="22" @click="emit('openSettings')" />
       </div>
     </div>
     <div class="owner-content">
@@ -28,18 +28,18 @@
               class="vip-guest-badge"
               @click.stop="emit('openVip')"
             >
-              <van-icon name="gem-o" />
+              <AppIcon name="gem-o" />
               开通 VIP
             </button>
           </div>
           <div class="user-hint">{{ hintText }}</div>
         </div>
-        <van-icon class="login-arrow" name="arrow" />
+        <AppIcon class="login-arrow" name="arrow" />
       </div>
       <div class="section-title">
         创建的歌单
         <div class="create-btn" @click="emit('createPlaylist')">
-          <van-icon name="plus" />
+          <AppIcon name="plus" />
           创建
         </div>
       </div>

@@ -1,13 +1,17 @@
 import { createPinia } from 'pinia'
 import { createApp } from 'vue'
 import App from './App.vue'
+import AppIcon from './components/common/AppIcon.vue'
 import router from './router'
 import { initPlayerService } from './services/audio-player'
 import { enableRemoteControls } from './services/remote-control'
 import { ensureAutoToken } from './api/user'
 import { useUserStore } from './stores/user'
 import 'virtual:uno.css'
-import 'vant/lib/index.css'
+// Vant 只按需引入程序化调用的组件样式；模板里的组件样式由 unplugin-vue-components 自动引入。
+// 不再整包引入 vant/lib/index.css，避免把 Vant 图标字体打进产物。
+import 'vant/es/toast/style/index'
+import 'vant/es/dialog/style/index'
 import './styles/main.scss'
 
 // 描述文件（Web Clip）安装后以独立模式启动，单独为顶部状态栏留白
@@ -22,6 +26,8 @@ async function bootstrap() {
 
     app.use(createPinia())
     app.use(router)
+    // 全局图标组件：模板里直接写 <AppIcon name="..." />，无需逐个导入
+    app.component('AppIcon', AppIcon)
 
     // 初始化全局唯一的播放器服务（绑定 audio 事件）
     initPlayerService()

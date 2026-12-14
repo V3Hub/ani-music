@@ -2,7 +2,7 @@
   <div class="account-page">
     <header class="account-header">
       <button type="button" class="back-btn" @click="goBack">
-        <van-icon name="arrow-left" />
+        <AppIcon name="arrow-left" />
       </button>
       <span class="header-title">账号详情</span>
       <span class="header-spacer" />
@@ -26,7 +26,7 @@
             aria-label="更换头像"
             @click.stop="fileInput?.click()"
           >
-            <van-icon name="photograph" size="13" />
+            <AppIcon name="photograph" size="13" />
           </button>
         </div>
         <input
@@ -57,14 +57,14 @@
             <span class="info-label">用户名</span>
             <button type="button" class="info-value info-edit" @click="openFieldEditor('username')">
               {{ profileStore.username || '未设置' }}
-              <van-icon name="edit" size="12" />
+              <AppIcon name="edit" size="12" />
             </button>
           </li>
           <li class="info-item">
             <span class="info-label">昵称</span>
             <button type="button" class="info-value info-edit" @click="openFieldEditor('nickname')">
               {{ profileStore.nickname || '未设置' }}
-              <van-icon name="edit" size="12" />
+              <AppIcon name="edit" size="12" />
             </button>
           </li>
           <li class="info-item">
@@ -527,7 +527,7 @@ onMounted(async () => {
   font-size: 13px;
   cursor: pointer;
 
-  .van-icon {
+  .app-icon {
     opacity: 0.45;
   }
 }

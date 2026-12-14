@@ -2,11 +2,11 @@
   <div class="log-page">
     <header class="log-header">
       <button type="button" class="back-btn" @click="goBack">
-        <van-icon name="arrow-left" />
+        <AppIcon name="arrow-left" />
       </button>
       <span class="header-title">错误日志</span>
       <button type="button" class="refresh-btn" @click="loadList">
-        <van-icon name="replay" />
+        <AppIcon name="replay" />
       </button>
     </header>
 
@@ -25,7 +25,7 @@
       </div>
 
       <div class="search-row">
-        <van-icon name="search" class="search-icon" />
+        <AppIcon name="search" class="search-icon" />
         <input
           v-model="keyword"
           class="search-input"
@@ -33,7 +33,7 @@
           @keyup.enter="loadList"
         >
         <button v-if="keyword" type="button" class="search-clear" @click="clearKeyword">
-          <van-icon name="clear" />
+          <AppIcon name="clear" />
         </button>
       </div>
 
@@ -80,7 +80,7 @@
 
         <button type="button" class="detail-toggle" @click="toggleDetail(item)">
           {{ expanded[item.id] ? '收起详情' : '查看详情' }}
-          <van-icon :name="expanded[item.id] ? 'arrow-up' : 'arrow-down'" />
+          <AppIcon :name="expanded[item.id] ? 'arrow-up' : 'arrow-down'" />
         </button>
 
         <div v-if="expanded[item.id]" class="detail-box">

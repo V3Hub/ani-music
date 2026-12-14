@@ -2,11 +2,11 @@
   <div class="admin-page">
     <header class="admin-header">
       <button type="button" class="back-btn" @click="goBack">
-        <van-icon name="arrow-left" />
+        <AppIcon name="arrow-left" />
       </button>
       <span class="header-title">用户分析</span>
       <button type="button" class="refresh-btn" @click="load">
-        <van-icon name="replay" />
+        <AppIcon name="replay" />
       </button>
     </header>
 

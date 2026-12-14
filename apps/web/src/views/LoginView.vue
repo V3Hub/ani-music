@@ -2,7 +2,7 @@
   <div class="login-page">
     <header class="login-header">
       <button v-if="hasSession" type="button" class="back-btn" @click="goBack">
-        <van-icon name="arrow-left" />
+        <AppIcon name="arrow-left" />
       </button>
       <span v-else class="header-space" />
       <span class="header-title">账号登录</span>
@@ -19,7 +19,7 @@
 
       <form class="login-form" @submit.prevent="submit">
         <label class="field">
-          <van-icon class="field-icon" name="user-o" />
+          <AppIcon class="field-icon" name="user-o" />
           <input
             v-model="username"
             type="text"
@@ -28,7 +28,7 @@
           >
         </label>
         <label class="field">
-          <van-icon class="field-icon" name="lock" />
+          <AppIcon class="field-icon" name="lock" />
           <input
             v-model="password"
             :type="showPassword ? 'text' : 'password'"
@@ -36,7 +36,7 @@
             placeholder="请输入密码"
           >
           <button type="button" class="eye-btn" @click="showPassword = !showPassword">
-            <van-icon :name="showPassword ? 'eye-o' : 'closed-eye'" />
+            <AppIcon :name="showPassword ? 'eye-o' : 'closed-eye'" />
           </button>
         </label>
 
@@ -92,7 +92,7 @@
               <span class="choose-username">@{{ item.username || item.id }}</span>
             </div>
             <VipBadge :level="item.vipLevel" small />
-            <van-icon name="arrow" class="choose-arrow" />
+            <AppIcon name="arrow" class="choose-arrow" />
           </li>
         </ul>
       </div>

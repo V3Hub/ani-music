@@ -17,7 +17,7 @@
       <div class="target-list">
         <button type="button" class="target-item" @click="emit('create')">
           <div class="tile tile-icon">
-            <van-icon name="plus" size="22" />
+            <AppIcon name="plus" size="22" />
           </div>
           <span class="target-name">创建歌单</span>
         </button>
@@ -29,7 +29,7 @@
                 <img class="cover-fallback" :src="LOGO_URL" alt="">
               </template>
             </van-image>
-            <van-icon v-else name="like" size="20" />
+            <AppIcon v-else name="like" size="20" />
           </div>
           <div class="target-meta">
             <span class="target-name">我喜欢的</span>

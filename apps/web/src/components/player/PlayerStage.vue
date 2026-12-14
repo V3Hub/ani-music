@@ -53,7 +53,7 @@
                 </span>
               </template>
               <span v-else class="tag tag-outline tag-empty">
-                <van-icon name="add" size="10" />
+                <AppIcon name="add" size="10" />
                 无标签
               </span>
             </button>
@@ -65,7 +65,7 @@
 
           <div class="action-row">
             <div class="action-item" @click="emit('favorite', song.id)">
-              <van-icon
+              <AppIcon
                 :name="isSongFavorite(song) ? 'like' : 'like-o'"
                 size="27"
                 :color="isSongFavorite(song) ? '#FF5C7C' : '#FFFFFF'"
@@ -74,25 +74,20 @@
               <span class="action-count">{{ song.favoriteCount ?? 0 }}</span>
             </div>
             <div class="action-item" @click="emit('openComment', song)">
-              <van-icon name="chat-o" size="27" color="#FFFFFF" />
+              <AppIcon name="chat-o" size="27" color="#FFFFFF" />
               <span class="action-count">{{ commentCounts[String(song.id)] ?? 0 }}</span>
             </div>
             <div class="action-item" @click="emit('share', song)">
-              <van-icon name="share-o" size="27" color="#FFFFFF" />
+              <AppIcon name="share-o" size="27" color="#FFFFFF" />
               <span class="action-count">{{ shareCounts[String(song.id)] ?? 0 }}</span>
             </div>
             <div class="action-right">
-              <svg
+              <AppIcon
+                name="dots-three-vertical"
+                :size="22"
                 class="more-icon"
-                width="22"
-                height="22"
-                viewBox="0 0 22 22"
                 @click="emit('openQueue')"
-              >
-                <circle cx="11" cy="4" r="2" fill="#FFFFFF" />
-                <circle cx="11" cy="11" r="2" fill="#FFFFFF" />
-                <circle cx="11" cy="18" r="2" fill="#FFFFFF" />
-              </svg>
+              />
             </div>
           </div>
           <div class="music-progress swiper-no-swiping">

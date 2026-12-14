@@ -2,7 +2,7 @@
   <div class="user-page">
     <header class="user-header">
       <button type="button" class="back-btn" @click="goBack">
-        <van-icon name="arrow-left" />
+        <AppIcon name="arrow-left" />
       </button>
       <span class="header-title">账号详情</span>
       <span class="header-spacer" />

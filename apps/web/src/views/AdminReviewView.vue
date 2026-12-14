@@ -2,11 +2,11 @@
   <div class="admin-page">
     <header class="admin-header">
       <button type="button" class="back-btn" @click="goBack">
-        <van-icon name="arrow-left" />
+        <AppIcon name="arrow-left" />
       </button>
       <span class="header-title">注册审批</span>
       <button type="button" class="refresh-btn" @click="loadList">
-        <van-icon name="replay" />
+        <AppIcon name="replay" />
       </button>
     </header>
 
@@ -25,7 +25,7 @@
       </div>
 
       <div class="search-row">
-        <van-icon name="search" class="search-icon" />
+        <AppIcon name="search" class="search-icon" />
         <input
           v-model="keyword"
           class="search-input"
@@ -38,7 +38,7 @@
           class="search-clear"
           @click="clearKeyword"
         >
-          <van-icon name="clear" />
+          <AppIcon name="clear" />
         </button>
       </div>
 
@@ -67,7 +67,7 @@
           class="date-reset"
           @click="changeDateRange('all')"
         >
-          <van-icon name="replay" />
+          <AppIcon name="replay" />
         </button>
       </div>
 
@@ -125,7 +125,7 @@
 
         <div v-if="item.status === 'approved'" class="action-row">
           <button type="button" class="action-btn vip" @click="openVip(item)">
-            <van-icon name="gem-o" />
+            <AppIcon name="gem-o" />
             VIP 管理
           </button>
         </div>

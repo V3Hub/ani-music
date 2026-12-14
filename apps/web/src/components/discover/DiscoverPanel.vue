@@ -1,7 +1,7 @@
 <template>
   <div class="discover-panel">
     <div class="search-bar">
-      <van-icon name="search" size="18" class="search-icon" />
+      <AppIcon name="search" size="18" class="search-icon" />
       <input
         v-model="keyword"
         class="search-input"
@@ -9,7 +9,7 @@
         placeholder="搜索歌单名称"
         enterkeyhint="search"
       >
-      <van-icon v-if="keyword" name="clear" size="16" class="search-clear" @click="keyword = ''" />
+      <AppIcon v-if="keyword" name="clear" size="16" class="search-clear" @click="keyword = ''" />
     </div>
 
     <div v-if="displayItems.length" class="playlist-grid">

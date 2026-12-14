@@ -13,63 +13,35 @@
       <div class="quick-row">
         <div class="quick-item" @click="emit('openAddToPlaylist')">
           <div class="quick-circle">
-            <svg
-              width="22"
-              height="22"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.7"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M4 6h12" />
-              <path d="M4 12h9" />
-              <path d="M4 18h7" />
-              <path d="M17 14v7" />
-              <path d="M13.5 17.5h7" />
-            </svg>
+            <AppIcon name="list-plus" :size="22" />
           </div>
           <span>加歌单</span>
         </div>
 
         <div class="quick-item" @click="emit('togglePlayMode')">
           <div class="quick-circle">
-            <van-icon :name="playMode === 0 ? 'sort' : 'replay'" size="22" />
+            <AppIcon :name="playMode === 0 ? 'sort' : 'replay'" size="22" />
           </div>
           <span>{{ playMode === 0 ? '顺序播放' : '单曲循环' }}</span>
         </div>
 
         <div class="quick-item" @click="emit('share')">
           <div class="quick-circle">
-            <van-icon name="share-o" size="22" />
+            <AppIcon name="share-o" size="22" />
           </div>
           <span>分享</span>
         </div>
 
         <div class="quick-item" @click="emit('download')">
           <div class="quick-circle">
-            <svg
-              width="22"
-              height="22"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.7"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M12 4v10" />
-              <path d="m8 10.5 4 4 4-4" />
-              <path d="M5 19h14" />
-            </svg>
+            <AppIcon name="download-simple" :size="22" />
           </div>
           <span>下载</span>
         </div>
 
         <div class="quick-item" @click="emit('openDetail')">
           <div class="quick-circle">
-            <van-icon name="description" size="22" />
+            <AppIcon name="description" size="22" />
           </div>
           <span>详情</span>
         </div>
@@ -89,7 +61,7 @@
               class="mode-pill"
               @click="enterSort"
             >
-              <van-icon name="bars" size="13" />
+              <AppIcon name="bars" size="13" />
               排序
             </button>
             <template v-else>
@@ -135,7 +107,7 @@
                 </p>
               </div>
               <div v-if="sorting" class="song-tail">
-                <van-icon
+                <AppIcon
                   name="bars"
                   size="18"
                   class="drag-handle"
@@ -143,7 +115,7 @@
                 />
               </div>
               <div v-else class="song-tail">
-                <van-icon
+                <AppIcon
                   name="ellipsis"
                   size="18"
                   class="more-btn"

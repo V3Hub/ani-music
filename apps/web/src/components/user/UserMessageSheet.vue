@@ -13,7 +13,7 @@
         <h3 class="head-title">
           {{ targetName }}<template v-if="messages.length"> ({{ messages.length }})</template>
         </h3>
-        <van-icon name="cross" class="head-close" @click.stop="visible = false" />
+        <AppIcon name="cross" class="head-close" @click.stop="visible = false" />
       </header>
 
       <div class="direct-scroll">
@@ -63,7 +63,7 @@
               aria-label="删除留言"
               @click="removeMessage(item)"
             >
-              <van-icon name="delete-o" />
+              <AppIcon name="delete-o" />
             </button>
           </div>
         </template>
@@ -71,7 +71,7 @@
 
       <footer class="direct-input">
         <button type="button" class="foot-trigger" @click="openEditor">
-          <van-icon name="edit" />
+          <AppIcon name="edit" />
           <span>给 {{ targetName }} 留言</span>
         </button>
       </footer>

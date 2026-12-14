@@ -2,11 +2,11 @@
   <div class="admin-page">
     <header class="admin-header">
       <button type="button" class="back-btn" @click="goBack">
-        <van-icon name="arrow-left" />
+        <AppIcon name="arrow-left" />
       </button>
       <span class="header-title">用户管理</span>
       <button type="button" class="refresh-btn" @click="loadList(1)">
-        <van-icon name="replay" />
+        <AppIcon name="replay" />
       </button>
     </header>
 
@@ -14,7 +14,7 @@
       <!-- 搜索 + 筛选 -->
       <div class="toolbar">
         <div class="search-row">
-          <van-icon name="search" class="search-icon" />
+          <AppIcon name="search" class="search-icon" />
           <input
             v-model="keyword"
             class="search-input"
@@ -27,7 +27,7 @@
             class="search-clear"
             @click="clearKeyword"
           >
-            <van-icon name="clear" />
+            <AppIcon name="clear" />
           </button>
         </div>
         <div class="status-tabs">
@@ -95,11 +95,7 @@
           class="more-btn"
           @click="openActions($event, item)"
         >
-          <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor">
-            <circle cx="8" cy="3" r="1.4" />
-            <circle cx="8" cy="8" r="1.4" />
-            <circle cx="8" cy="13" r="1.4" />
-          </svg>
+          <AppIcon name="dots-three-vertical" :size="16" />
         </button>
       </section>
 

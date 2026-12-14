@@ -8,8 +8,8 @@
   >
     <div class="song-list" :style="swipeStyle" v-on="handlers">
       <div class="detail-header">
-        <van-icon name="arrow-left" size="20" class="header-icon" @click="visible = false" />
-        <van-icon
+        <AppIcon name="arrow-left" size="20" class="header-icon" @click="visible = false" />
+        <AppIcon
           v-if="activePlaylist?.source === PlaylistSource.playlist || activePlaylist?.source === PlaylistSource.discover"
           name="ellipsis"
           size="20"
@@ -32,7 +32,7 @@
 
         <div class="name-row">
           <h3 class="playlist-name">{{ activePlaylist?.name }}</h3>
-          <van-icon
+          <AppIcon
             v-if="isOwner"
             name="edit"
             size="18"
@@ -57,7 +57,7 @@
           <p v-else-if="isOwner" class="playlist-desc is-empty" @click="openEditInfo('desc')">
             添加歌单描述
           </p>
-          <van-icon
+          <AppIcon
             v-if="isOwner && activePlaylist?.desc"
             name="edit"
             size="16"
@@ -68,7 +68,7 @@
 
         <div v-if="!sorting" class="play-all" :class="{ 'is-disabled': !activeSongs.length }" @click="onPlayAll">
           <div class="play-btn">
-            <van-icon name="play" size="16" />
+            <AppIcon name="play" size="16" />
           </div>
           <span>播放全部 {{ activeSongs.length }}</span>
           <span v-if="canSort" class="sort-entry" @click.stop="enterSort">排序</span>
@@ -108,14 +108,14 @@
                   {{ item.singer }}<template v-if="item.album"> · {{ item.album }}</template>
                 </div>
               </div>
-              <van-icon
+              <AppIcon
                 v-if="sorting"
                 name="bars"
                 size="18"
                 class="drag-handle"
                 @touchstart="onDragStart($event, index)"
               />
-              <van-icon v-else name="ellipsis" size="18" class="row-more" @click.stop="emit('more', item)" />
+              <AppIcon v-else name="ellipsis" size="18" class="row-more" @click.stop="emit('more', item)" />
             </div>
             <template #right>
               <button type="button" class="swipe-delete" @click.stop="emit('deleteSong', item)">

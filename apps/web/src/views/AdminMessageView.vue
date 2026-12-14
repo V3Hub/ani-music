@@ -3,18 +3,18 @@
     <header class="admin-header">
       <template v-if="selectedMessage">
         <button type="button" class="back-btn" @click="closeDetail">
-          <van-icon name="arrow-left" />
+          <AppIcon name="arrow-left" />
         </button>
         <span class="header-title">留言详情</span>
         <span class="header-space" />
       </template>
       <template v-else>
         <button type="button" class="back-btn" @click="goBack">
-          <van-icon name="arrow-left" />
+          <AppIcon name="arrow-left" />
         </button>
         <span class="header-title">用户留言</span>
         <button type="button" class="refresh-btn" @click="loadInbox">
-          <van-icon name="replay" />
+          <AppIcon name="replay" />
         </button>
       </template>
     </header>
@@ -23,7 +23,7 @@
       <!-- 留言列表 -->
       <template v-if="!selectedMessage">
         <div class="search-row">
-          <van-icon name="search" class="search-icon" />
+          <AppIcon name="search" class="search-icon" />
           <input
             v-model="keyword"
             class="search-input"
@@ -36,7 +36,7 @@
             class="search-clear"
             @click="clearKeyword"
           >
-            <van-icon name="clear" />
+            <AppIcon name="clear" />
           </button>
         </div>
 

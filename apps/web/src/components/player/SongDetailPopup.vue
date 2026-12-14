@@ -48,7 +48,7 @@
               />
               {{ row.value }}
               <span v-if="row.field" class="edit-badge">
-                <van-icon name="edit" class="edit-icon" />
+                <AppIcon name="edit" class="edit-icon" />
                 可补充
               </span>
             </span>

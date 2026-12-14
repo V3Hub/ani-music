@@ -17,7 +17,7 @@
           @touchend="onTouchEnd"
         >
         <button type="button" class="img-viewer__close" aria-label="关闭" @click.stop="close">
-          <van-icon name="cross" size="20" />
+          <AppIcon name="cross" size="20" />
         </button>
       </div>
     </Transition>

@@ -10,6 +10,15 @@
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
 }
+/* ===== Iconify 图标（AppIcon）=====
+ * 图标用 font-size 控制大小、currentColor 控制颜色；
+ * 这里统一为行内元素并与文字基线对齐，避免各处再写一遍 */
+.app-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: -0.125em;
+}
+
 /* 弹层背景：一级弹框在主题底色上叠一层很浅的白，和页面背景拉开一点点；
  * 二级弹层（在弹层里再打开的编辑器/选择器）再亮一层，避免两层弹框糊在一起 */
 :root {
@@ -38,8 +47,7 @@
   color: #fff !important;
 
   .van-toast__text,
-  .van-toast__loading,
-  .van-toast .van-icon {
+  .van-toast__loading {
     color: #fff !important;
   }
 }

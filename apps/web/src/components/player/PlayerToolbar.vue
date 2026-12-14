@@ -1,10 +1,10 @@
 <template>
   <header class="player-toolbar">
     <button type="button" class="toolbar-left" @click="emit('toggleSidebar')">
-      <van-icon name="bars" size="22" class="toolbar-icon" />
+      <AppIcon name="bars" size="22" class="toolbar-icon" />
       <span class="mode-name">{{ modeName }}</span>
     </button>
-    <van-icon name="search" size="21" class="toolbar-icon toolbar-search" @click="emit('openSearch')" />
+    <AppIcon name="search" size="21" class="toolbar-icon toolbar-search" @click="emit('openSearch')" />
   </header>
 </template>
 

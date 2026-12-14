@@ -8,6 +8,7 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     AddToPlaylistSheet: typeof import('./src/components/playlist/AddToPlaylistSheet.vue')['default']
+    AppIcon: typeof import('./src/components/common/AppIcon.vue')['default']
     ContactAdminSheet: typeof import('./src/components/settings/ContactAdminSheet.vue')['default']
     CreatePlaylistPopup: typeof import('./src/components/playlist/CreatePlaylistPopup.vue')['default']
     DiscoverPanel: typeof import('./src/components/discover/DiscoverPanel.vue')['default']
@@ -35,7 +36,6 @@ declare module 'vue' {
     VanDialog: typeof import('vant/es')['Dialog']
     VanEmpty: typeof import('vant/es')['Empty']
     VanField: typeof import('vant/es')['Field']
-    VanIcon: typeof import('vant/es')['Icon']
     VanImage: typeof import('vant/es')['Image']
     VanImagePreview: typeof import('vant/es')['ImagePreview']
     VanLoading: typeof import('vant/es')['Loading']

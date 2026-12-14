@@ -9,7 +9,7 @@
   >
     <div class="welcome-card">
       <div class="welcome-icon">
-        <van-icon name="gem-o" size="28" />
+        <AppIcon name="gem-o" size="28" />
       </div>
       <h3 class="welcome-title">
         欢迎来到 Ani Music

@@ -2,11 +2,11 @@
   <div class="report-page">
     <header class="report-header">
       <button type="button" class="back-btn" @click="goBack">
-        <van-icon name="arrow-left" />
+        <AppIcon name="arrow-left" />
       </button>
       <span class="header-title">举报管理</span>
       <button type="button" class="refresh-btn" @click="reload">
-        <van-icon name="replay" />
+        <AppIcon name="replay" />
       </button>
     </header>
 

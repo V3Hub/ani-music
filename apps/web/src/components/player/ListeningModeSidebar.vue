@@ -11,7 +11,7 @@
           <span class="sidebar-slogan">Music · Always With You</span>
         </div>
         <button type="button" class="sidebar-close" @click="emit('close')">
-          <van-icon name="cross" />
+          <AppIcon name="cross" />
         </button>
       </div>
       <div class="sidebar-title">听歌模式</div>
@@ -46,7 +46,7 @@
           :class="{ 'is-active': currentMode === scene.value }"
           @click="currentMode = scene.value"
         >
-          <van-icon :name="scene.icon" class="scene-icon" />
+          <AppIcon :name="scene.icon" class="scene-icon" />
           <span class="scene-label">{{ scene.label }}</span>
         </button>
       </div>

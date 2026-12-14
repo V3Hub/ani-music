@@ -29,57 +29,27 @@
 
       <div class="action-list">
         <button type="button" class="action-item" @click="emit('favorite')">
-          <van-icon :name="isFavorite ? 'like' : 'like-o'" size="22" class="action-icon" />
+          <AppIcon :name="isFavorite ? 'like' : 'like-o'" size="22" class="action-icon" />
           <span>{{ isFavorite ? '取消喜欢' : '喜欢' }}</span>
         </button>
         <button type="button" class="action-item" @click="emit('addToPlaylist')">
-          <svg
-            class="action-icon"
-            width="22"
-            height="22"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.7"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <path d="M4 6h12" />
-            <path d="M4 12h9" />
-            <path d="M4 18h7" />
-            <path d="M17 14v7" />
-            <path d="M13.5 17.5h7" />
-          </svg>
+          <AppIcon name="list-plus" :size="22" class="action-icon" />
           <span>添加到歌单</span>
         </button>
         <button type="button" class="action-item" @click="emit('share')">
-          <van-icon name="share-o" size="22" class="action-icon" />
+          <AppIcon name="share-o" size="22" class="action-icon" />
           <span>分享歌曲</span>
         </button>
         <button type="button" class="action-item" @click="emit('detail')">
-          <van-icon name="info-o" size="22" class="action-icon" />
+          <AppIcon name="info-o" size="22" class="action-icon" />
           <span>查看详细</span>
         </button>
         <button type="button" class="action-item" @click="emit('download')">
-          <svg
-            class="action-icon"
-            width="22"
-            height="22"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.7"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <path d="M12 4v10" />
-            <path d="m8 10.5 4 4 4-4" />
-            <path d="M5 19h14" />
-          </svg>
+          <AppIcon name="download-simple" :size="22" class="action-icon" />
           <span>下载歌曲</span>
         </button>
         <button v-if="canDelete" type="button" class="action-item" @click="emit('delete')">
-          <van-icon name="delete-o" size="22" class="action-icon" />
+          <AppIcon name="delete-o" size="22" class="action-icon" />
           <span>删除</span>
         </button>
       </div>

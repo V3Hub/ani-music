@@ -40,7 +40,7 @@
         </div>
         <div class="coupon-get">
           立即领取
-          <van-icon name="arrow" size="11" />
+          <AppIcon name="arrow" size="11" />
         </div>
       </a>
     </div>
