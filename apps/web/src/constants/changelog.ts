@@ -20,6 +20,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-14',
     items: [
       { type: 'feat', text: '新增服务器状态页与播放源健康探测接口' },
+      { type: 'feat', text: '播放源探测熔断与状态页优化，禁用源不可选，修复进度条拖拽后冻结' },
     ],
   },
   {
