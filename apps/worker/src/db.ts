@@ -17,7 +17,6 @@ export function mapSongRow(item: any, options: MapSongRowOptions = {}) {
     id: encodeId(ID_KIND.song, item.id),
     singer: item.artist || '',
     title: item.title || '',
-    url: item.audio_url || '',
     pic: item.cover_url || '',
     duration: item.duration || 0,
     album: item.album || '',

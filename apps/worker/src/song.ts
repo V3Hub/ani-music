@@ -3,7 +3,7 @@ import { mapSongRow } from './db'
 import { jsonResp } from './http'
 import { decodeId, ID_KIND } from './id'
 import { getSourceName, isSourceEnabled } from './source'
-import { buildNeteaseSongFallbackUrl, buildSongApiUrl, buildSongStreamUrl } from './upstream'
+import { buildNeteaseSongFallbackUrl, buildSongApiUrl } from './upstream'
 
 /** 歌曲元信息缓存：Worker 实例级，按 songId 存，TTL 10 分钟（歌曲入库后元信息几乎不变） */
 const SONG_META_TTL = 10 * 60 * 1000
@@ -50,7 +50,7 @@ export async function handleUpsertSong(request, env) {
 
   // 已入库直接复用（同一上游 id 可能出现在不同音源，按播放源区分）
   const existRow = await DB.prepare(
-    `SELECT id, title, artist, cover_url, audio_url, lyric, album FROM songs
+    `SELECT id, title, artist, cover_url, lyric, album FROM songs
      WHERE source_song_id = ? AND (source = ? OR source IS NULL OR source = '')`,
   )
     .bind(String(id), String(source))
@@ -152,8 +152,8 @@ export async function handleUpsertSong(request, env) {
 
   const insertResult = await DB.prepare(`
     INSERT INTO songs
-    (title, artist, cover_url, audio_url, lyric, duration, album, genre, release_time, source_song_id, source)
-    VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?)
+    (title, artist, cover_url, lyric, duration, album, genre, release_time, source_song_id, source)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `)
     .bind(
       String(title).trim(),
@@ -169,17 +169,12 @@ export async function handleUpsertSong(request, env) {
     )
     .run()
 
-  // 播放地址依赖自增 id 的加密串，插入拿到 id 后再回填
   const songId = Number(insertResult.meta.last_row_id)
-  const audioUrl = buildSongStreamUrl(songId)
-  await DB.prepare('UPDATE songs SET audio_url = ? WHERE id = ?').bind(audioUrl, songId).run()
-
   const inserted = {
     id: songId,
     title: String(title).trim(),
     artist: String(singer).trim(),
     cover_url: fetchPic,
-    audio_url: audioUrl,
     lyric: fetchLrc,
     duration,
     album: fetchAlbum,
@@ -210,7 +205,7 @@ export async function handleGetSongDetail(request, env) {
   let meta = getSongMeta(id)
   if (!meta) {
     meta = await DB.prepare(
-      `SELECT id, title, artist, cover_url, audio_url, duration,
+      `SELECT id, title, artist, cover_url, duration,
               album, genre, release_time, theme_color, source, create_time
        FROM songs WHERE id = ?`,
     ).bind(id).first()

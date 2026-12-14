@@ -49,48 +49,81 @@ let playRequested = false
 let playerStore!: ReturnType<typeof usePlayerStore>
 /** 上次向锁屏同步进度的播放位置（秒），用于节流 */
 let lastPositionSyncAt = 0
-/**
- * 统一成绝对地址再比较：后端下发的是相对路径（/api/song/stream/xxx），
- * 而 audio.src 读回是绝对 URL，直接比较会永远不相等，导致每次切歌都重置音频源。
- */
-function toAbsoluteUrl(url?: string) {
-  if (!url)
-    return ''
-  try {
-    return new URL(url, window.location.href).href
-  } catch {
-    return url
-  }
-}
-
-/** 预取到的直连地址：key = 歌曲 id；超过有效期回退到 stream 代理地址 */
+/** 预取到的直连地址：key = 歌曲 id；上游直链有时效，过期后重新解析 */
 const directUrlCache = new Map<string, { url: string, at: number }>()
-/** 直连地址有效期（毫秒）：上游直链有时效，过期不再使用 */
+/** 直连地址有效期（毫秒） */
 const DIRECT_URL_TTL = 5 * 60 * 1000
-/** 直链播放失败并回退重试过的歌曲，避免在直链与代理之间来回重试 */
+/** 直链播放失败后已重新解析过的歌曲，避免失效地址反复重试 */
 const directUrlRetried = new Set<string>()
 const API_BASE = import.meta.env.VITE_API_BASE_URL || ''
 
-/**
- * 预取下一首的直连地址，切歌时直接用直链，省掉「请求 stream → 上游解析 → 302」的耗时。
- * 后台静默请求：不走 request 客户端，失败不弹 toast、不写错误日志。
- */
-async function prefetchDirectUrl(song?: Song | null) {
-  if (!song?.id || !song.url)
-    return
+interface PendingDirectUrl {
+  controller: AbortController
+  promise: Promise<string>
+}
+
+/** 进行中的直连地址请求：同一首歌复用，切歌时取消不再需要的请求 */
+const pendingDirectUrls = new Map<string, PendingDirectUrl>()
+
+function isAbortError(err: unknown) {
+  return err instanceof Error && err.name === 'AbortError'
+}
+
+/** 连续切歌时只保留当前目标歌曲的请求，其余预取立即取消 */
+function cancelOtherDirectUrlRequests(keepKey?: string) {
+  for (const [key, pending] of pendingDirectUrls) {
+    if (key === keepKey)
+      continue
+    pending.controller.abort()
+    pendingDirectUrls.delete(key)
+  }
+}
+
+/** 带用户 token 获取直连地址；静默失败，由播放方决定重试或跳过 */
+function ensureDirectUrl(song: Song): Promise<string> {
   const key = String(song.id)
   const cached = directUrlCache.get(key)
-  if (cached && Date.now() - cached.at < DIRECT_URL_TTL)
-    return
-  try {
-    const res = await fetch(`${API_BASE}/api/song/direct-url?id=${encodeURIComponent(key)}`)
+  if (cached) {
+    if (Date.now() - cached.at < DIRECT_URL_TTL)
+      return Promise.resolve(cached.url)
+    directUrlCache.delete(key)
+  }
+  const pending = pendingDirectUrls.get(key)
+  if (pending)
+    return pending.promise
+
+  const controller = new AbortController()
+  const promise = (async () => {
+    const token = useUserStore().getToken()
+    const res = await fetch(`${API_BASE}/api/song/direct-url?id=${encodeURIComponent(key)}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      signal: controller.signal,
+    })
     if (!res.ok)
-      return
+      throw new Error(`获取播放地址失败：HTTP ${res.status}`)
     const body = await res.json()
     const url = body?.code === 200 ? String(body?.data?.url || '') : ''
-    if (url)
-      directUrlCache.set(key, { url, at: Date.now() })
-  } catch {}
+    if (!url)
+      throw new Error(String(body?.msg || '获取播放地址失败'))
+    directUrlCache.set(key, { url, at: Date.now() })
+    return url
+  })().finally(() => {
+    if (pendingDirectUrls.get(key)?.controller === controller)
+      pendingDirectUrls.delete(key)
+  })
+  pendingDirectUrls.set(key, { controller, promise })
+  return promise
+}
+
+/** 预取下一首的直连地址，切歌时不必再等待上游解析 */
+async function prefetchDirectUrl(song?: Song | null) {
+  if (!song?.id || song.unavailable)
+    return
+  try {
+    await ensureDirectUrl(song)
+  } catch {
+    // 预取失败不影响当前播放，切到这首歌时会重新请求
+  }
 }
 
 /** 需要预取的下一首：单曲循环没有下一首 */
@@ -99,18 +132,6 @@ function nextSongForPrefetch(): Song | null {
     return null
   const idx = playerStore.nextIndex()
   return idx >= 0 ? playerStore.playList[idx] ?? null : null
-}
-
-/** 实际播放地址：优先用预取到的直连地址，未命中或过期回退到 stream 代理地址 */
-function resolvePlayUrl(song: Song): string {
-  const key = String(song.id)
-  const cached = directUrlCache.get(key)
-  if (cached) {
-    if (Date.now() - cached.at < DIRECT_URL_TTL)
-      return cached.url
-    directUrlCache.delete(key)
-  }
-  return toAbsoluteUrl(song.url)
 }
 
 /**
@@ -142,17 +163,14 @@ function nextSongInfo() {
   if (idx < 0)
     return null
   const song = playerStore.playList[idx]
-  const url = song ? resolvePlayUrl(song) : ''
-  if (!song || !url)
-    return null
-  return { index: idx, song, url }
+  return song ? { index: idx, song } : null
 }
 
 /**
- * 提前换源：当前歌剩余不足 1 秒时，在同一个 audio 元素上直接切到下一首。
+ * 提前换源：当前歌剩余不足 0.8 秒时，在同一个 audio 元素上直接切到下一首。
  * 元素始终是会话的媒体源，锁屏状态 / 进度条 / 拖动不会错乱。
  */
-function switchToNextEarly() {
+async function switchToNextEarly() {
   if (earlySwitching)
     return
 
@@ -160,19 +178,11 @@ function switchToNextEarly() {
   if (!next)
     return
   earlySwitching = true
-  // 先切索引：play 事件里的播放历史 / 锁屏信息才能取到正确的下一首
+  // 先切索引：播放历史、锁屏信息与 playCurrent 都读取正确的下一首
   playerStore.setCurrentIndex(next.index)
-  // watch(currentSong.url) 是异步的，这里同步换源，保证索引与音频一致；
-  // 地址已由 nextSongInfo 解析好（可能是预取的直链）
-  const absolute = next.url
-  if (audio.src !== absolute) {
-    playerStore.setCanplay(false)
-    audio.src = absolute
-  }
   playerStore.setCurrentTime(0)
   lastPositionSyncAt = 0
-  // 兜底：换源后长时间没有真正出声（网络卡住 / 后台被系统拒绝），
-  // 跳过这首继续往下走，避免播放永久卡死
+  // 兜底：解析或加载长时间未完成就跳过，避免永久卡死
   clearEarlySwitchTimer()
   earlySwitchTimer = setTimeout(() => {
     earlySwitchTimer = null
@@ -182,17 +192,11 @@ function switchToNextEarly() {
       autoNextOnError()
     }
   }, EARLY_SWITCH_TIMEOUT)
-  audio.play().catch((err) => {
-    console.warn('[player] early switch play failed', err)
-    if (document.visibilityState === 'hidden' && err?.name === 'NotAllowedError') {
-      // 后台被系统拒绝：等回到前台再续播，不当作歌曲失败
-      pendingResume = true
-      return
-    }
-    autoNextOnError()
-  }).finally(() => {
+  try {
+    await playCurrent()
+  } finally {
     earlySwitching = false
-  })
+  }
 }
 
 /**
@@ -340,7 +344,7 @@ function bindAudio() {
       navigator.mediaSession.playbackState = 'playing'
     // 接近结尾：同一元素提前换源，避免出现静默空隙被 iOS 挂起
     if (audio.duration > EARLY_SWITCH_LEAD * 2 && audio.duration - audio.currentTime <= EARLY_SWITCH_LEAD)
-      switchToNextEarly()
+      void switchToNextEarly()
   })
 
   // 开始播放（含恢复播放）：置为播放态，切换按钮图标与唱片动画
@@ -362,6 +366,9 @@ function bindAudio() {
   // 当前歌曲自然播放结束：单曲循环则重播，否则按模式切下一首
   // （提前换源未生效时的兜底路径）
   audio.addEventListener('ended', () => {
+    // 提前切歌正在等待直连地址时，旧音频的 ended 不再推进一次索引
+    if (earlySwitching)
+      return
     clearEarlySwitchTimer()
     playerStore.setPlaying(false)
     syncMediaPlaybackState()
@@ -390,13 +397,13 @@ function bindAudio() {
     if (playRequested) {
       const song = playerStore.currentSong
       if (song) {
-        // 预取的直链失效（上游过期 / 防盗链）：清掉缓存，改用 stream 代理重试一次
+        // 预取的直链失效（上游过期 / 防盗链）：清掉缓存，重新解析一次最新直链
         const key = String(song.id)
         const cached = directUrlCache.get(key)
         if (cached && audio.src === cached.url && !directUrlRetried.has(key)) {
           directUrlRetried.add(key)
           directUrlCache.delete(key)
-          console.warn('[player] direct url unavailable, fallback to stream', key)
+          console.warn('[player] direct url unavailable, refresh it', key)
           void playCurrent()
           return
         }
@@ -563,12 +570,12 @@ export function initPlayerService() {
     void playCurrent()
   })
 
-  // 当前歌曲变化（含 setPlayList 设好歌单）后立即加载 src 预缓冲，不播放；
-  // 同时预取下一首的直连地址，切歌时可直接用直链
-  watch(() => [playerStore.currentSong?.id, playerStore.currentSong?.url], () => {
-    loadSource(playerStore.currentSong)
+  // 当前歌曲变化后立即取消上一首与旧下一首的未完成解析，再预载当前歌、预取下一首。
+  // sync 保证 playByIndex 设置索引后、playCurrent 开始前就完成旧请求取消。
+  watch(() => playerStore.currentSong?.id, () => {
+    void loadSource(playerStore.currentSong)
     void prefetchDirectUrl(nextSongForPrefetch())
-  }, { immediate: true })
+  }, { immediate: true, flush: 'sync' })
 
   // 同步锁屏 / 通知栏展示的歌曲信息（歌名、歌手、封面）
   watch(() => playerStore.currentSong, (song) => {
@@ -577,14 +584,24 @@ export function initPlayerService() {
 }
 
 /** 为指定歌曲预加载音频资源：只缓冲，不触发播放 */
-function loadSource(song?: Song | null) {
-  const absolute = song ? resolvePlayUrl(song) : ''
-  if (!absolute || audio.src === absolute)
+async function loadSource(song?: Song | null) {
+  const key = song?.id ? String(song.id) : undefined
+  cancelOtherDirectUrlRequests(key)
+  if (!song || song.unavailable)
     return
-  playerStore.setCanplay(false)
-  playerStore.setBuffered(0)
-  audio.src = absolute
-  audio.load()
+  try {
+    const absolute = await ensureDirectUrl(song)
+    // 等待解析期间又切歌了，旧结果直接丢弃
+    if (playerStore.currentSong?.id !== song.id || audio.src === absolute)
+      return
+    playerStore.setCanplay(false)
+    playerStore.setBuffered(0)
+    audio.src = absolute
+    audio.load()
+  } catch (err) {
+    if (!isAbortError(err) && playerStore.currentSong?.id === song.id)
+      console.warn('[player] preload direct url failed', song.id, err)
+  }
 }
 
 /** 设置音量 */
@@ -645,7 +662,22 @@ async function playCurrent() {
   playRequested = true
   ensurePlaybackAudioSession()
 
-  const absolute = resolvePlayUrl(song)
+  let absolute = ''
+  try {
+    absolute = await ensureDirectUrl(song)
+  } catch (err) {
+    // 连续切歌会主动取消旧请求，旧请求不能再影响新歌的播放状态
+    if (isAbortError(err) || playerStore.currentSong?.id !== song.id)
+      return
+    console.warn('[player] resolve direct url failed', song.id, err)
+    reportPlayFailOnce(song.id)
+    playerStore.setPlaying(false)
+    void autoNextOnError()
+    return
+  }
+  // 等待解析期间用户又切歌了，旧结果不得覆盖新音频
+  if (playerStore.currentSong?.id !== song.id)
+    return
   if (audio.src !== absolute) {
     playerStore.setCanplay(false)
     audio.src = absolute

@@ -291,6 +291,11 @@ export async function getSongDetail(id: number | string): Promise<Song> {
   return request.get<Song>('/api/song/detail', { params: { id } })
 }
 
+/** 获取需登录态解析的上游音频直连地址 */
+export async function getSongDirectUrl(id: number | string): Promise<{ url: string }> {
+  return request.get<{ url: string }>('/api/song/direct-url', { params: { id } })
+}
+
 /** 后端解析出的封面主题色（worker 内自行解码图片，无第三方依赖） */
 export interface SongThemeColor {
   id: string

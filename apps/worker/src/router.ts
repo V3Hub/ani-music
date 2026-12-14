@@ -8,7 +8,7 @@ import { handleAdminClearErrorLogs, handleAdminDeleteErrorLog, handleAdminListEr
 import { handleAddRecentPlay, handleGetHotList, handleGetRecentPlay, handleRemoveRecentPlay } from './hot'
 import { handleDeleteNotification, handleListNotifications, handleMarkNotificationsRead, handleNotificationUnreadCount } from './notification'
 import { handleAddFavorite, handleAddPlaylistSong, handleCreatePlaylist, handleDeletePlaylist, handleGetDiscoverPlaylists, handleGetFavorites, handleGetMyPlaylists, handleGetPlaylistDetail, handleGetPlaylistInfo, handleRemoveFavorite, handleRemovePlaylistSong, handleSearchPlaylists, handleSortPlaylistSongs, handleSubscribePlaylist, handleUnsubscribePlaylist, handleUpdatePlaylist } from './playlist'
-import { handleSearchMusic, handleSongDirectUrl, handleSongStreamRedirect } from './search'
+import { handleSearchMusic, handleSongDirectUrl } from './search'
 import { handleReportPlayFail } from './play-fail'
 import { handleCreateShareToken, handleGetPlaylistShareCount, handleGetSongShareCount, handleReportPlaylistShare, handleReportSongShare, handleResolveShareToken } from './share'
 import { handleGetSongDetail, handleGetSongLyric, handleGetSongStats, handleUpsertSong } from './song'
@@ -123,41 +123,23 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/song/meta': { POST: handleUpdateSongMeta },
 }
 
-/** 免 token 白名单：自动登录；播放直链（audio 元素请求无法携带 Authorization 头）；错误上报。以 / 结尾的条目按前缀匹配 */
+/** 免 token 白名单：登录注册与错误上报；歌曲直连地址必须携带有效用户 token */
 export const PUBLIC_PATHS = new Set([
   '/api/user/auto',
   '/api/user/login',
   '/api/user/register',
   '/api/user/register/status',
-  '/api/song/stream/',
-  // 直连地址预取：与 stream 同源能力，免 token（游客也要能播放）
-  '/api/song/direct-url',
   // 错误上报：登录失效（401）时也要能记录，token 有则关联用户、无则匿名
   '/api/error-log/report',
 ])
 
-/** 是否免 token：精确匹配，或以 / 结尾的条目按前缀匹配（如播放直链） */
 export function isPublicPath(path: string) {
-  if (PUBLIC_PATHS.has(path))
-    return true
-  for (const entry of PUBLIC_PATHS) {
-    if (entry.endsWith('/') && path.startsWith(entry))
-      return true
-  }
-  return false
+  return PUBLIC_PATHS.has(path)
 }
 
-/** 播放直链的动态路径：/api/song/stream/<加密歌曲id> */
-export function isSongStreamPath(path: string) {
-  return path.startsWith('/api/song/stream/')
-}
-
-/** 按 path + method 解析处理函数（含播放直链的动态路径） */
+/** 按 path + method 解析处理函数 */
 export function matchRoute(path: string, method: string): RouteHandler | undefined {
-  const exact = ROUTES[path]?.[method as 'GET' | 'POST']
-  if (exact) return exact
-  if (method === 'GET' && isSongStreamPath(path)) return handleSongStreamRedirect
-  return undefined
+  return ROUTES[path]?.[method as 'GET' | 'POST']
 }
 
 /** 已确认存在的用户 id 缓存：userId → 校验时间戳（isolate 内存，5 分钟有效） */

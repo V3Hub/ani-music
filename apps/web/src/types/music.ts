@@ -28,8 +28,6 @@ export interface Song {
   createTime?: string
   /** 播放源已被管理员禁用：列表置灰，播放时自动跳过 */
   unavailable?: boolean
-  /** 歌曲URL */
-  url: string
   /** 歌曲时长（秒） */
   duration?: number
   /** 歌曲专辑 */

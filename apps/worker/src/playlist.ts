@@ -17,7 +17,7 @@ export async function handleGetFavorites(request, env) {
   const { results } = await DB.prepare(
     `
       SELECT q.id queue_id, q.sort,
-      s.id, s.title, s.artist, s.cover_url, s.audio_url, s.duration,
+      s.id, s.title, s.artist, s.cover_url, s.duration,
       s.album, s.genre, s.release_time, s.theme_color, s.source
       FROM user_favorite q
       LEFT JOIN songs s ON q.song_id = s.id
@@ -205,7 +205,7 @@ export async function handleGetPlaylistDetail(request, env) {
   const { results } = await DB.prepare(
     `
     SELECT ps.song_id, ps.sort,
-    s.id, s.title, s.artist, s.cover_url, s.audio_url, s.duration,
+    s.id, s.title, s.artist, s.cover_url, s.duration,
     s.album, s.genre, s.release_time, s.theme_color, s.source
     FROM playlist_song ps
     LEFT JOIN songs s ON ps.song_id = s.id
