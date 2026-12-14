@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.35',
+    date: '2026-12-14',
+    items: [
+      { type: 'feat', text: '新增服务器状态页与播放源健康探测接口' },
+    ],
+  },
+  {
     version: '0.1.34',
     date: '2026-12-11',
     items: [
