@@ -43,11 +43,12 @@ async function bootstrap() {
     // 指纹采集（内部 5s 上限）与请求（axios 10s 超时）都自带兜底，不会无限等待
     await ensureAutoToken().catch(() => null)
 
-    // 主动退出后不再自动登录：直接进入登录页
+    // 主动退出后不再自动登录：直接进入登录页（服务器状态页公开可访问，不拦）
     await router.isReady().catch(() => null)
     const userStore = useUserStore()
     const path = router.currentRoute.value.path
-    if (!userStore.getToken() && userStore.loggedOut && !path.startsWith('/login') && !path.startsWith('/register'))
+    const publicPage = path.startsWith('/login') || path.startsWith('/register') || path.startsWith('/status')
+    if (!userStore.getToken() && userStore.loggedOut && !publicPage)
       await router.replace('/login').catch(() => null)
 
     app.mount('#app')

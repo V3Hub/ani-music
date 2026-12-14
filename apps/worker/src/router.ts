@@ -15,6 +15,7 @@ import { handleGetSongDetail, handleGetSongLyric, handleGetSongStats, handleUpse
 import { handleAdminListSongSources, handleAdminToggleSongSource, handleGetSongSources } from './source'
 import { handleAddSongTag, handleAdminDeleteSongTag, handleAdminDeleteSongTagByName, handleAdminListSongTags, handleDeleteSongTag, handleGetHotSongTags, handleGetSongTags } from './tag'
 import { handleGetSongThemeColor, handleUpdateSongMeta } from './theme-color'
+import { handleServerStatus } from './status'
 import { handleDeleteUserMessage, handleGetUserMessages, handleReplyUserMessage, handleSendUserMessage } from './user-message'
 import { handleAdminDeleteUserReport, handleAdminListUserReports, handleAdminUpdateUserReport, handleReportUser } from './user-report'
 import { handleAutoLogin, handleChangePassword, handleGetPublicUserProfile, handleGetUserProfile, handleRegister, handleRegisterStatus, handleUpdateUserProfile, handleUserLogin } from './user'
@@ -121,14 +122,17 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/song/theme-color': { GET: handleGetSongThemeColor },
   '/api/song/direct-url': { GET: handleSongDirectUrl },
   '/api/song/meta': { POST: handleUpdateSongMeta },
+  '/api/status': { GET: handleServerStatus },
 }
 
-/** 免 token 白名单：登录注册与错误上报；歌曲直连地址必须携带有效用户 token */
+/** 免 token 白名单：登录注册、服务状态与错误上报；歌曲直连地址必须携带有效用户 token */
 export const PUBLIC_PATHS = new Set([
   '/api/user/auto',
   '/api/user/login',
   '/api/user/register',
   '/api/user/register/status',
+  // 服务状态页：公开可查，不含任何用户数据
+  '/api/status',
   // 错误上报：登录失效（401）时也要能记录，token 有则关联用户、无则匿名
   '/api/error-log/report',
 ])

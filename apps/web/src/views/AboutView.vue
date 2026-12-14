@@ -53,6 +53,14 @@
             <span class="info-label">开源协议</span>
             <span class="info-value">MIT</span>
           </li>
+          <!-- 公开的服务状态页：接口、数据库与各播放源连通性 -->
+          <li class="info-item is-link" @click="router.push('/status')">
+            <span class="info-label">服务器状态</span>
+            <span class="info-value">
+              查看
+              <AppIcon name="arrow" :size="12" />
+            </span>
+          </li>
         </ul>
       </section>
 
@@ -352,8 +360,19 @@ function goBack() {
   }
 
   .info-value {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     text-align: right;
     color: rgba(255, 255, 255, 0.82);
+  }
+
+  .is-link {
+    cursor: pointer;
+
+    &:active {
+      opacity: 0.6;
+    }
   }
 }
 
