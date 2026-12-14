@@ -156,19 +156,6 @@ function switchToNextEarly() {
   if (earlySwitching)
     return
 
-  // 听歌模式最后一首：nextIndex() 会回绕到队列第一首，直接换源就永远走不到
-  // handleEnded 里的「换一批」逻辑，所以这里按模式提前拉取新一批 30 首
-  const source = playerStore.queueSource
-  if (
-    playerStore.playMode !== 'loop'
-    && source?.type === 'mode'
-    && playerStore.currentIndex >= playerStore.playList.length - 1
-  ) {
-    if (!switchingBatch)
-      void loadNextModeBatch(source.mode)
-    return
-  }
-
   const next = nextSongInfo()
   if (!next)
     return
@@ -362,6 +349,8 @@ function bindAudio() {
     playerStore.setPlaying(true)
     recordPlayHistory()
     syncMediaPlaybackState()
+    // 听歌模式：队列快播完时提前补充下一批
+    void topUpModeQueue()
   })
 
   // 暂停（含切歌、锁屏暂停）：置为暂停态
@@ -435,10 +424,8 @@ function bindEvents() {
 /** 已写入播放历史的歌曲 id，避免同一首暂停/恢复时重复上报 */
 let lastRecordedSongId: number | string | null = null
 
-/** 各听歌模式本次会话已播放过的歌曲：一轮 30 首放完后换新批次时排除，避免重复 */
+/** 各听歌模式本次会话已播放过的歌曲：换新批次时排除，避免重复 */
 const modePlayedIds = new Map<string, Set<string>>()
-/** 正在换批次：避免 ended 连续触发导致并发请求 */
-let switchingBatch = false
 
 /** 记录听歌模式下已播放的歌曲（切歌与手动选歌都会走到这里） */
 function recordModePlayed(songId: number | string) {
@@ -480,13 +467,6 @@ function handleEnded() {
     return
   }
 
-  // 听歌模式：30 首放完自动换一批新的最热歌曲继续，而不是从头循环
-  const source = playerStore.queueSource
-  if (source?.type === 'mode' && playerStore.currentIndex >= playerStore.playList.length - 1) {
-    loadNextModeBatch(source.mode)
-    return
-  }
-
   // 列表顺序/随机：切到下一首
   const next = playerStore.nextIndex()
   if (next >= 0) {
@@ -495,27 +475,39 @@ function handleEnded() {
   }
 }
 
+/** 听歌模式续杯阈值：剩余可播歌曲不足这个数量就提前补充下一批 */
+const TOP_UP_THRESHOLD = 3
+let toppingUp = false
+
 /**
- * 一轮听歌模式播完：按当前模式重新拉取 30 首，排除本模式已播放过的歌曲；
- * 候选太少时清空本模式播放记录，重新开始一轮，避免无歌可放
+ * 听歌模式续杯：剩余可播歌曲不足 3 首时，提前拉取下一批并追加到队尾。
+ * 队列始终保持有歌可播，不会「播完回绕到第一首」，切歌也不必等网络。
  */
-async function loadNextModeBatch(mode: string) {
-  if (switchingBatch)
+async function topUpModeQueue() {
+  const source = playerStore.queueSource
+  if (source?.type !== 'mode' || toppingUp)
     return
-  switchingBatch = true
-  const played = modePlayedIds.get(mode) || new Set<string>()
+  const remain = playerStore.playList.length - 1 - playerStore.currentIndex
+  if (remain >= TOP_UP_THRESHOLD)
+    return
+  toppingUp = true
   try {
-    let songs = await getRecommendList(mode, [...played])
-    if (songs.length < 5 && played.size) {
-      played.clear()
-      songs = await getRecommendList(mode)
+    const played = modePlayedIds.get(source.mode) || new Set<string>()
+    // 优先排除本模式已播放过的歌 + 当前队列里已有的歌，避免重复
+    const exclude = new Set<string>(played)
+    for (const song of playerStore.playList)
+      exclude.add(String(song.id))
+    let extra = await getRecommendList(source.mode, [...exclude])
+    // 候选不足：放宽到只排除队列内已有的歌，允许重播本模式听过的歌
+    if (extra.length < TOP_UP_THRESHOLD && played.size) {
+      extra = await getRecommendList(source.mode, playerStore.playList.map(song => String(song.id)))
     }
-    if (!songs.length)
-      return
-    // 新批次从第一首开始播放，队列来源保持当前听歌模式
-    await play(songs[0], songs)
+    if (extra.length)
+      playerStore.appendSongs(extra)
+  } catch {
+    // 补充失败不打断播放，等下次开始播放时再试
   } finally {
-    switchingBatch = false
+    toppingUp = false
   }
 }
 

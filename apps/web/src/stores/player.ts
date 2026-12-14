@@ -56,6 +56,14 @@ export const usePlayerStore = defineStore('player', () => {
     }
   }
 
+  /** 追加歌曲到队尾（按 id 去重），用于听歌模式提前补充下一批 */
+  function appendSongs(list: Song[]) {
+    const exist = new Set(playList.value.map(item => item.id))
+    const extra = list.filter(item => !exist.has(item.id))
+    if (extra.length)
+      playList.value = [...playList.value, ...extra]
+  }
+
   function setPlaying(value: boolean) {
     isPlaying.value = value
   }
@@ -151,6 +159,7 @@ export const usePlayerStore = defineStore('player', () => {
     // actions
     setPlayList,
     setCurrentIndex,
+    appendSongs,
     setPlaying,
     setCurrentTime,
     setDuration,

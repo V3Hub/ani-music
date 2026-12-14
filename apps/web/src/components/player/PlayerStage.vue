@@ -1,20 +1,17 @@
 <template>
   <div class="player-stage">
     <Swiper
-      :key="queueKey"
-      :initial-slide="initialSlide"
+      v-if="slots.length"
+      :initial-slide="1"
       direction="vertical"
-      :loop="player.playList.length > 2"
       :slides-per-view="1"
-      :space-between="0"
       :allow-touch-move="true"
       style="width: 100%; height: 100%"
       @swiper="onSwiperReady"
       @slide-change-transition-end="onSlideChange"
     >
-      <SwiperSlide v-for="(song, index) in player.playList" :key="song.id">
-        <!-- 只渲染当前歌曲附近的 slide，避免整个队列的封面/进度条占满 WebView 内存 -->
-        <div v-if="isNear(index)" class="slide-content">
+      <SwiperSlide v-for="{ key, song } in slots" :key="key">
+        <div class="slide-content">
           <div class="cover-box">
             <van-image width="100%" height="100%" :src="song.pic ?? ''" fit="cover" />
           </div>
@@ -119,7 +116,6 @@
             />
           </div>
         </div>
-        <div v-else class="slide-content slide-placeholder" />
       </SwiperSlide>
     </Swiper>
   </div>
@@ -158,7 +154,7 @@ function visibleTags(song: Song): SongTagItem[] {
 }
 
 const player = usePlayerStore()
-const { queueKey, initialSlide, onSwiperReady, onSlideChange } = useSongCarousel()
+const { slots, onSwiperReady, onSlideChange } = useSongCarousel()
 const { currentLine, registerLyricContainer } = useLyricSync()
 const { onSeekEnd, onSeeking } = usePlaybackControl()
 
@@ -172,22 +168,6 @@ function isSongFavorite(song: Song): boolean {
 /** 该 slide 是否为当前播放的歌曲 */
 function isCurrent(song: Song): boolean {
   return player.currentSong?.id === song.id
-}
-
-/**
- * 只渲染当前歌曲附近的 slide：
- * Swiper 会把整个队列都挂进 DOM，全量渲染封面和进度条会占满 iOS WebView 内存，
- * 滑几首后进程被系统回收，表现就是白屏 / 整页刷新
- */
-const RENDER_WINDOW = 2
-function isNear(index: number) {
-  const total = player.playList.length
-  // loop 模式首尾相接：首尾两页始终渲染，避免 Swiper 克隆出来的滑页是空白
-  if (total > 2 && (index === 0 || index === total - 1))
-    return true
-  const diff = Math.abs(index - player.currentIndex)
-  // loop 模式下首尾相邻，取环形距离
-  return total > 2 ? Math.min(diff, total - diff) <= RENDER_WINDOW : diff <= RENDER_WINDOW
 }
 
 /** 歌词行缓存：避免每次渲染都重新 map 一遍数组 */

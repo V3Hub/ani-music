@@ -1,15 +1,31 @@
 /**
- * 歌曲轮播 —— Swiper 垂直轮播实例与切歌联动
+ * 歌曲轮播 —— 三页复用 + 代码控制循环
  *
- * 队列变化（切歌单 / 搜索加歌）时整块重建 Swiper：
- * Swiper 的 loop 模式会克隆 DOM 节点，而 v-for 重建的 slide 与旧克隆不匹配，
- * 只调用 update() 仍会出现「声音是这首、封面是另一首」的错位。
+ * 只保留「上一首 / 当前 / 下一首」三页：
+ *  - 关掉 Swiper 的 loop（loop 会克隆 DOM，队列越长克隆越多，iOS WebView 内存吃紧）
+ *  - 循环改在数据层用取模实现，首尾依然能一直滑下去
+ *  - 滑动结束后无动画复位到中间页，同一帧内窗口内容随之更新，
+ *    因为滑到的那一页本来就是目标歌曲，视觉上不会回跳，DOM 始终只有三个 slide
+ *  - 程序化切歌（自动下一首 / 上下曲 / 队列点播）也播放同样的上滑/下滑动画
  */
 import type { Song } from '@/types/music'
 import { playByIndex } from '@/services/audio-player'
 import { usePlayerStore } from '@/stores/player'
 import type { Swiper as SwiperType } from 'swiper'
 import { computed, ref, watch } from 'vue'
+
+/** 轮播页：key 固定为位置（prev / center / next），保证 slide 的 DOM 被复用 */
+export interface CarouselSlot {
+  key: 'prev' | 'center' | 'next'
+  song: Song
+}
+
+/** 切页动画时长，与 Swiper 默认过渡一致 */
+const SLIDE_DURATION = 300
+/** 程序化动画的兜底时间：动画事件没触发时，超时后强制追上索引 */
+const PROGRAMMATIC_TIMEOUT = SLIDE_DURATION + 150
+/** 手势切歌的重复回调保护窗口：只覆盖一次手势，不能长到吞掉下一次滑动 */
+const SWIPE_LOCK_MS = 120
 
 export function useSongCarousel() {
   const player = usePlayerStore()
@@ -18,91 +34,157 @@ export function useSongCarousel() {
   const swiperRef = ref<SwiperType>()
   /** 是否初始化完毕（延迟 50ms 确保 ready） */
   const swiperReady = ref(false)
-  /** 用户是否触摸过（避免初始化时误触发切歌） */
-  const hasUserTouch = ref(false)
+  /** 轮播实际显示的索引：程序化切歌时先滞后，等动画结束再追上 store */
+  const displayIndex = ref(Math.max(0, player.currentIndex))
 
-  const playList = computed(() => player.playList)
-  const currentSong = computed(() => player.currentSong)
+  /** 索引取模：循环由这里保证（首尾相接） */
+  function wrapIndex(index: number) {
+    const total = player.playList.length
+    if (total <= 0)
+      return -1
+    return ((index % total) + total) % total
+  }
 
-  /** 队列指纹：作为 Swiper 的 key，队列内容变化时强制重建实例 */
-  const queueKey = computed(() => playList.value.map(song => song.id).join('|'))
-
-  /** 重建时直接落到当前播放歌曲，避免先闪一下第一首 */
-  const initialSlide = computed(() => {
-    const idx = playList.value.findIndex((song: Song) => song.id === currentSong.value?.id)
-    return idx < 0 ? 0 : idx
+  /** 三页窗口；单曲队列只保留中间页，避免同一首出现三次 */
+  const slots = computed<CarouselSlot[]>(() => {
+    const total = player.playList.length
+    const center = wrapIndex(displayIndex.value)
+    if (total <= 0 || center < 0)
+      return []
+    const list = player.playList
+    if (total === 1)
+      return [{ key: 'center', song: list[center] }]
+    return [
+      { key: 'prev', song: list[wrapIndex(center - 1)] },
+      { key: 'center', song: list[center] },
+      { key: 'next', song: list[wrapIndex(center + 1)] },
+    ]
   })
 
-  /** 防止快速连滑重复触发 */
-  let switchingLock = false
-  /** 上一次滑过的歌曲 id，loop 模式下会连续触发两次 slideChange，用它过滤 */
-  let lastSlidSongId: number | string | null = null
+  /** slide 数量：1 页或 3 页 */
+  const slideCount = computed(() => slots.value.length)
 
+  /**
+   * Swiper 只在有歌曲时挂载，避免用 0 个 slide 初始化（这种情况下 initial-slide 无效，
+   * 之后补上 slide 也容易停在错位置）。挂载后直接把窗口对齐到中间页。
+   */
   function onSwiperReady(swiper: SwiperType) {
     swiperRef.value = swiper
+    clearProgrammatic()
+    displayIndex.value = Math.max(0, player.currentIndex)
+    swiper.update()
+    swiper.slideTo(slideCount.value > 1 ? 1 : 0, 0, false)
     setTimeout(() => {
       swiperReady.value = true
     }, 50)
-    swiper.on('touchStart', () => {
-      hasUserTouch.value = true
-    })
   }
 
-  /** 用户手动滑动结束 → 播放对应歌曲 */
-  async function onSlideChange(swiper: any) {
-    if (!swiperReady.value) return
-    // 只响应用户手势触发的切换，程序化的 slideTo 不切歌
-    if (!hasUserTouch.value) return
-    hasUserTouch.value = false
-    if (switchingLock) return
-    if (!playList.value.length) return
-
-    const targetIdx = swiper.realIndex as number
-    const target = playList.value[targetIdx]
-    // 滑到的就是当前播放的歌：只同步高亮，不重复加载
-    if (!target || target.id === currentSong.value?.id)
-      return
-    // loop 模式下 realIndex 可能在过渡中重复触发同一首，跳过
-    if (target.id === lastSlidSongId)
-      return
-    lastSlidSongId = target.id
-
-    switchingLock = true
-    await playByIndex(targetIdx)
-    // 只在 Swiper 过渡动画（300ms）期间锁，避免锁死 error 自动切歌
-    setTimeout(() => {
-      switchingLock = false
-    }, 350)
-  }
-
-  /** syncToCurrent 的请求版本号：快速切歌时新请求覆盖旧的过渡动画 */
-  let syncVersion = 0
-
-  /** 程序化切换到「当前播放歌曲」对应的 slide */
-  function syncToCurrent(duration: number) {
+  /**
+   * 单曲队列与多曲队列互相切换时 slide 数量会变（1 ↔ 3）：
+   * 通知 Swiper 重新计算尺寸并回到中间页，避免停在第 0 页（显示成上一首）
+   */
+  watch(slideCount, () => {
     const swiper = swiperRef.value
-    if (!swiper) return
-    const idx = playList.value.findIndex((song: Song) => song.id === currentSong.value?.id)
-    if (idx < 0) return
+    if (!swiper)
+      return
+    swiper.update()
+    swiper.slideTo(slideCount.value > 1 ? 1 : 0, 0, false)
+  }, { flush: 'post' })
 
-    const requestId = ++syncVersion
-    if (swiper.params?.loop)
-      swiper.slideToLoop(idx, duration)
-    else
-      swiper.slideTo(idx, duration)
+  /** 防止一次手势重复触发切歌 */
+  let switching = false
+  /** 正在播放程序化切页动画（此时滑到 0/2 页不算用户手势） */
+  let programmatic = false
+  /** 程序化动画的目标索引 */
+  let programmaticTarget = -1
+  /** 程序化动画的兜底定时器 */
+  let programmaticTimer: ReturnType<typeof setTimeout> | undefined
 
-    // 过渡完成后二次校验位置：防止过渡中又有新切歌导致封面停在旧 slide
-    setTimeout(() => {
-      if (requestId !== syncVersion) return
-      const curIdx = swiper.params?.loop ? swiper.realIndex : swiper.activeIndex
-      if (curIdx !== idx) {
-        swiper.slideToLoop(idx, 0)
-      }
-    }, duration + 80)
+  /** 结束程序化动画：让窗口索引追上目标并复位到中间页 */
+  function finishProgrammatic() {
+    if (programmaticTimer !== undefined) {
+      clearTimeout(programmaticTimer)
+      programmaticTimer = undefined
+    }
+    if (!programmatic)
+      return
+    programmatic = false
+    displayIndex.value = programmaticTarget
+    swiperRef.value?.slideTo(1, 0, false)
   }
 
-  /** 播放器切歌（下一首 / 上一首 / 自动播放）→ 轮播跟随 */
-  watch(currentSong, () => syncToCurrent(300))
+  /** 丢弃进行中的程序化动画（不追索引，用于 Swiper 重建） */
+  function clearProgrammatic() {
+    if (programmaticTimer !== undefined) {
+      clearTimeout(programmaticTimer)
+      programmaticTimer = undefined
+    }
+    programmatic = false
+    programmaticTarget = -1
+  }
 
-  return { queueKey, initialSlide, onSwiperReady, onSlideChange }
+  /**
+   * 滑动结束：落在第 0 页 → 上一首，落在第 2 页 → 下一首
+   * 先无动画复位到中间页，再切歌；复位与内容更新会在同一帧完成
+   */
+  function onSlideChange(swiper: SwiperType) {
+    const active = swiper.activeIndex
+    if (active !== 0 && active !== 2)
+      return
+
+    // 程序化动画结束：同一帧内追上索引并复位，视觉上不回跳
+    if (programmatic) {
+      finishProgrammatic()
+      return
+    }
+
+    // 用户滑到边上：无论是否触发切歌都先复位，否则窗口会停在第 0 / 2 页
+    swiper.slideTo(1, 0, false)
+    if (!swiperReady.value || switching || player.playList.length <= 1)
+      return
+
+    switching = true
+    const target = wrapIndex(displayIndex.value + (active === 2 ? 1 : -1))
+    // 先更新窗口内容再切歌，两者同帧完成
+    displayIndex.value = target
+    void playByIndex(target)
+    // 只挡住同一次手势的重复回调（过渡事件偶尔会连发两次），
+    // 窗口缩短到 120ms，用户紧接着再滑一次不会被吞掉
+    setTimeout(() => {
+      switching = false
+    }, SWIPE_LOCK_MS)
+  }
+
+  /**
+   * 程序化切歌（自动下一首 / 上下曲按钮 / 队列点播）→ 播放同样的滑动动画
+   * 动画期间窗口内容保持不变，结束后再追上索引
+   */
+  watch(() => player.currentIndex, (target) => {
+    if (target === displayIndex.value)
+      return
+    // 上一段动画还没结束又来新目标：先让它落地
+    finishProgrammatic()
+
+    const swiper = swiperRef.value
+    const total = player.playList.length
+    if (!swiper || !swiperReady.value || total <= 1) {
+      displayIndex.value = target
+      return
+    }
+    const forward = wrapIndex(displayIndex.value + 1) === target
+    const backward = wrapIndex(displayIndex.value - 1) === target
+    // 非相邻（换歌单、队列跳播）：直接换页，不做滑动
+    if (!forward && !backward) {
+      displayIndex.value = target
+      swiper.slideTo(1, 0, false)
+      return
+    }
+    programmatic = true
+    programmaticTarget = target
+    swiper.slideTo(backward ? 0 : 2, SLIDE_DURATION, false)
+    // 兜底：动画事件没触发（例如 slide 尺寸异常）时也把索引追上去
+    programmaticTimer = setTimeout(finishProgrammatic, PROGRAMMATIC_TIMEOUT)
+  })
+
+  return { slots, onSwiperReady, onSlideChange }
 }
