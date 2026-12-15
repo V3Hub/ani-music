@@ -148,7 +148,7 @@ export async function handleUserLogin(request, env) {
      FROM users
      WHERE username = ? OR (phone IS NOT NULL AND phone != '' AND phone = ?)
         OR (email IS NOT NULL AND email != '' AND email = ?)
-        OR (id_card IS NOT NULL AND id_card != '' AND UPPER(id_card) = UPPER(?))
+        OR (id_card IS NOT NULL AND id_card != '' AND id_card = UPPER(?))
      ORDER BY id ASC`,
   )
     .bind(account, account, account, account)

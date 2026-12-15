@@ -63,11 +63,3 @@ export function buildNeteaseSearchFallbackUrl(keyword, page, num) {
   const word = encodeURIComponent(keyword)
   return `https://api.vkeys.cn/v2/music/netease?word=${word}&page=${page}&num=${num}`
 }
-
-/**
- * 数据库歌曲行 → 前端统一 Song 结构
- * 默认只返回列表所需的基础信息，不含歌词与收藏状态：
- * 歌词、收藏都在歌曲开始播放时通过 /api/song/detail 拉取
- * @param {object} item 查询结果行
- * @param {{ withLyric?: boolean, withFavorite?: boolean }} [options]
- */
