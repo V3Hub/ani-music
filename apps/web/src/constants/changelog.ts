@@ -21,6 +21,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     items: [
       { type: 'feat', text: '切歌跳过禁用播放源并先结束上一曲，播放失败只禁用不改队列顺序' },
       { type: 'fix', text: '轮播滑动跳过禁用播放源，修复进入后手势失效' },
+      { type: 'fix', text: '修复后台标签页自动切歌后轮播错乱与手势失效' },
     ],
   },
   {
