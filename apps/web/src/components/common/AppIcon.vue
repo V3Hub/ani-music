@@ -79,11 +79,15 @@ const props = withDefaults(defineProps<{
   name: string
   /** 尺寸：数字按 px 处理，字符串原样使用（如 '1.2em'） */
   size?: number | string
-  /** 颜色，默认跟随父级文字颜色 */
+  /**
+   * 颜色：不传时不写内联样式，交给 CSS / 父级文字颜色决定。
+   * 之前默认写死 currentColor，内联样式优先级高于 class，导致
+   * `.xxx-icon { color: ... }` 这类样式全部失效（图标显示成黑色）
+   */
   color?: string
 }>(), {
   size: 16,
-  color: 'currentColor',
+  color: '',
 })
 
 /** 已登记图标：新增图标需要在这里补一行导入 + 一条映射 */
@@ -160,10 +164,11 @@ const iconStyle = computed(() => {
   // 数字与纯数字字符串按 px 处理，其余（1.2em / .9rem）原样使用
   const raw = String(props.size)
   const numeric = typeof props.size === 'number' || /^\d+(\.\d+)?$/.test(raw)
-  return {
-    fontSize: numeric ? `${raw}px` : raw,
-    color: props.color,
-  }
+  const style: Record<string, string> = { fontSize: numeric ? `${raw}px` : raw }
+  // 只有显式传了颜色才写内联样式，否则让 CSS 生效
+  if (props.color)
+    style.color = props.color
+  return style
 })
 </script>
 
