@@ -6,7 +6,8 @@ import { computed, ref } from 'vue'
 export type QueueSource
   = | { type: 'mode', mode: string }
     | { type: 'playlist', playlist: PlaylistItem }
-    | { type: 'list', label: string }
+    /** radio 为 true 时队列将尽会按「相似歌曲」自动续歌（相似电台） */
+    | { type: 'list', label: string, radio?: boolean }
 
 export const usePlayerStore = defineStore('player', () => {
   // ------- state -------

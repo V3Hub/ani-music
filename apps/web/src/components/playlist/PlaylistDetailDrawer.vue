@@ -41,7 +41,8 @@
           />
         </div>
 
-        <div class="playlist-meta">
+        <!-- 排行榜是虚拟歌单，没有作者信息 -->
+        <div v-if="activePlaylist?.source !== 'rank'" class="playlist-meta">
           <van-image
             round
             width="22"

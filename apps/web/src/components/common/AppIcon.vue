@@ -72,6 +72,8 @@ import IconLightning from '~icons/ph/lightning'
 import IconVinyl from '~icons/ph/vinyl-record'
 import IconPlaylistPlus from '~icons/ph/list-plus'
 import IconDownload from '~icons/ph/download-simple'
+import IconChartBar from '~icons/ph/chart-bar'
+import IconLink from '~icons/ph/link-simple'
 import IconQuestion from '~icons/ph/question'
 
 const props = withDefaults(defineProps<{
@@ -154,6 +156,8 @@ const ICONS: Record<string, Component> = {
   'vinyl-record': IconVinyl,
   'list-plus': IconPlaylistPlus,
   'download-simple': IconDownload,
+  'chart-bar': IconChartBar,
+  'link-simple': IconLink,
   'question': IconQuestion,
 }
 

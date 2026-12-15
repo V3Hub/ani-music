@@ -477,6 +477,181 @@ export async function handleGetPlaylistInfo(request, env) {
   return jsonResp({ code: 200, msg: '获取歌单信息成功', data: encodePlaylistRow(item) })
 }
 
+/** 单次导入的歌曲上限：避免一个超长歌单把接口拖到超时 */
+const IMPORT_LIMIT = 200
+/** 网易云接口要求带 UA 与 Referer，否则返回空歌单 */
+const NETEASE_HEADERS = {
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+  'Referer': 'https://music.163.com/',
+}
+
+/** 数组分片：D1 单条语句最多 100 个绑定参数，按列数换算每批行数 */
+function chunkList<T>(list: T[], size: number): T[][] {
+  const chunks: T[][] = []
+  for (let i = 0; i < list.length; i += size)
+    chunks.push(list.slice(i, i + size))
+  return chunks
+}
+
+/** 从网易云歌单链接 / 纯数字里取歌单 id */
+function parseNeteasePlaylistId(text: string) {
+  const raw = String(text || '').trim()
+  if (/^\d+$/.test(raw))
+    return raw
+  return raw.match(/[?&#]id=(\d+)/)?.[1] || ''
+}
+
+/**
+ * 导入网易云歌单 POST /api/playlist/import { url }
+ *
+ * 流程：解析链接 → 拉歌单基本信息与全部 trackIds → 批量补全歌曲元信息 →
+ * 按 source_song_id 复用已入库歌曲、补插新歌 → 建歌单并按原顺序写入歌曲。
+ * 只支持网易云（上游匿名接口可用），单次最多 200 首。
+ */
+export async function handleImportNeteasePlaylist(request, env) {
+  const { userId, errResp } = await requireActiveUser(request, env)
+  if (errResp) return errResp
+  const body = await request.json().catch(() => ({}))
+  const listId = parseNeteasePlaylistId(body.url)
+  if (!listId)
+    return jsonResp({ code: 400, msg: '请粘贴网易云歌单链接' })
+  const DB = env.DB
+
+  let detail: any = null
+  try {
+    const res = await fetch(`https://music.163.com/api/v6/playlist/detail?id=${listId}`, {
+      headers: NETEASE_HEADERS,
+      cf: { cacheTtl: 60, cacheEverything: true },
+    })
+    detail = await res.json()
+  } catch {
+    detail = null
+  }
+  const info = detail?.playlist
+  if (!info)
+    return jsonResp({ code: 400, msg: '没有解析到该歌单，请检查链接是否有效' })
+
+  // trackIds 可能是对象数组（{ id }）或纯数字数组，两种都兼容
+  const trackIds: number[] = (Array.isArray(info.trackIds) ? info.trackIds : [])
+    .map((item: any) => Number(typeof item === 'object' ? item?.id : item))
+    .filter((id: number) => id > 0)
+    .slice(0, IMPORT_LIMIT)
+  if (!trackIds.length)
+    return jsonResp({ code: 400, msg: '该歌单没有可导入的歌曲' })
+
+  // 歌单详情只带前几首歌，其余按 id 批量补元信息
+  const metaMap = new Map<number, { title: string, artist: string, cover: string, album: string, duration: number }>()
+  for (const chunk of chunkList(trackIds, 100)) {
+    try {
+      const res = await fetch(`https://music.163.com/api/song/detail?ids=[${chunk.join(',')}]`, {
+        headers: NETEASE_HEADERS,
+        cf: { cacheTtl: 60, cacheEverything: true },
+      })
+      const data: any = await res.json()
+      for (const item of data?.songs || []) {
+        metaMap.set(Number(item.id), {
+          title: String(item.name || '').trim(),
+          artist: (item.ar || []).map((a: any) => a?.name).filter(Boolean).join(' / '),
+          cover: String(item.al?.picUrl || '').replace(/^http:\/\//, 'https://'),
+          album: item.al?.name || '',
+          duration: item.dt > 0 ? Math.round(item.dt / 1000) : 0,
+        })
+      }
+    } catch {
+      // 单批失败不中断，能导入多少算多少
+    }
+  }
+  const ordered = trackIds
+    .filter((id: number) => metaMap.get(id)?.title)
+    .map((id: number) => ({ id, meta: metaMap.get(id)! }))
+  if (!ordered.length)
+    return jsonResp({ code: 400, msg: '歌曲信息解析失败，请稍后重试' })
+
+  /** 网易云歌曲 id → 本站 songs.id，已入库的直接复用 */
+  const songIdMap = new Map<number, number>()
+  const loadExisting = async (ids: number[]) => {
+    for (const chunk of chunkList(ids, 100)) {
+      const { results } = await DB.prepare(
+        `SELECT id, source_song_id FROM songs
+         WHERE source_song_id IN (${chunk.map(() => '?').join(', ')})
+           AND (source = 'netease' OR source IS NULL OR source = '')`,
+      ).bind(...chunk.map(String)).all()
+      for (const row of results || [])
+        songIdMap.set(Number(row.source_song_id), Number(row.id))
+    }
+  }
+  await loadExisting(ordered.map(item => item.id))
+
+  // 新歌按每批 10 行插入（10 列 × 10 行 = 100 个参数）
+  const missing = ordered.filter(item => !songIdMap.has(item.id))
+  const insertSongs = chunkList(missing, 10).map((chunk) => {
+    const params: any[] = []
+    for (const item of chunk) {
+      params.push(
+        item.meta.title,
+        item.meta.artist,
+        item.meta.cover,
+        '',
+        item.meta.duration,
+        item.meta.album,
+        '',
+        null,
+        String(item.id),
+        'netease',
+      )
+    }
+    return DB.prepare(
+      `INSERT INTO songs
+       (title, artist, cover_url, lyric, duration, album, genre, release_time, source_song_id, source)
+       VALUES ${chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')}`,
+    ).bind(...params)
+  })
+  if (insertSongs.length) {
+    await DB.batch(insertSongs)
+    // 重新查一次拿到新入库歌曲的自增 id
+    await loadExisting(missing.map(item => item.id))
+  }
+
+  const songIds = ordered
+    .map(item => songIdMap.get(item.id))
+    .filter((id): id is number => typeof id === 'number' && id > 0)
+  if (!songIds.length)
+    return jsonResp({ code: 500, msg: '歌曲入库失败，请稍后重试' })
+
+  const name = String(info.name || '导入的歌单').trim().slice(0, 30)
+  const desc = `导入自网易云 · ${String(info.creator?.nickname || '网易云音乐')}`.slice(0, 100)
+  const created = await DB.prepare(
+    `INSERT INTO user_playlist (user_id, name, desc) VALUES (?, ?, ?)`,
+  ).bind(userId, name, desc).run()
+  if (!created.success)
+    return jsonResp({ code: 500, msg: '创建歌单失败' })
+  const playlistId = created.meta.last_row_id
+
+  // 歌单歌曲按原歌单顺序写入，每批 20 行（3 列 × 20 行 = 60 个参数）
+  const insertSongsInPlaylist = chunkList(songIds, 20).map((chunk, chunkIndex) => {
+    const params: any[] = []
+    chunk.forEach((songId, index) => {
+      params.push(playlistId, songId, chunkIndex * 20 + index)
+    })
+    return DB.prepare(
+      `INSERT INTO playlist_song (playlist_id, song_id, sort)
+       VALUES ${chunk.map(() => '(?, ?, ?)').join(', ')}`,
+    ).bind(...params)
+  })
+  if (insertSongsInPlaylist.length)
+    await DB.batch(insertSongsInPlaylist)
+
+  return jsonResp({
+    code: 200,
+    msg: `已导入 ${songIds.length} 首歌曲`,
+    data: {
+      id: encodeId(ID_KIND.playlist, playlistId),
+      name,
+      count: songIds.length,
+    },
+  })
+}
+
 /**
  * 分享 token：6 位 base62 短码
  * 前 4 位承载「id * 2 + 类型」，后 2 位是 HMAC 校验位

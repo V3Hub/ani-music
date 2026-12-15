@@ -1,4 +1,5 @@
 import type { Song } from '@/types/music'
+import { loadSavedPlayback, savePlayback } from './playback-persist'
 /**
  * 播放器服务层 —— 单一事实来源
  *
@@ -16,7 +17,7 @@ import type { Song } from '@/types/music'
  * src 切到下一首并立即 play。媒体会话自始至终绑定同一个元素，
  * 因此锁屏的播放状态、进度条与拖动都能保持同步，不会出现会话错乱。
  */
-import { addSongToPlayRecord, getRecommendList, reportPlayFail } from '@/api/music'
+import { addSongToPlayRecord, getRecommendList, getSimilarSongs, reportPlayFail } from '@/api/music'
 import { reportSongDuration } from '@/services/song-meta-reporter'
 import { usePlayerStore } from '@/stores/player'
 import { useUserStore } from '@/stores/user'
@@ -53,6 +54,44 @@ let playerStore!: ReturnType<typeof usePlayerStore>
 let lastPositionSyncAt = 0
 /** audio 元素当前装载的歌曲 id：切歌时据此判断是否需要先结束上一曲 */
 let audioSongId: string | null = null
+/** 恢复播放时待应用的进度（秒）：要等元数据就绪后才能 seek */
+let pendingResumeTime = 0
+/** 待恢复进度对应的歌曲 id：用户换了歌就不要再跳转 */
+let pendingResumeSongId: Song['id'] | null = null
+/** 播放进度写入 localStorage 的间隔（毫秒） */
+const PERSIST_INTERVAL = 8000
+/** 睡眠定时「播完本曲」：置 true 后本曲结束不再自动切歌 */
+let stopAfterTrack = false
+
+/** 设置「播完本曲后停止」 */
+export function setStopAfterTrack(value: boolean) {
+  stopAfterTrack = value
+}
+
+/** 恢复进度：元数据就绪后跳到指定位置 */
+function applyResumeTime(time: number) {
+  const seek = () => {
+    const max = audio.duration > 0 ? audio.duration : time
+    audio.currentTime = Math.min(time, Math.max(0, max - 1))
+  }
+  if (audio.readyState >= audio.HAVE_METADATA)
+    seek()
+  else
+    audio.addEventListener('loadedmetadata', seek, { once: true })
+}
+
+/** 把当前队列与进度写入 localStorage */
+function persistPlayback() {
+  if (!playerStore || !playerStore.currentSong)
+    return
+  savePlayback({
+    list: playerStore.playList,
+    index: playerStore.currentIndex,
+    time: audio.currentTime || playerStore.currentTime,
+    playMode: playerStore.playMode,
+    queueSource: playerStore.queueSource,
+  })
+}
 
 /**
  * 彻底结束上一曲：立即暂停、清空进度与缓冲状态。
@@ -393,8 +432,8 @@ function bindAudio() {
     playerStore.setPlaying(true)
     recordPlayHistory()
     syncMediaPlaybackState()
-    // 听歌模式：队列快播完时提前补充下一批
-    void topUpModeQueue()
+    // 队列快播完时提前补充下一批：听歌模式拉热歌、相似电台拉相似歌曲
+    void topUpQueue()
   })
 
   // 暂停（含切歌、锁屏暂停）：置为暂停态
@@ -507,6 +546,14 @@ function syncBuffered() {
 }
 
 function handleEnded() {
+  // 睡眠定时「播完本曲」：停止自动切歌
+  if (stopAfterTrack) {
+    stopAfterTrack = false
+    audio.pause()
+    playerStore.setPlaying(false)
+    return
+  }
+
   if (playerStore.playMode === 'loop') {
     // 单曲循环
     audio.currentTime = 0
@@ -529,27 +576,44 @@ const TOP_UP_THRESHOLD = 3
 let toppingUp = false
 
 /**
- * 听歌模式续杯：剩余可播歌曲不足 3 首时，提前拉取下一批并追加到队尾。
+ * 队列续杯：剩余可播歌曲不足 3 首时，提前拉取下一批并追加到队尾，
  * 队列始终保持有歌可播，不会「播完回绕到第一首」，切歌也不必等网络。
+ *  - 听歌模式：按当前模式拉最热歌曲，优先排除本模式听过的歌
+ *  - 相似电台：按当前歌曲的相似歌曲续歌，取不到时退回最热歌曲
  */
-async function topUpModeQueue() {
+async function topUpQueue() {
   const source = playerStore.queueSource
-  if (source?.type !== 'mode' || toppingUp)
+  if (!source || toppingUp)
+    return
+  if (source.type !== 'mode' && !(source.type === 'list' && source.radio))
     return
   const remain = playerStore.playList.length - 1 - playerStore.currentIndex
   if (remain >= TOP_UP_THRESHOLD)
     return
   toppingUp = true
   try {
-    const played = modePlayedIds.get(source.mode) || new Set<string>()
-    // 优先排除本模式已播放过的歌 + 当前队列里已有的歌，避免重复
-    const exclude = new Set<string>(played)
+    /** 当前队列已有的歌一律排除，避免续歌出现重复 */
+    const queueIds = new Set<string>()
     for (const song of playerStore.playList)
-      exclude.add(String(song.id))
-    let extra = await getRecommendList(source.mode, [...exclude])
-    // 候选不足：放宽到只排除队列内已有的歌，允许重播本模式听过的歌
-    if (extra.length < TOP_UP_THRESHOLD && played.size) {
-      extra = await getRecommendList(source.mode, playerStore.playList.map(song => String(song.id)))
+      queueIds.add(String(song.id))
+    let extra: Song[] = []
+    if (source.type === 'mode') {
+      const played = modePlayedIds.get(source.mode) || new Set<string>()
+      // 优先排除本模式已播放过的歌 + 当前队列里已有的歌，避免重复
+      const exclude = new Set<string>(played)
+      for (const id of queueIds)
+        exclude.add(id)
+      extra = await getRecommendList(source.mode, [...exclude])
+      // 候选不足：放宽到只排除队列内已有的歌，允许重播本模式听过的歌
+      if (extra.length < TOP_UP_THRESHOLD && played.size)
+        extra = await getRecommendList(source.mode, [...queueIds])
+    } else {
+      const seed = playerStore.currentSong
+      if (!seed)
+        return
+      extra = (await getSimilarSongs(seed.id, 20)).filter(song => !queueIds.has(String(song.id)))
+      if (!extra.length)
+        extra = await getRecommendList('default', [...queueIds])
     }
     if (extra.length)
       playerStore.appendSongs(extra)
@@ -594,6 +658,25 @@ export function initPlayerService() {
   setupMediaSession()
   ensurePlaybackAudioSession()
   audio.volume = playerStore.volume
+
+  // 恢复上次的队列、歌曲与进度；只恢复状态，不自动播放（浏览器要求先有用户手势）
+  const saved = loadSavedPlayback()
+  if (saved) {
+    playerStore.setPlayList(saved.list, saved.index)
+    playerStore.setPlayMode(saved.playMode)
+    playerStore.setQueueSource(saved.queueSource)
+    playerStore.setCurrentTime(saved.time)
+    pendingResumeTime = saved.time
+    pendingResumeSongId = saved.list[saved.index]?.id ?? null
+  }
+
+  // 定期保存进度，并在离开页面 / 切到后台时补一次
+  setInterval(persistPlayback, PERSIST_INTERVAL)
+  window.addEventListener('pagehide', persistPlayback)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden')
+      persistPlayback()
+  })
 
   // 回到前台时校正状态：后台被系统中断导致实际已暂停，但 store 仍认为在播放，尝试恢复
   document.addEventListener('visibilitychange', () => {
@@ -728,6 +811,15 @@ async function playCurrent() {
     playerStore.setCanplay(false)
     audio.src = absolute
     audioSongId = songKey
+  }
+
+  // 恢复上次的播放进度（仅刷新后首次播放同一首歌时应用）
+  if (pendingResumeTime > 0) {
+    const resume = pendingResumeSongId === song.id ? pendingResumeTime : 0
+    pendingResumeTime = 0
+    pendingResumeSongId = null
+    if (resume > 0)
+      applyResumeTime(resume)
   }
 
   try {

@@ -68,6 +68,55 @@ export async function getRecommendList(mode = 'default', excludeIds: Array<numbe
   return attachLyrics(data || [])
 }
 
+/**
+ * 每日推荐 / 私人电台：按收藏、播放历史与歌曲标签生成。
+ * 后端用当天日期做种子，同一天内多次请求顺序一致，跨天自动换一批。
+ */
+export async function getDailyRecommend(limit = 30): Promise<Song[]> {
+  const data = await request.get<Song[]>('/api/recommend/daily', {
+    params: { limit, _t: Date.now() },
+  })
+  return attachLyrics(data || [])
+}
+
+/** 排行榜类型：周榜 / 新歌榜 / 飙升榜 */
+export type RankType = 'week' | 'new' | 'rising'
+
+/**
+ * 排行榜：周榜按近 7 天播放次数，新歌榜按入库时间，飙升榜按近 3 天收藏与播放增量。
+ * 全局数据，后端缓存 5 分钟。
+ */
+export async function getRankList(type: RankType = 'week', limit = 30): Promise<Song[]> {
+  const data = await request.get<Song[]>('/api/recommend/rank', {
+    params: { type, limit, _t: Date.now() },
+  })
+  return attachLyrics(data || [])
+}
+
+/**
+ * 相似歌曲：后端按同歌手 / 同曲风 / 同标签在本地曲库打分，不走上游推荐接口。
+ * 用作「相似电台」的续歌来源。
+ */
+export async function getSimilarSongs(id: number | string, limit = 20): Promise<Song[]> {
+  const data = await request.get<Song[]>('/api/song/similar', {
+    params: { id, limit, _t: Date.now() },
+  })
+  return attachLyrics(data || [])
+}
+
+/** 听歌画像：由收藏与播放历史聚合出的常听歌手、曲风分布与标签 */
+export interface ListenReport {
+  favoriteCount: number
+  historyCount: number
+  topArtists: Array<{ name: string, count: number }>
+  topGenres: Array<{ name: string, count: number, percent: number }>
+  topTags: Array<{ name: string, count: number }>
+}
+
+export async function getListenReport(): Promise<ListenReport> {
+  return request.get<ListenReport>('/api/user/listen-report')
+}
+
 // ==================== 收藏 ====================
 
 export async function getFavoriteList(): Promise<Song[]> {
@@ -137,6 +186,11 @@ export async function updatePlaylist(id: string, name: string, desc: string): Pr
   } catch {
     return false
   }
+}
+
+/** 从网易云歌单链接导入：后端解析并批量入库，返回新建歌单 */
+export async function importNeteasePlaylist(url: string): Promise<{ id: string, name: string, count: number }> {
+  return request.post<{ id: string, name: string, count: number }>('/api/playlist/import', { url })
 }
 
 export async function createSubPlaylist(id: number | string): Promise<boolean> {
@@ -385,6 +439,18 @@ export async function reportPlayFail(id: number | string) {
 }
 
 // ==================== 搜索 ====================
+
+/** 热门搜索词（后端按近 30 天搜索次数统计） */
+export async function getHotKeywords(limit = 10): Promise<string[]> {
+  try {
+    const data = await request.get<Array<{ keyword: string, count: number }>>('/api/search/hot', {
+      params: { limit, _t: Date.now() },
+    })
+    return (data || []).map(item => item.keyword).filter(Boolean)
+  } catch {
+    return []
+  }
+}
 
 export async function searchMusic(
   keyword: string,

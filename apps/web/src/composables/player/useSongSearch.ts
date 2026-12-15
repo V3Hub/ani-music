@@ -2,7 +2,7 @@
  * 歌曲搜索 —— 搜索弹窗、结果列表与加入播放队列
  */
 import type { Song } from '@/types/music'
-import { addSearchSong, searchSongs } from '@/api/music'
+import { addSearchSong, getHotKeywords, searchSongs } from '@/api/music'
 import { getPlaybackSource } from '@/composables/player/usePlaybackSource'
 import { playByIndex } from '@/services/audio-player'
 import { usePlayerStore } from '@/stores/player'
@@ -68,6 +68,28 @@ function supportsPaging(source: string) {
   return source === 'netease'
 }
 
+/** 搜索历史：本地保存最近 10 条，不依赖登录状态 */
+const SEARCH_HISTORY_KEY = 'ani-music:search-history'
+const HISTORY_MAX = 10
+
+function readSearchHistory(): string[] {
+  try {
+    const raw = localStorage.getItem(SEARCH_HISTORY_KEY)
+    const list = raw ? JSON.parse(raw) : []
+    return Array.isArray(list)
+      ? list.filter(item => typeof item === 'string' && item.trim()).slice(0, HISTORY_MAX)
+      : []
+  } catch {
+    return []
+  }
+}
+
+function writeSearchHistory(list: string[]) {
+  try {
+    localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(list))
+  } catch {}
+}
+
 export function useSongSearch(keyword: Ref<string>, visible: Ref<boolean>) {
   const player = usePlayerStore()
 
@@ -95,6 +117,53 @@ export function useSongSearch(keyword: Ref<string>, visible: Ref<boolean>) {
     searchSource: '',
   })
 
+  /** 本地搜索历史（最近 10 条） */
+  const history = ref<string[]>(readSearchHistory())
+  /** 热门搜索词：打开搜索弹窗时拉取一次 */
+  const hotKeywords = ref<string[]>([])
+  let hotLoading = false
+
+  async function loadHotKeywords() {
+    if (hotLoading || hotKeywords.value.length)
+      return
+    hotLoading = true
+    try {
+      hotKeywords.value = await getHotKeywords(10)
+    } finally {
+      hotLoading = false
+    }
+  }
+
+  /** 记录搜索词：命中过的词提到最前 */
+  function rememberKeyword(kw: string) {
+    history.value = [kw, ...history.value.filter(item => item !== kw)].slice(0, HISTORY_MAX)
+    writeSearchHistory(history.value)
+  }
+
+  function removeHistory(kw: string) {
+    history.value = history.value.filter(item => item !== kw)
+    writeSearchHistory(history.value)
+  }
+
+  function clearHistory() {
+    history.value = []
+    writeSearchHistory([])
+  }
+
+  /** 点击历史词 / 热门词：回填关键词并立即搜索 */
+  function searchWith(text: string) {
+    const kw = text.trim()
+    if (!kw)
+      return
+    keyword.value = kw
+    void submitSearch()
+  }
+
+  watch(visible, (val) => {
+    if (val)
+      void loadHotKeywords()
+  }, { immediate: true })
+
   /** 提交搜索（仅键盘确认 / 点击搜索时触发） */
   async function submitSearch() {
     const kw = keyword.value.trim()
@@ -105,6 +174,7 @@ export function useSongSearch(keyword: Ref<string>, visible: Ref<boolean>) {
       return
     }
     if (state.loading) return
+    rememberKeyword(kw)
     state.loading = true
     state.searched = true
     state.page = 1
@@ -187,5 +257,18 @@ export function useSongSearch(keyword: Ref<string>, visible: Ref<boolean>) {
     visible.value = false
   }
 
-  return { state, submitSearch, loadMore, addSongToQueue, warmUpSong, isSongPlaying, closeSearch }
+  return {
+    state,
+    history,
+    hotKeywords,
+    submitSearch,
+    loadMore,
+    addSongToQueue,
+    warmUpSong,
+    isSongPlaying,
+    closeSearch,
+    searchWith,
+    removeHistory,
+    clearHistory,
+  }
 }

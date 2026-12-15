@@ -36,6 +36,10 @@
           <AppIcon name="list-plus" :size="22" class="action-icon" />
           <span>添加到歌单</span>
         </button>
+        <button type="button" class="action-item" @click="emit('similar')">
+          <AppIcon name="lightning" size="22" class="action-icon" />
+          <span>相似歌曲</span>
+        </button>
         <button type="button" class="action-item" @click="emit('share')">
           <AppIcon name="share-network" size="22" class="action-icon" />
           <span>分享歌曲</span>
@@ -72,6 +76,7 @@ const emit = defineEmits<{
   (e: 'update:visible', value: boolean): void
   (e: 'favorite'): void
   (e: 'addToPlaylist'): void
+  (e: 'similar'): void
   (e: 'share'): void
   (e: 'detail'): void
   (e: 'download'): void

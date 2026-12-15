@@ -164,6 +164,296 @@ export async function handleGetHotList(request, env) {
   return jsonResp({ code: 200, msg: '请求成功', data })
 }
 
+/** 日期种子对应的伪随机扰动：同一天同一首歌结果固定，跨天自动变化 */
+function dailyNoise(seed: number, songId: number) {
+  let hash = (seed ^ Math.imul(songId, 2654435761)) >>> 0
+  hash ^= hash << 13
+  hash >>>= 0
+  hash ^= hash >> 17
+  hash ^= hash << 5
+  hash >>>= 0
+  return (hash % 1000) / 1000
+}
+
+/**
+ * 每日推荐 / 私人电台 GET /api/recommend/daily?limit=30
+ *
+ * 与热门榜的区别：结果只由「我的口味」决定，同一天内刷新顺序不变，跨天自动换一批。
+ * 打分信号：
+ *  - 标签：收藏 / 播放过的歌曲上的标签，以及自己打的标签
+ *  - 歌手：收藏过的歌手权重高于播放过的
+ *  - 热度：近 7 天全体播放量作为兜底，避免冷门歌全部占满
+ *  - 去重：最近听过的歌降权，同一歌手最多两首
+ */
+export async function handleGetDailyRecommend(request, env) {
+  const { userId, errResp } = await requireActiveUser(request, env)
+  if (errResp) return errResp
+  const DB = env.DB
+  const url = new URL(request.url)
+  const rawLimit = Number(url.searchParams.get('limit'))
+  const limit = Math.min(Math.max(Number.isFinite(rawLimit) ? rawLimit : 30, 10), 50)
+
+  // 候选池：按近 7 天热度取前 600 首，冷启动时也有内容
+  const { results } = await DB.prepare(
+    `
+    SELECT s.id, s.title, s.artist, s.cover_url, s.duration,
+           s.album, s.genre, s.release_time, s.theme_color, s.source,
+           COALESCE(h.week_plays, 0) AS week_plays
+    FROM songs s
+    LEFT JOIN (
+      SELECT song_id, COUNT(*) AS week_plays
+      FROM user_play_record
+      WHERE create_time >= DATETIME(DATE('now', '-6 day'))
+      GROUP BY song_id
+    ) h ON h.song_id = s.id
+    ORDER BY COALESCE(h.week_plays, 0) DESC, s.id DESC
+    LIMIT 600
+  `,
+  ).all()
+  const rows = results || []
+  if (!rows.length)
+    return jsonResp({ code: 200, msg: '请求成功', data: [] })
+
+  // 口味信号：收藏、最近播放、歌曲标签
+  const [favRes, historyRes, tagRes] = await Promise.all([
+    DB.prepare(
+      `
+      SELECT s.id, s.artist
+      FROM user_favorite f
+      JOIN songs s ON s.id = f.song_id
+      WHERE f.user_id = ?
+    `,
+    ).bind(userId).all(),
+    DB.prepare(
+      `
+      SELECT s.id, s.artist, p.create_time
+      FROM user_play_record p
+      JOIN songs s ON s.id = p.song_id
+      WHERE p.user_id = ?
+      ORDER BY p.create_time DESC
+      LIMIT 80
+    `,
+    ).bind(userId).all(),
+    DB.prepare('SELECT song_id, tag, user_id FROM song_tag').all(),
+  ])
+
+  const favoriteIds = new Set()
+  const playedAt = new Map()
+  const artistWeight = new Map()
+  const tagWeights = new Map()
+  /** 歌曲 id → 标签集合，用于给候选歌曲打分 */
+  const songTags = new Map()
+  const bump = (map, key, delta) => map.set(key, (map.get(key) || 0) + delta)
+
+  for (const row of tagRes.results || []) {
+    const songId = Number(row.song_id)
+    const tag = String(row.tag || '').trim().toLowerCase()
+    if (!songId || !tag)
+      continue
+    if (!songTags.has(songId))
+      songTags.set(songId, new Set())
+    songTags.get(songId).add(tag)
+    // 自己打的标签最能代表口味
+    if (userId && String(row.user_id) === String(userId))
+      bump(tagWeights, tag, 3)
+  }
+
+  /** 把某首歌的标签按权重累加到口味画像 */
+  const collectSongTags = (songId, weight) => {
+    const tags = songTags.get(Number(songId))
+    if (!tags)
+      return
+    for (const tag of tags)
+      bump(tagWeights, tag, weight)
+  }
+
+  for (const row of favRes.results || []) {
+    const songId = Number(row.id)
+    favoriteIds.add(songId)
+    if (row.artist)
+      bump(artistWeight, row.artist, 5)
+    collectSongTags(songId, 2)
+  }
+  for (const row of historyRes.results || []) {
+    const songId = Number(row.id)
+    const at = Date.parse(String(row.create_time || '').replace(' ', 'T') + 'Z')
+    playedAt.set(songId, Number.isFinite(at) ? at : 0)
+    if (row.artist)
+      bump(artistWeight, row.artist, 1.5)
+    collectSongTags(songId, 1)
+  }
+
+  // 当天种子：YYYY-MM-DD + 用户，保证同一天内结果稳定
+  const dayKey = new Date().toISOString().slice(0, 10)
+  const seedBase = [...`${dayKey}|${userId || 'guest'}`]
+    .reduce((sum, char) => sum + char.charCodeAt(0), 0)
+  const freshCutoff = Date.now() - 3 * 24 * 60 * 60 * 1000
+  const maxId = rows.reduce((max, row) => Math.max(max, Number(row.id) || 0), 1)
+
+  const scored = rows.map((row) => {
+    const songId = Number(row.id)
+    const artist = String(row.artist || '')
+    const genre = String(row.genre || '').toLowerCase()
+    const tags = songTags.get(songId)
+
+    let tagScore = 0
+    if (tags) {
+      for (const tag of tags) {
+        tagScore += tagWeights.get(tag) || 0
+        // 曲风字段与标签重合时一并加权，兼容没有标签的老歌
+        if (genre && tag && genre.includes(tag))
+          tagScore += tagWeights.get(tag) || 0
+      }
+    }
+    else if (genre) {
+      for (const [tag, weight] of tagWeights) {
+        if (genre.includes(tag))
+          tagScore += weight
+      }
+    }
+
+    const artistScore = artist ? (artistWeight.get(artist) || 0) : 0
+    const weekPlays = Number(row.week_plays) || 0
+    // 新鲜度：越新加分越高，最多 6 分，避免冷门新歌永远排不上
+    const freshness = (songId / maxId) * 6
+    // 收藏过的歌已经属于「我的歌单」，推荐里降低优先级，留出发现空间
+    const favoritePenalty = favoriteIds.has(songId) ? 8 : 0
+    const lastPlayedAt = playedAt.get(songId)
+    const playedPenalty = lastPlayedAt
+      ? (lastPlayedAt >= freshCutoff ? 28 : 10)
+      : 0
+    const noise = dailyNoise(seedBase + songId, songId) * 7
+
+    const score = tagScore * 5 + artistScore * 4 + weekPlays * 0.4 + freshness + noise - favoritePenalty - playedPenalty
+    return { row, score }
+  })
+
+  scored.sort((a, b) => b.score - a.score)
+
+  // 同一歌手最多两首；主循环取不满时再放宽补足
+  const enabledSources = new Set(await getEnabledSourceKeys(DB))
+  const picked = []
+  const pickedIds = new Set()
+  const artistCount = new Map()
+  const push = (row) => {
+    picked.push(mapSongRow(row, { unavailable: !enabledSources.has(String(row.source || '')) }))
+    pickedIds.add(Number(row.id))
+  }
+  for (const { row } of scored) {
+    if (picked.length >= limit)
+      break
+    const artist = String(row.artist || '')
+    if (artist) {
+      const used = artistCount.get(artist) || 0
+      if (used >= 2)
+        continue
+      artistCount.set(artist, used + 1)
+    }
+    push(row)
+  }
+  if (picked.length < limit) {
+    for (const { row } of scored) {
+      if (picked.length >= limit)
+        break
+      if (!pickedIds.has(Number(row.id)))
+        push(row)
+    }
+  }
+
+  return jsonResp({ code: 200, msg: '请求成功', data: picked })
+}
+
+/** 排行榜类型 */
+const RANK_TYPES = new Set(['week', 'new', 'rising'])
+
+/** 各榜单的取数 SQL：榜单是全局数据，不需要用户维度 */
+const RANK_SQL = {
+  // 周榜：近 7 天播放次数
+  week: `
+    SELECT s.id, s.title, s.artist, s.cover_url, s.duration,
+           s.album, s.genre, s.release_time, s.theme_color, s.source,
+           COALESCE(w.week_plays, 0) AS score
+    FROM songs s
+    LEFT JOIN (
+      SELECT song_id, COUNT(*) AS week_plays
+      FROM user_play_record
+      WHERE create_time >= DATETIME(DATE('now', '-6 day'))
+      GROUP BY song_id
+    ) w ON w.song_id = s.id
+    ORDER BY score DESC, s.id DESC
+    LIMIT ?
+  `,
+  // 新歌榜：最近入库的歌曲
+  new: `
+    SELECT s.id, s.title, s.artist, s.cover_url, s.duration,
+           s.album, s.genre, s.release_time, s.theme_color, s.source,
+           0 AS score
+    FROM songs s
+    ORDER BY s.id DESC
+    LIMIT ?
+  `,
+  // 飙升榜：近 3 天收藏 ×3 + 播放次数
+  rising: `
+    SELECT s.id, s.title, s.artist, s.cover_url, s.duration,
+           s.album, s.genre, s.release_time, s.theme_color, s.source,
+           COALESCE(f.cnt, 0) * 3 + COALESCE(p.cnt, 0) AS score
+    FROM songs s
+    LEFT JOIN (
+      SELECT song_id, COUNT(*) AS cnt
+      FROM user_favorite
+      WHERE create_time >= DATETIME(DATE('now', '-3 day'))
+      GROUP BY song_id
+    ) f ON f.song_id = s.id
+    LEFT JOIN (
+      SELECT song_id, COUNT(*) AS cnt
+      FROM user_play_record
+      WHERE create_time >= DATETIME(DATE('now', '-3 day'))
+      GROUP BY song_id
+    ) p ON p.song_id = s.id
+    ORDER BY score DESC, s.id DESC
+    LIMIT ?
+  `,
+}
+
+/**
+ * 排行榜 GET /api/recommend/rank?type=week|new|rising&limit=30
+ *  - week：近 7 天播放次数
+ *  - new：最近入库的新歌
+ *  - rising：近 3 天收藏与播放增量
+ * 全局数据，KV 缓存 5 分钟
+ */
+export async function handleGetRankList(request, env) {
+  const { errResp } = await requireActiveUser(request, env)
+  if (errResp) return errResp
+  const DB = env.DB
+  const url = new URL(request.url)
+  const type = String(url.searchParams.get('type') || 'week').toLowerCase()
+  if (!RANK_TYPES.has(type))
+    return jsonResp({ code: 400, msg: '不支持的排行榜类型' })
+  const rawLimit = Number(url.searchParams.get('limit'))
+  const limit = Math.min(Math.max(Number.isFinite(rawLimit) ? rawLimit : 30, 1), 50)
+
+  const cacheKey = `rank:v1:${type}:${limit}`
+  let rows = null
+  if (env.HOT_KV) {
+    const cached = await env.HOT_KV.get(cacheKey, { type: 'json' })
+    if (cached) rows = cached
+  }
+  if (!rows) {
+    const sql = RANK_SQL[type as keyof typeof RANK_SQL]
+    const query = await DB.prepare(sql).bind(limit).all()
+    rows = query.results || []
+    if (env.HOT_KV)
+      env.HOT_KV.put(cacheKey, JSON.stringify(rows), { expirationTtl: getHotCacheTtl(env) }).catch(() => {})
+  }
+
+  const enabledSources = new Set(await getEnabledSourceKeys(DB))
+  const data = rows.map((row: any) =>
+    mapSongRow(row, { unavailable: !enabledSources.has(String(row.source || '')) }),
+  )
+  return jsonResp({ code: 200, msg: '请求成功', data })
+}
+
 /** 最近播放列表 GET /api/playRecord/list：按 sort 倒序，只返回基础信息 */
 export async function handleGetRecentPlay(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)
@@ -257,3 +547,184 @@ export async function handleRemoveRecentPlay(request, env) {
  * 把各上游搜索结果统一成前端 Song 结构
  * @returns {Array} 统一字段：id / source / title / singer / pic / album / lrc / url
  */
+
+/** 曲风字段可能是「pop/rock」「流行,摇滚」这类组合，拆开分别统计 */
+function parseGenres(raw) {
+  return String(raw || '')
+    .split(/[/,，、&|]/)
+    .map(item => item.trim().toLowerCase())
+    .filter(item => item && item !== 'unknown')
+}
+
+/** Map → 按分数倒序取前 N 项 */
+function topEntries(map: Map<string, number>, limit: number): Array<[string, number]> {
+  return [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit)
+}
+
+/**
+ * 听歌画像 GET /api/user/listen-report
+ *
+ * 只聚合已有数据（收藏 + 最近播放 + 歌曲标签），不新增播放流水表：
+ *  - 常听歌手：收藏权重 2、播放权重 1
+ *  - 曲风分布：同上权重，返回带占比的 Top 6
+ *  - 常听标签：所收藏 / 播放歌曲上的标签，自己打的标签额外加权
+ */
+export async function handleGetListenReport(request, env) {
+  const { userId, errResp } = await requireActiveUser(request, env)
+  if (errResp) return errResp
+  const DB = env.DB
+
+  const [favRes, playRes, tagRes] = await Promise.all([
+    DB.prepare(
+      `
+      SELECT s.id, s.artist, s.genre
+      FROM user_favorite f
+      JOIN songs s ON s.id = f.song_id
+      WHERE f.user_id = ?
+    `,
+    ).bind(userId).all(),
+    DB.prepare(
+      `
+      SELECT s.id, s.artist, s.genre
+      FROM user_play_record p
+      JOIN songs s ON s.id = p.song_id
+      WHERE p.user_id = ?
+    `,
+    ).bind(userId).all(),
+    // 只取「我收藏过 / 听过」的歌曲上的标签，避免把全站标签都算进口味
+    DB.prepare(
+      `
+      SELECT song_id, tag, user_id
+      FROM song_tag
+      WHERE song_id IN (
+        SELECT song_id FROM user_favorite WHERE user_id = ?
+        UNION
+        SELECT song_id FROM user_play_record WHERE user_id = ?
+      )
+    `,
+    ).bind(userId, userId).all(),
+  ])
+
+  const favoriteRows = favRes.results || []
+  const playRows = playRes.results || []
+  /** 歌曲 id → 权重（收藏 2 / 播放 1），用于给标签计权 */
+  const songWeight = new Map<number, number>()
+  const artistScore = new Map<string, number>()
+  const genreScore = new Map<string, number>()
+  const bump = (map: Map<string, number>, key: string, delta: number) => {
+    map.set(key, (map.get(key) || 0) + delta)
+  }
+
+  const collect = (row, weight: number) => {
+    const songId = Number(row.id)
+    if (!songId)
+      return
+    songWeight.set(songId, weight)
+    const artist = String(row.artist || '').trim()
+    if (artist)
+      bump(artistScore, artist, weight)
+    for (const genre of parseGenres(row.genre))
+      bump(genreScore, genre, weight)
+  }
+  playRows.forEach(row => collect(row, 1))
+  favoriteRows.forEach(row => collect(row, 2))
+
+  const tagScore = new Map<string, number>()
+  for (const row of tagRes.results || []) {
+    const tag = String(row.tag || '').trim().toLowerCase()
+    if (!tag)
+      continue
+    // 自己打的标签最能代表口味，额外 +3
+    const weight = (songWeight.get(Number(row.song_id)) || 0)
+      + (String(row.user_id) === String(userId) ? 3 : 0)
+    if (weight > 0)
+      bump(tagScore, tag, weight)
+  }
+
+  const genreTotal = [...genreScore.values()].reduce((sum, value) => sum + value, 0)
+  const topGenres = topEntries(genreScore, 6).map(([name, count]) => ({
+    name,
+    count,
+    percent: genreTotal ? Math.round((count / genreTotal) * 100) : 0,
+  }))
+
+  return jsonResp({
+    code: 200,
+    msg: '请求成功',
+    data: {
+      favoriteCount: favoriteRows.length,
+      historyCount: playRows.length,
+      topArtists: topEntries(artistScore, 8).map(([name, count]) => ({ name, count })),
+      topGenres,
+      topTags: topEntries(tagScore, 12).map(([name, count]) => ({ name, count })),
+    },
+  })
+}
+
+/**
+ * 相似歌曲 GET /api/song/similar?id=<encoded>&limit=20
+ *
+ * 纯本地聚合（上游 simiSong 匿名不可用）：
+ *  - 同歌手 +40、同曲风 +20、每个相同标签 +12
+ *  - 同分时按入库新旧排序，冷启动也有内容
+ *  - 播放源已禁用的歌曲保留返回并置灰，由前端跳过
+ */
+export async function handleGetSimilarSongs(request, env) {
+  const { errResp } = await requireActiveUser(request, env)
+  if (errResp) return errResp
+  const DB = env.DB
+  const url = new URL(request.url)
+  const songId = decodeId(ID_KIND.song, url.searchParams.get('id'))
+  if (!songId)
+    return jsonResp({ code: 400, msg: '缺少歌曲id' })
+  const rawLimit = Number(url.searchParams.get('limit'))
+  const limit = Math.min(Math.max(Number.isFinite(rawLimit) ? rawLimit : 20, 5), 50)
+
+  const base = await DB.prepare('SELECT id, artist, genre FROM songs WHERE id = ?').bind(songId).first()
+  if (!base)
+    return jsonResp({ code: 404, msg: '歌曲不存在' }, 404)
+  const artist = String(base.artist || '').trim()
+  const genreText = String(base.genre || '').trim()
+
+  // 当前歌曲的标签：命中越多越相似，最多取 50 个避免 SQL 参数过长
+  const tagRes = await DB.prepare('SELECT tag FROM song_tag WHERE song_id = ?').bind(songId).all()
+  const tags = [...new Set(
+    (tagRes.results || [])
+      .map(row => String(row.tag || '').trim().toLowerCase())
+      .filter(Boolean),
+  )].slice(0, 50)
+
+  const tagJoin = tags.length
+    ? `LEFT JOIN (
+         SELECT song_id, COUNT(*) AS hits
+         FROM song_tag
+         WHERE LOWER(tag) IN (${tags.map(() => '?').join(', ')})
+         GROUP BY song_id
+       ) t ON t.song_id = s.id`
+    : 'LEFT JOIN (SELECT song_id, 0 AS hits FROM song_tag WHERE 0) t ON t.song_id = s.id'
+
+  const { results } = await DB.prepare(
+    `
+    SELECT s.id, s.title, s.artist, s.cover_url, s.duration,
+           s.album, s.genre, s.release_time, s.theme_color, s.source
+    FROM songs s
+    ${tagJoin}
+    WHERE s.id != ?
+    ORDER BY
+      (CASE WHEN ? != '' AND s.artist = ? THEN 40 ELSE 0 END)
+      + (CASE WHEN ? != '' AND s.genre IS NOT NULL AND s.genre != ''
+              AND s.genre LIKE '%' || ? || '%' THEN 20 ELSE 0 END)
+      + COALESCE(t.hits, 0) * 12 DESC,
+      s.id DESC
+    LIMIT ?
+  `,
+  )
+    .bind(...tags, songId, artist, artist, genreText, genreText, limit)
+    .all()
+
+  const enabledSources = new Set(await getEnabledSourceKeys(DB))
+  const data = (results || []).map(row =>
+    mapSongRow(row, { unavailable: !enabledSources.has(String(row.source || '')) }),
+  )
+  return jsonResp({ code: 200, msg: '请求成功', data })
+}

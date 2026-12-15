@@ -64,6 +64,44 @@ export function normalizeSearchResults(source, data) {
   }
 }
 
+/** 记录搜索词：写入 search_log 用于热门搜索；表未初始化等异常静默忽略 */
+async function recordSearchKeyword(DB, keyword: string) {
+  try {
+    await DB.prepare(
+      `INSERT INTO search_log (keyword, count, last_time) VALUES (?, 1, DATETIME('now'))
+       ON CONFLICT(keyword) DO UPDATE SET count = count + 1, last_time = DATETIME('now')`,
+    ).bind(keyword).run()
+  } catch {}
+}
+
+/**
+ * 热门搜索词 GET /api/search/hot?limit=10
+ * 取近 30 天内搜索次数最多的词；search_log 未建表时返回空数组，不影响搜索
+ */
+export async function handleGetHotKeywords(request, env) {
+  const url = new URL(request.url)
+  const rawLimit = Number(url.searchParams.get('limit'))
+  const limit = Math.min(Math.max(Number.isFinite(rawLimit) ? rawLimit : 10, 1), 20)
+  try {
+    const { results } = await env.DB.prepare(
+      `
+      SELECT keyword, count
+      FROM search_log
+      WHERE last_time >= DATETIME('now', '-30 day')
+      ORDER BY count DESC, last_time DESC
+      LIMIT ?
+    `,
+    ).bind(limit).all()
+    const data = (results || []).map(row => ({
+      keyword: String(row.keyword || ''),
+      count: Number(row.count) || 0,
+    }))
+    return jsonResp({ code: 200, msg: '请求成功', data })
+  } catch {
+    return jsonResp({ code: 200, msg: '请求成功', data: [] })
+  }
+}
+
 /**
  * 多音源搜索 GET /api/music/search
  * 按 source 请求不同上游接口，并把结果统一成 Song 字段结构
@@ -85,6 +123,10 @@ export async function handleSearchMusic(request, env) {
   if (!api) {
     return jsonResp({ code: 400, msg: '不支持的 source' })
   }
+
+  // 只统计第一页的真实搜索，翻页不重复计数
+  if (page === 1 && keyword.length <= 30)
+    await recordSearchKeyword(env.DB, keyword)
 
   try {
     const fetchJson = async (target: string) => {

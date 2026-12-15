@@ -36,11 +36,31 @@
         </div>
         <AppIcon class="login-arrow" name="caret-right" />
       </div>
+      <div class="report-card" @click="emit('openReport')">
+        <div class="report-icon">
+          <AppIcon name="chart-bar" size="20" />
+        </div>
+        <div class="report-text">
+          <p class="report-title">
+            听歌画像
+          </p>
+          <p class="report-sub">
+            常听歌手、曲风分布与标签
+          </p>
+        </div>
+        <AppIcon name="caret-right" size="14" class="report-arrow" />
+      </div>
       <div class="section-title">
         创建的歌单
-        <div class="create-btn" @click="emit('createPlaylist')">
-          <AppIcon name="plus" />
-          创建
+        <div class="title-actions">
+          <div class="create-btn" @click="emit('importPlaylist')">
+            <AppIcon name="link-simple" />
+            导入
+          </div>
+          <div class="create-btn" @click="emit('createPlaylist')">
+            <AppIcon name="plus" />
+            创建
+          </div>
         </div>
       </div>
       <ul class="playlist-list">
@@ -142,6 +162,8 @@ const emit = defineEmits<{
   (e: 'openLogin'): void
   (e: 'openAccount'): void
   (e: 'openVip'): void
+  (e: 'openReport'): void
+  (e: 'importPlaylist'): void
 }>()
 
 const profileStore = useUserProfileStore()
@@ -299,12 +321,64 @@ function coverOf(pic?: string) {
     }
   }
 
+  // 听歌画像入口：渐变卡片，和发现页的每日推荐保持一致的视觉语言
+  .report-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.2), rgba(128, 128, 128, 0.12));
+    cursor: pointer;
+
+    .report-icon {
+      display: flex;
+      flex-shrink: 0;
+      align-items: center;
+      justify-content: center;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    .report-text {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .report-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      line-height: 21px;
+    }
+
+    .report-sub {
+      margin: 2px 0 0;
+      font-size: 12px;
+      line-height: 17px;
+      opacity: 0.6;
+    }
+
+    .report-arrow {
+      flex-shrink: 0;
+      opacity: 0.5;
+    }
+  }
+
   .section-title {
     display: flex;
     align-items: center;
     justify-content: space-between;
     font-size: 14px;
     opacity: 0.85;
+
+    .title-actions {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
 
     .create-btn {
       display: flex;

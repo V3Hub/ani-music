@@ -35,7 +35,46 @@
 
       <div class="search-body" @scroll="onBodyScroll">
         <template v-if="!state.searched && !keyword.trim()">
-          <div class="empty-tip guide-tip">
+          <div v-if="history.length" class="keyword-section">
+            <div class="section-head">
+              <span>搜索历史</span>
+              <button type="button" class="section-action" title="清空历史" @click="clearHistory">
+                <AppIcon name="trash" :size="14" />
+              </button>
+            </div>
+            <div class="keyword-list">
+              <button
+                v-for="kw in history"
+                :key="kw"
+                type="button"
+                class="keyword-chip"
+                @click="searchWith(kw)"
+              >
+                {{ kw }}
+                <AppIcon name="x" :size="12" class="chip-close" @click.stop="removeHistory(kw)" />
+              </button>
+            </div>
+          </div>
+
+          <div v-if="hotKeywords.length" class="keyword-section">
+            <div class="section-head">
+              <span>热门搜索</span>
+            </div>
+            <div class="keyword-list">
+              <button
+                v-for="(kw, index) in hotKeywords"
+                :key="kw"
+                type="button"
+                class="keyword-chip"
+                @click="searchWith(kw)"
+              >
+                <span class="chip-rank" :class="{ 'is-top': index < 3 }">{{ index + 1 }}</span>
+                {{ kw }}
+              </button>
+            </div>
+          </div>
+
+          <div v-if="!history.length && !hotKeywords.length" class="empty-tip guide-tip">
             <AppIcon name="music-notes" size="40" class="guide-icon" />
             <div class="guide-text">输入关键词开始搜索</div>
           </div>
@@ -145,7 +184,7 @@ const keyword = defineModel<string>('keyword', { required: true })
 const visible = defineModel<boolean>('visible', { required: true })
 
 const player = usePlayerStore()
-const { state, submitSearch, loadMore, addSongToQueue, warmUpSong, isSongPlaying, closeSearch } = useSongSearch(keyword, visible)
+const { state, history, hotKeywords, submitSearch, loadMore, addSongToQueue, warmUpSong, isSongPlaying, closeSearch, searchWith, removeHistory, clearHistory } = useSongSearch(keyword, visible)
 
 /** 行操作菜单：当前展开的歌曲与定位 */
 const menuVisible = ref(false)
@@ -319,6 +358,69 @@ const { swipeStyle, handlers, reset } = useSwipeClose(closeSearch)
   .guide-text {
     margin-top: 4px;
     font-size: 14px;
+  }
+}
+
+/* 搜索历史 / 热门搜索 */
+.keyword-section {
+  padding: 16px 16px 0;
+
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    font-size: 13px;
+    opacity: 0.6;
+  }
+
+  .section-action {
+    display: flex;
+    padding: 4px;
+    border: none;
+    background: transparent;
+    color: inherit;
+    opacity: 0.7;
+    cursor: pointer;
+  }
+
+  .keyword-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .keyword-chip {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    padding: 7px 12px;
+    border: none;
+    border-radius: 999px;
+    font-size: 13px;
+    color: inherit;
+    background: rgba(128, 128, 128, 0.16);
+    cursor: pointer;
+
+    &:active {
+      background: rgba(128, 128, 128, 0.26);
+    }
+  }
+
+  .chip-close {
+    opacity: 0.45;
+  }
+
+  .chip-rank {
+    font-size: 11px;
+    font-weight: 600;
+    opacity: 0.45;
+
+    &.is-top {
+      color: #35c46a;
+      opacity: 1;
+    }
   }
 }
 

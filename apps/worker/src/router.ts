@@ -5,10 +5,10 @@ import { handleAdminStats } from './admin-stats'
 import { handleBlockUser, handleUnblockUser } from './blacklist'
 import { handleAddComment, handleDeleteComment, handleGetCommentCount, handleGetComments, handleToggleCommentLike } from './comment'
 import { handleAdminClearErrorLogs, handleAdminDeleteErrorLog, handleAdminListErrorLogs, handleAdminUpdateErrorLogStatus, handleReportErrorLog } from './error-log'
-import { handleAddRecentPlay, handleGetHotList, handleGetRecentPlay, handleRemoveRecentPlay } from './hot'
+import { handleAddRecentPlay, handleGetDailyRecommend, handleGetHotList, handleGetListenReport, handleGetRankList, handleGetRecentPlay, handleGetSimilarSongs, handleRemoveRecentPlay } from './hot'
 import { handleDeleteNotification, handleListNotifications, handleMarkNotificationsRead, handleNotificationUnreadCount } from './notification'
-import { handleAddFavorite, handleAddPlaylistSong, handleCreatePlaylist, handleDeletePlaylist, handleGetDiscoverPlaylists, handleGetFavorites, handleGetMyPlaylists, handleGetPlaylistDetail, handleGetPlaylistInfo, handleRemoveFavorite, handleRemovePlaylistSong, handleSearchPlaylists, handleSortPlaylistSongs, handleSubscribePlaylist, handleUnsubscribePlaylist, handleUpdatePlaylist } from './playlist'
-import { handleSearchMusic, handleSongDirectUrl } from './search'
+import { handleAddFavorite, handleAddPlaylistSong, handleCreatePlaylist, handleDeletePlaylist, handleGetDiscoverPlaylists, handleGetFavorites, handleGetMyPlaylists, handleGetPlaylistDetail, handleGetPlaylistInfo, handleImportNeteasePlaylist, handleRemoveFavorite, handleRemovePlaylistSong, handleSearchPlaylists, handleSortPlaylistSongs, handleSubscribePlaylist, handleUnsubscribePlaylist, handleUpdatePlaylist } from './playlist'
+import { handleGetHotKeywords, handleSearchMusic, handleSongDirectUrl } from './search'
 import { handleReportPlayFail } from './play-fail'
 import { handleCreateShareToken, handleGetPlaylistShareCount, handleGetSongShareCount, handleReportPlaylistShare, handleReportSongShare, handleResolveShareToken } from './share'
 import { handleGetSongDetail, handleGetSongLyric, handleGetSongStats, handleUpsertSong } from './song'
@@ -41,6 +41,7 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/user/block': { POST: handleBlockUser },
   '/api/user/unblock': { POST: handleUnblockUser },
   '/api/user/report': { POST: handleReportUser },
+  '/api/user/listen-report': { GET: handleGetListenReport },
   '/api/admin/user-reports': { GET: handleAdminListUserReports },
   '/api/admin/user-report/status': { POST: handleAdminUpdateUserReport },
   '/api/admin/user-report/delete': { POST: handleAdminDeleteUserReport },
@@ -75,15 +76,19 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/admin/song-sources': { GET: handleAdminListSongSources },
   '/api/admin/song-source/toggle': { POST: handleAdminToggleSongSource },
   '/api/recommend/hot': { GET: handleGetHotList },
+  '/api/recommend/daily': { GET: handleGetDailyRecommend },
+  '/api/recommend/rank': { GET: handleGetRankList },
   '/api/playRecord/list': { GET: handleGetRecentPlay },
   '/api/playRecord/add': { POST: handleAddRecentPlay },
   '/api/playRecord/remove': { POST: handleRemoveRecentPlay },
   '/api/music/search': { GET: handleSearchMusic },
+  '/api/search/hot': { GET: handleGetHotKeywords },
   '/api/favorite/list': { GET: handleGetFavorites },
   '/api/favorite/add': { POST: handleAddFavorite },
   '/api/favorite/remove': { POST: handleRemoveFavorite },
   '/api/playlist/owner': { GET: handleGetMyPlaylists },
   '/api/playlist/create': { POST: handleCreatePlaylist },
+  '/api/playlist/import': { POST: handleImportNeteasePlaylist },
   '/api/playlist/update': { POST: handleUpdatePlaylist },
   '/api/subPlaylist/create': { POST: handleSubscribePlaylist },
   '/api/playlist/delete': { POST: handleDeletePlaylist },
@@ -101,6 +106,7 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/song/lyric': { GET: handleGetSongLyric },
   '/api/song/stats': { GET: handleGetSongStats },
   '/api/song/tags': { GET: handleGetHotSongTags },
+  '/api/song/similar': { GET: handleGetSimilarSongs },
   '/api/song/tag': { GET: handleGetSongTags, POST: handleAddSongTag },
   '/api/song/tag/delete': { POST: handleDeleteSongTag },
   '/api/song/share': { GET: handleGetSongShareCount, POST: handleReportSongShare },

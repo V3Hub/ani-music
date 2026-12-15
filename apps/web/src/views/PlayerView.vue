@@ -58,6 +58,8 @@
         @open-login="router.push('/login')"
         @open-account="router.push('/account')"
         @open-vip="router.push('/vip')"
+        @open-report="reportVisible = true"
+        @import-playlist="importVisible = true"
       />
 
       <DiscoverPanel
@@ -67,6 +69,8 @@
         :playing-playlist="playingPlaylist"
         :is-playing="player.isPlaying"
         @open="onOpenDiscover"
+        @open-daily="onOpenDaily"
+        @open-rank="onOpenRank"
       />
 
       <WelfarePanel v-if="currentTab === 'benefit'" :class="tabEnterClass" />
@@ -97,6 +101,8 @@
       :queue-source="queueSourceText"
       @toggle-play-mode="togglePlayMode"
       @share="onShareSong(player.currentSong)"
+      @lyric-card="onShareLyricCard"
+      @similar-radio="onStartSimilarRadio"
       @download="onDownloadCurrent"
       @remove-song="removeSong"
       @open-add-to-playlist="openAddToPlaylistFromQueue"
@@ -153,6 +159,10 @@
 
     <CreatePlaylistPopup v-model:visible="createVisible" :submitting="creatingPlaylist" @submit="onCreatePlaylist" />
 
+    <ImportPlaylistPopup v-model:visible="importVisible" @imported="onPlaylistImported" />
+
+    <ListenReportPopup v-model:visible="reportVisible" />
+
     <ContactAdminSheet v-model:visible="contactAdminVisible" />
 
     <SongActionSheet
@@ -162,6 +172,7 @@
       :can-delete="canDeleteActionSong"
       @favorite="onActionFavorite"
       @add-to-playlist="addToPlaylistVisible = true"
+      @similar="onActionSimilar"
       @share="onActionShare"
       @detail="onOpenSongDetail"
       @download="onActionDownload"
@@ -198,7 +209,8 @@
 <script setup lang="ts">
 import type { PlaylistItem, Song } from '@/types/music'
 import type { SongTagItem } from '@/types/songTag'
-import { addSongToFavorite, fetchSongs, getFavoriteList, getPlaylistInfo, getRecommendList, getSongCommentCount, getSongDetail, getSongShareCount, removeSongFromFavorite, resolveShareToken } from '@/api/music'
+import type { RankType } from '@/api/music'
+import { addSongToFavorite, fetchSongs, getDailyRecommend, getFavoriteList, getPlaylistInfo, getRankList, getRecommendList, getSimilarSongs, getSongCommentCount, getSongDetail, getSongShareCount, removeSongFromFavorite, resolveShareToken } from '@/api/music'
 import { getSongTags } from '@/api/song-tag'
 import { ensureAutoToken } from '@/api/user'
 import { PlaylistSource } from '@/constants/playlist'
@@ -219,9 +231,10 @@ import { useUserProfileStore } from '@/stores/userProfile'
 import { LOGIN_RETURN_OWNER_KEY } from '@/constants/auth'
 import { PLAYER_RETURN_TAB_KEY, SETTINGS_RETURN_KEY } from '@/constants/player-ui'
 import { downloadSong } from '@/utils/download'
+import { shareLyricCard } from '@/utils/lyric-card'
 import { shareSong } from '@/utils/share'
-import { play } from '@/services/audio-player'
-import { computed, onMounted, ref, watch } from 'vue'
+import { play, next, prev, seek } from '@/services/audio-player'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import DiscoverPanel from '@/components/discover/DiscoverPanel.vue'
 import ListeningModeSidebar from '@/components/player/ListeningModeSidebar.vue'
@@ -235,11 +248,13 @@ import SongCommentPopup from '@/components/player/SongCommentPopup.vue'
 import PlaylistDetailDrawer from '@/components/playlist/PlaylistDetailDrawer.vue'
 import ContactAdminSheet from '@/components/settings/ContactAdminSheet.vue'
 import CreatePlaylistPopup from '@/components/playlist/CreatePlaylistPopup.vue'
+import ImportPlaylistPopup from '@/components/playlist/ImportPlaylistPopup.vue'
 import SongActionSheet from '@/components/playlist/SongActionSheet.vue'
 import SongDetailPopup from '@/components/player/SongDetailPopup.vue'
 import SongTagPopup from '@/components/playlist/SongTagPopup.vue'
 import AddToPlaylistSheet from '@/components/playlist/AddToPlaylistSheet.vue'
 import OwnerPanel from '@/components/owner/OwnerPanel.vue'
+import ListenReportPopup from '@/components/owner/ListenReportPopup.vue'
 import WelfarePanel from '@/components/welfare/WelfarePanel.vue'
 import WishPanel from '@/components/wish/WishPanel.vue'
 import WelcomeVipDialog from '@/components/common/WelcomeVipDialog.vue'
@@ -334,6 +349,9 @@ const songActionFromQueue = ref(false)
 /** 歌曲详细弹框 */
 const songDetailVisible = ref(false)
 const songDetail = ref<Song | null>(null)
+/** 听歌画像 / 导入网易云歌单弹层 */
+const reportVisible = ref(false)
+const importVisible = ref(false)
 
 /** 从歌曲更多操作打开详细页：收起操作面板，展示详情 */
 function onOpenSongDetail() {
@@ -498,6 +516,42 @@ const layoutSwipeHandlers = {
 }
 const { togglePlayback } = usePlaybackControl()
 
+/** 桌面快捷键：空格播放/暂停、←/→ 快退快进、↑/↓ 切歌 */
+const KEYBOARD_SEEK_STEP = 5
+
+function onKeydown(event: KeyboardEvent) {
+  if (event.metaKey || event.ctrlKey || event.altKey)
+    return
+  const target = event.target as HTMLElement | null
+  // 输入框 / 可编辑区域内的按键交给控件本身
+  if (target && (target.isContentEditable || /^(?:INPUT|TEXTAREA|SELECT)$/.test(target.tagName)))
+    return
+  if (!player.currentSong)
+    return
+  switch (event.code) {
+    case 'Space':
+      event.preventDefault()
+      void togglePlayback()
+      break
+    case 'ArrowLeft':
+      event.preventDefault()
+      seek(Math.max(0, player.currentTime - KEYBOARD_SEEK_STEP))
+      break
+    case 'ArrowRight':
+      event.preventDefault()
+      seek(player.currentTime + KEYBOARD_SEEK_STEP)
+      break
+    case 'ArrowUp':
+      event.preventDefault()
+      void prev()
+      break
+    case 'ArrowDown':
+      event.preventDefault()
+      void next()
+      break
+  }
+}
+
 /** 打开歌曲标签管理页（仅管理员可见入口，接口侧仍有权限校验） */
 function openAdminSongTags() {
   leaveSettingsFor('/admin/song-tags')
@@ -653,6 +707,121 @@ async function onSelectMode(mode: string) {
   }
 }
 
+/** 每日推荐：按收藏 / 历史 / 标签生成，整份加入队列并从第一首开始播放 */
+const dailyLoading = ref(false)
+async function onOpenDaily() {
+  if (dailyLoading.value)
+    return
+  dailyLoading.value = true
+  try {
+    const songs = await getDailyRecommend()
+    if (!songs.length) {
+      showToast('暂时没有推荐歌曲')
+      return
+    }
+    player.setQueueSource({ type: 'list', label: '每日推荐' })
+    await play(songs[0], songs)
+  } catch {
+    showToast('获取每日推荐失败，请重试')
+  } finally {
+    dailyLoading.value = false
+  }
+}
+
+/** 排行榜名称：用于抽屉标题与队列来源 */
+const RANK_LABELS: Record<RankType, string> = { week: '周榜', new: '新歌榜', rising: '飙升榜' }
+const rankLoading = ref(false)
+
+/** 排行榜：按歌单上下文打开抽屉，播放逻辑与普通歌单一致 */
+async function onOpenRank(type: RankType) {
+  if (rankLoading.value)
+    return
+  rankLoading.value = true
+  try {
+    const songs = await getRankList(type)
+    if (!songs.length) {
+      showToast('榜单暂时没有数据')
+      return
+    }
+    openContext({
+      playlist: {
+        id: `rank-${type}`,
+        name: RANK_LABELS[type],
+        pic: songs[0]?.pic ?? '',
+        count: songs.length,
+        // rank 不在已定义的歌单来源里，抽屉会隐藏编辑 / 删除等操作
+        source: 'rank',
+      },
+      songs,
+    })
+    drawerRef.value?.open()
+  } catch {
+    showToast('获取榜单失败，请重试')
+  } finally {
+    rankLoading.value = false
+  }
+}
+
+// ========== 相似电台 ==========
+/** 相似电台请求中：避免重复点击发起多次请求 */
+const similarLoading = ref(false)
+
+/**
+ * 以某首歌为种子开启相似电台：队首是种子歌曲，其后是本地相似歌曲。
+ * 队列快播完时 player 会按当前歌曲继续拉相似歌曲，实现无限续歌。
+ */
+async function startSimilarRadio(song: Song) {
+  if (similarLoading.value)
+    return
+  similarLoading.value = true
+  try {
+    // 搜索结果尚未入库：先注册拿到真实歌曲 id，否则查不到相似歌曲
+    let seed = song
+    if (isPendingSearchSong(seed)) {
+      const realSong = await resolveSearchSong(seed)
+      if (!realSong)
+        return
+      seed = realSong
+    }
+    const similar = await getSimilarSongs(seed.id, 30)
+    const list = [seed, ...similar.filter(item => item.id !== seed.id)]
+    if (list.length <= 1) {
+      showToast('暂时没有相似歌曲')
+      return
+    }
+    player.setQueueSource({ type: 'list', label: '相似电台', radio: true })
+    await play(seed, list)
+  } catch {
+    // 失败原因由请求层统一提示
+  } finally {
+    similarLoading.value = false
+  }
+}
+
+/** 歌曲操作面板「相似歌曲」：以该歌曲开启相似电台 */
+function onActionSimilar() {
+  const song = actionSong.value
+  songActionVisible.value = false
+  if (song)
+    void startSimilarRadio(song)
+}
+
+/** 播放列表快捷行「相似电台」：以当前播放歌曲为种子 */
+function onStartSimilarRadio() {
+  const song = player.currentSong
+  if (!song) {
+    showToast('还没有播放中的歌曲')
+    return
+  }
+  queueVisible.value = false
+  void startSimilarRadio(song)
+}
+
+/** 导入完成：刷新「我的」页歌单列表，新歌单立即出现 */
+function onPlaylistImported() {
+  fetchUserPlaylists()
+}
+
 // ========== 歌单抽屉打开 ==========
 function onOpenFavorite() {
   openFavoriteContext()
@@ -772,6 +941,17 @@ async function onShareSong(song: Song | null | undefined) {
   const count = await shareSong(song)
   if (typeof count === 'number')
     shareCounts.value[String(song.id)] = count
+}
+
+/** 生成当前歌曲的歌词卡片：关闭队列弹层后按当前播放进度截取歌词 */
+function onShareLyricCard() {
+  const song = player.currentSong
+  if (!song) {
+    showToast('还没有播放中的歌曲')
+    return
+  }
+  queueVisible.value = false
+  void shareLyricCard(song, player.currentTime)
 }
 
 /** 打开评论弹层 */
@@ -963,6 +1143,11 @@ onMounted(async () => {
   refreshOwnerData()
   fetchDiscoverPlaylists()
   handleShareLink()
+  window.addEventListener('keydown', onKeydown)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', onKeydown)
 })
 
 /** 处理分享链接：/song/<token> 播放单曲；/playlist/<token> 打开歌单（可收藏） */

@@ -12,6 +12,34 @@
       <AppIcon v-if="keyword" name="x-circle-fill" size="16" class="search-clear" @click="keyword = ''" />
     </div>
 
+    <div v-if="!keyword.trim()" class="daily-card" @click="emit('openDaily')">
+      <div class="daily-icon">
+        <AppIcon name="sparkle" size="22" />
+      </div>
+      <div class="daily-text">
+        <p class="daily-title">
+          每日推荐
+        </p>
+        <p class="daily-sub">
+          根据收藏与播放记录生成，每天更新
+        </p>
+      </div>
+      <AppIcon name="caret-right" size="16" class="daily-arrow" />
+    </div>
+
+    <div v-if="!keyword.trim()" class="rank-row">
+      <button
+        v-for="rank in RANKS"
+        :key="rank.type"
+        type="button"
+        class="rank-chip"
+        @click="emit('openRank', rank.type)"
+      >
+        <AppIcon name="fire" :size="14" />
+        <span>{{ rank.label }}</span>
+      </button>
+    </div>
+
     <div v-if="displayItems.length" class="playlist-grid">
       <div
         v-for="item in displayItems"
@@ -35,9 +63,18 @@
 
 <script setup lang="ts">
 import type { PlaylistItem } from '@/types/music'
+import type { RankType } from '@/api/music'
+import AppIcon from '@/components/common/AppIcon.vue'
 import PlaylistCard from '@/components/playlist/PlaylistCard.vue'
 import { searchPlaylists } from '@/api/music'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+
+/** 排行榜入口：顺序即展示顺序 */
+const RANKS: Array<{ type: RankType, label: string }> = [
+  { type: 'week', label: '周榜' },
+  { type: 'new', label: '新歌榜' },
+  { type: 'rising', label: '飙升榜' },
+]
 
 const props = defineProps<{
   items: PlaylistItem[]
@@ -48,6 +85,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'open', item: PlaylistItem): void
+  (e: 'openDaily'): void
+  (e: 'openRank', type: RankType): void
 }>()
 
 const keyword = ref('')
@@ -147,6 +186,77 @@ onBeforeUnmount(() => {
     flex-shrink: 0;
     opacity: 0.5;
     cursor: pointer;
+  }
+}
+
+.daily-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.2), rgba(128, 128, 128, 0.12));
+  cursor: pointer;
+
+  .daily-icon {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.18);
+  }
+
+  .daily-text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .daily-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 21px;
+  }
+
+  .daily-sub {
+    margin: 2px 0 0;
+    font-size: 12px;
+    line-height: 17px;
+    opacity: 0.6;
+  }
+
+  .daily-arrow {
+    flex-shrink: 0;
+    opacity: 0.5;
+  }
+}
+
+.rank-row {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+
+  .rank-chip {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 40px;
+    border: none;
+    border-radius: 12px;
+    font-size: 13px;
+    color: inherit;
+    background: rgba(128, 128, 128, 0.14);
+    cursor: pointer;
+
+    &:active {
+      background: rgba(128, 128, 128, 0.22);
+    }
   }
 }
 

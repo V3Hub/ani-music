@@ -4,13 +4,13 @@
 import type { PlaybackSource, PlaybackSourceOption } from '@/constants/player-ui'
 import { obfuscateSourceLabel, registerPlaybackSources } from '@/constants/player-ui'
 import { getSongSources } from '@/api/song-source'
-import { pause } from '@/services/audio-player'
+import { pause, setStopAfterTrack } from '@/services/audio-player'
 import { computed, onUnmounted, ref } from 'vue'
 
 const SLEEP_STORAGE_KEY = 'ani-music:sleep-minutes'
 const SOURCE_STORAGE_KEY = 'ani-music:playback-source'
-/** 定时关闭预设选项（分钟数；0 表示关闭） */
-export const SLEEP_OPTIONS = [0, 10, 20, 30, 60, 90]
+/** 定时关闭预设选项（分钟数；0 = 关闭，-2 = 播完本曲） */
+export const SLEEP_OPTIONS = [0, 10, 20, 30, 60, 90, -2]
 export const SLEEP_LABELS = ['关闭', '10 分钟', '20 分钟', '30 分钟', '60 分钟', '90 分钟', '自定义']
 
 /** 读取本地保存的播放源，为空或非法时回退到 netease */
@@ -82,6 +82,8 @@ export function usePlaybackSource() {
 
   /** 定时关闭当前状态标签 */
   const sleepLabel = computed(() => {
+    if (sleepMinutes.value === -2)
+      return '播完本曲后停止'
     if (sleepMinutes.value === 0)
       return '关闭'
     if (sleepMinutes.value === -1)
@@ -139,6 +141,8 @@ export function usePlaybackSource() {
     sleepMinutes.value = minutes
     localStorage.setItem(SLEEP_STORAGE_KEY, String(minutes))
 
+    // 播完本曲：交给播放服务在 ended 时停止，不需要倒计时
+    setStopAfterTrack(minutes === -2)
     if (minutes <= 0)
       return
 

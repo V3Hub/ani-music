@@ -32,6 +32,20 @@
           <span>分享</span>
         </div>
 
+        <div class="quick-item" @click="emit('lyricCard')">
+          <div class="quick-circle">
+            <AppIcon name="image" size="22" />
+          </div>
+          <span>歌词卡片</span>
+        </div>
+
+        <div class="quick-item" @click="emit('similarRadio')">
+          <div class="quick-circle">
+            <AppIcon name="lightning" size="22" />
+          </div>
+          <span>相似电台</span>
+        </div>
+
         <div class="quick-item" @click="emit('download')">
           <div class="quick-circle">
             <AppIcon name="download-simple" :size="22" />
@@ -161,6 +175,8 @@ defineProps<{
 const emit = defineEmits<{
   (e: 'togglePlayMode'): void
   (e: 'share'): void
+  (e: 'lyricCard'): void
+  (e: 'similarRadio'): void
   (e: 'download'): void
   (e: 'openDetail'): void
   (e: 'removeSong', index: number): void

@@ -226,7 +226,7 @@
             :class="{ 'is-active': opt === sleepMinutes }"
             @click="onPickSleep(opt)"
           >
-            {{ opt === 0 ? '关闭' : `${opt} 分钟后停止` }}
+            {{ sleepOptionLabel(opt) }}
           </button>
         </div>
       </div>
@@ -312,6 +312,15 @@ async function onDownloadApp() {
 const visible = defineModel<boolean>('visible', { required: true })
 const pickerVisible = defineModel<boolean>('pickerVisible', { required: true })
 const sleepVisible = defineModel<boolean>('sleepVisible', { required: true, default: () => false })
+
+/** 定时关闭选项文案：-2 表示播完本曲 */
+function sleepOptionLabel(minutes: number) {
+  if (minutes === 0)
+    return '关闭'
+  if (minutes === -2)
+    return '播完本曲后停止'
+  return `${minutes} 分钟后停止`
+}
 
 /** 「关于」入口的更新角标：当前版本与上次查看的版本不一致时显示 */
 const LAST_SEEN_VERSION_KEY = 'ani.last_seen_version'
