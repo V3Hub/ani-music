@@ -7,7 +7,7 @@
 import type { Song } from '@/types/music'
 import { fetchLyric } from '@/services/lyric-cache'
 import { deriveBackgroundColor } from '@/services/theme-color'
-import { showLoadingToast, showToast } from 'vant'
+import { showToast } from 'vant'
 
 const CARD_WIDTH = 1080
 const CARD_HEIGHT = 1440
@@ -202,70 +202,66 @@ async function renderCard(song: Song, currentTime: number): Promise<HTMLCanvasEl
   return canvas
 }
 
-function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    try {
-      canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('导出图片失败')), 'image/png')
-    } catch (err) {
-      reject(err)
-    }
-  })
-}
-
 function fileNameOf(song: Song) {
   const raw = `${song.title || '歌词卡片'}${song.singer ? ` - ${song.singer}` : ''}`
   return `${raw.replace(/[\\/:*?"<>|]/g, '_').trim() || 'lyric-card'}.png`
 }
 
-/** 优先调起系统分享，不支持或失败时下载到本地 */
-async function saveOrShare(blob: Blob, song: Song) {
-  const file = new File([blob], fileNameOf(song), { type: 'image/png' })
+/** 生成结果：dataURL 直接用于预览，文件名带歌曲信息 */
+export interface LyricCardResult {
+  dataUrl: string
+  filename: string
+}
+
+/** dataURL 转 Blob：系统分享需要 File/Blob */
+function dataUrlToBlob(dataUrl: string): Blob {
+  const [meta, base64] = dataUrl.split(',')
+  const mime = /:(.*?);/.exec(meta)?.[1] || 'image/png'
+  const binary = atob(base64)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++)
+    bytes[i] = binary.charCodeAt(i)
+  return new Blob([bytes], { type: mime })
+}
+
+/**
+ * 生成歌词卡片图片。
+ * 列表接口不带歌词，这里先补全歌词再绘制，返回可直接预览的 dataURL。
+ */
+export async function buildLyricCard(song: Song, currentTime = 0): Promise<LyricCardResult> {
+  if (!song.lyricList?.length)
+    await fetchLyric(song).catch(() => [])
+  const canvas = await renderCard(song, currentTime)
+  return { dataUrl: canvas.toDataURL('image/png'), filename: fileNameOf(song) }
+}
+
+/** 保存到本地：用 dataURL 直接触发下载，不依赖 blob URL 生命周期 */
+export function saveLyricCard(result: LyricCardResult) {
+  const link = document.createElement('a')
+  link.href = result.dataUrl
+  link.download = result.filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  showToast('歌词卡片已保存')
+}
+
+/** 调起系统分享；不支持或失败返回 false，由调用方决定是否改为保存 */
+export async function shareLyricCardFile(result: LyricCardResult, song: Song): Promise<boolean> {
   const nav = navigator as Navigator & {
     canShare?: (data: { files: File[] }) => boolean
     share?: (data: { files: File[], title?: string, text?: string }) => Promise<void>
   }
-
-  if (typeof nav.share === 'function' && nav.canShare?.({ files: [file] })) {
-    try {
-      await nav.share({ files: [file], title: song.title, text: `${song.title}${song.singer ? ` - ${song.singer}` : ''}` })
-      return
-    } catch (err) {
-      // 用户主动取消就不再下载，其他失败继续走下载
-      if (err instanceof Error && err.name === 'AbortError')
-        return
-    }
-  }
-
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = file.name
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  // 立即释放会让部分浏览器取消下载，延迟回收
-  setTimeout(() => URL.revokeObjectURL(url), 4000)
-  showToast('歌词卡片已保存')
-}
-
-/** 生成并分享当前歌曲的歌词卡片 */
-export async function shareLyricCard(song: Song | null | undefined, currentTime = 0) {
-  if (!song?.id) {
-    showToast('还没有播放中的歌曲')
-    return
-  }
-  const toast = showLoadingToast({ message: '生成歌词卡片…', forbidClick: true, duration: 0 })
+  if (typeof nav.share !== 'function')
+    return false
+  const file = new File([dataUrlToBlob(result.dataUrl)], result.filename, { type: 'image/png' })
+  if (nav.canShare && !nav.canShare({ files: [file] }))
+    return false
   try {
-    // 列表接口不带歌词，卡片需要先补全
-    if (!song.lyricList?.length)
-      await fetchLyric(song).catch(() => [])
-    const canvas = await renderCard(song, currentTime)
-    const blob = await canvasToBlob(canvas)
-    toast.close()
-    await saveOrShare(blob, song)
+    await nav.share({ files: [file], title: song.title, text: `${song.title}${song.singer ? ` - ${song.singer}` : ''}` })
+    return true
   } catch (err) {
-    toast.close()
-    console.warn('[lyric-card] 生成失败', err)
-    showToast('歌词卡片生成失败，请稍后重试')
+    // 用户主动取消视为已完成，其他失败交给调用方回退
+    return err instanceof Error && err.name === 'AbortError'
   }
 }

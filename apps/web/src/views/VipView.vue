@@ -83,7 +83,42 @@ const BENEFITS = [
   {
     icon: 'crown-simple-fill',
     title: '永久 VIP 徽章',
-    desc: '在评论、心愿墙与个人主页展示专属会员标识，一眼区分',
+    desc: '评论、心愿墙与个人主页展示专属徽章，昵称金色高亮，一眼区分',
+  },
+  {
+    icon: 'heart',
+    title: '收藏与历史上限提升',
+    desc: 'VIP 各保留 500 首、SVIP 1000 首（普通用户 100 首）',
+  },
+  {
+    icon: 'sparkle',
+    title: '每日推荐加量',
+    desc: 'VIP 每日推荐 50 首、SVIP 80 首，按口味当天固定',
+  },
+  {
+    icon: 'chart-bar',
+    title: '听歌画像与相似电台',
+    desc: '聚合常听歌手、曲风分布与标签；按相似歌曲无限续播，会员专属',
+  },
+  {
+    icon: 'link-simple',
+    title: '一键导入网易云歌单',
+    desc: '粘贴歌单链接自动建单，老歌单一次性搬过来',
+  },
+  {
+    icon: 'clock',
+    title: '年度听歌报告',
+    desc: '全年播放次数、月度分布与最常听歌曲，按年回顾',
+  },
+  {
+    icon: 'paint-brush',
+    title: '专属播放皮肤',
+    desc: '极光、日落、深林三套播放页氛围皮肤，会员专属可选',
+  },
+  {
+    icon: 'flower-lotus',
+    title: '心愿墙优先展示',
+    desc: '会员心愿在心愿墙优先排序，更容易被大家看到',
   },
   {
     icon: 'vinyl-record',

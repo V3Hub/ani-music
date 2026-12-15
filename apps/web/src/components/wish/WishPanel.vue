@@ -70,7 +70,7 @@
               <p class="top-content">
                 {{ wish.content }}
               </p>
-              <span class="wish-user clickable" @click.stop="openUserProfile(wish.userId)">
+              <span class="wish-user clickable" :class="{ 'is-vip': wish.vipLevel }" @click.stop="openUserProfile(wish.userId)">
                 {{ wishUserName(wish.userId, wish.nickname) }}
                 <VipBadge :level="wish.vipLevel" small />
                 <i v-if="wish.mine" class="mine-inline">我的</i>
@@ -117,7 +117,7 @@
               </p>
               <div class="wish-meta">
                 <img class="avatar clickable" :src="wishAvatarUrl(currentWish.userId, currentWish.avatar)" alt="" @click.stop="openUserProfile(currentWish.userId)">
-                <span class="wish-user clickable" @click.stop="openUserProfile(currentWish.userId)">
+                <span class="wish-user clickable" :class="{ 'is-vip': currentWish.vipLevel }" @click.stop="openUserProfile(currentWish.userId)">
                   {{ wishUserName(currentWish.userId, currentWish.nickname) }}
                   <VipBadge :level="currentWish.vipLevel" small />
                 </span>
@@ -782,6 +782,13 @@ onBeforeUnmount(pauseRotate)
 
   &.clickable {
     cursor: pointer;
+  }
+
+  /* 会员昵称金色高亮：心愿墙里一眼区分 VIP */
+  &.is-vip {
+    color: #f2c97d;
+    font-weight: 600;
+    opacity: 1;
   }
 }
 

@@ -1,6 +1,6 @@
 import { requireActiveUser, requireAdmin } from './auth'
-import { MAX_PLAYLIST_COUNT } from './config'
-import { mapSongRow, trimOldestIfFull } from './db'
+import { getVipTier, MAX_PLAYLIST_COUNT } from './config'
+import { getUserVipLevel, mapSongRow, trimOldestIfFull } from './db'
 import { jsonResp } from './http'
 import { decodeId, encodeId, ID_KIND } from './id'
 import { getEnabledSourceKeys } from './source'
@@ -53,8 +53,9 @@ export async function handleAddFavorite(request, env) {
     )
       .bind(userId)
       .first()
-    // 超限先淘汰最早收藏
-    await trimOldestIfFull(DB, 'user_favorite', userId, stat.total)
+    // 超限先淘汰最早收藏（上限按 VIP 等级区分）
+    const { listLimit } = getVipTier(await getUserVipLevel(DB, userId))
+    await trimOldestIfFull(DB, 'user_favorite', userId, stat.total, listLimit)
     await DB.prepare(
       `
       INSERT INTO user_favorite (user_id, song_id, sort)
@@ -516,6 +517,9 @@ export async function handleImportNeteasePlaylist(request, env) {
   if (!listId)
     return jsonResp({ code: 400, msg: '请粘贴网易云歌单链接' })
   const DB = env.DB
+  // 会员专属：歌单导入只对 VIP 开放
+  if ((await getUserVipLevel(DB, userId)) <= 0)
+    return jsonResp({ code: 403, msg: '歌单导入为会员功能' }, 403)
 
   let detail: any = null
   try {

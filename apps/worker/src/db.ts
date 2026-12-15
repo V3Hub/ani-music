@@ -39,10 +39,27 @@ export function mapSongRow(item: any, options: MapSongRowOptions = {}) {
  * @param {'user_play_record'|'user_favorite'} table 内部固定表名
  * @param {number} userId 用户 id
  * @param {number} total 当前条数
+ * @param {number} [limit] 该用户的上限（按 VIP 等级传入），默认普通用户上限
  */
-export async function trimOldestIfFull(DB, table, userId, total) {
-  if (total < MAX_PLAYLIST_COUNT) return
+export async function trimOldestIfFull(DB, table, userId, total, limit = MAX_PLAYLIST_COUNT) {
+  if (total < limit) return
   await DB.prepare(`DELETE FROM ${table} WHERE user_id = ? ORDER BY sort ASC LIMIT 1`).bind(userId).run()
+}
+
+/** VIP 等级缓存：isolate 内存 60 秒，避免收藏 / 历史每次写入都查一次 users */
+const vipLevelCache = new Map<number, { level: number, expireAt: number }>()
+const VIP_LEVEL_CACHE_TTL = 60 * 1000
+
+/** 读取用户 VIP 等级：用于容量与推荐条数分层，查不到按普通用户处理 */
+export async function getUserVipLevel(DB, userId) {
+  const id = Number(userId)
+  if (!id) return 0
+  const cached = vipLevelCache.get(id)
+  if (cached && cached.expireAt > Date.now()) return cached.level
+  const row = await DB.prepare('SELECT vip_level FROM users WHERE id = ?').bind(id).first()
+  const level = Number(row?.vip_level) || 0
+  vipLevelCache.set(id, { level, expireAt: Date.now() + VIP_LEVEL_CACHE_TTL })
+  return level
 }
 
 /**

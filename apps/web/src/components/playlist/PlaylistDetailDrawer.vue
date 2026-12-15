@@ -226,7 +226,10 @@ watch(() => props.activePlaylist?.id, (id) => {
 function open() {
   visible.value = true
 }
-defineExpose({ open })
+function close() {
+  visible.value = false
+}
+defineExpose({ open, close })
 
 function onPlaylistAction(val: string) {
   playlistActionVisible.value = false

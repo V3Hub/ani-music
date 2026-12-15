@@ -71,10 +71,11 @@ export async function getRecommendList(mode = 'default', excludeIds: Array<numbe
 /**
  * 每日推荐 / 私人电台：按收藏、播放历史与歌曲标签生成。
  * 后端用当天日期做种子，同一天内多次请求顺序一致，跨天自动换一批。
+ * 不传 limit 时由后端按会员等级给满（普通 30 / VIP 50 / SVIP 80）。
  */
-export async function getDailyRecommend(limit = 30): Promise<Song[]> {
+export async function getDailyRecommend(limit?: number): Promise<Song[]> {
   const data = await request.get<Song[]>('/api/recommend/daily', {
-    params: { limit, _t: Date.now() },
+    params: { ...(limit ? { limit } : {}), _t: Date.now() },
   })
   return attachLyrics(data || [])
 }
@@ -115,6 +116,30 @@ export interface ListenReport {
 
 export async function getListenReport(): Promise<ListenReport> {
   return request.get<ListenReport>('/api/user/listen-report')
+}
+
+/** 年度报告：来自按天聚合的播放统计（表按天累计，无需明细流水） */
+export interface YearReport {
+  year: number
+  /** 全年总播放次数 */
+  totalPlays: number
+  /** 听过的不同歌曲数 */
+  songCount: number
+  /** 有播放的天数 */
+  activeDays: number
+  /** 当年新增收藏数 */
+  favoriteCount: number
+  topSongs: Array<{ id: string, title: string, artist: string, cover: string, plays: number }>
+  topArtists: Array<{ name: string, plays: number }>
+  topGenres: Array<{ name: string, plays: number, percent: number }>
+  /** 12 个月的播放次数，索引 0 为 1 月 */
+  months: Array<{ month: number, plays: number }>
+}
+
+export async function getYearReport(year?: number): Promise<YearReport> {
+  return request.get<YearReport>('/api/user/year-report', {
+    params: year ? { year } : undefined,
+  })
 }
 
 // ==================== 收藏 ====================

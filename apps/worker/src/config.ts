@@ -27,6 +27,22 @@ export const headers = {
 /** 最近播放 / 收藏 / 歌单的最大保存条数 */
 export const MAX_PLAYLIST_COUNT = 100
 
+/**
+ * 会员等级权益：索引即等级档位（0 普通用户 / 1 VIP / 2 及以上 SVIP）。
+ * 等级越高，收藏与历史上限、每日推荐条数越多。
+ */
+const VIP_TIERS = [
+  { listLimit: MAX_PLAYLIST_COUNT, dailyLimit: 30 },
+  { listLimit: 500, dailyLimit: 50 },
+  { listLimit: 1000, dailyLimit: 80 },
+]
+
+/** 按 VIP 等级取权益档位：3 级以上与 SVIP 同档 */
+export function getVipTier(level?: number | null) {
+  const lv = Math.min(Math.max(Math.floor(Number(level) || 0), 0), VIP_TIERS.length - 1)
+  return VIP_TIERS[lv]
+}
+
 /** 热点榜缓存默认有效期（秒）。wrangler.toml [vars].HOT_CACHE_TTL 可覆盖；范围约束见 getHotCacheTtl */
 export const DEFAULT_HOT_CACHE_TTL = 300
 

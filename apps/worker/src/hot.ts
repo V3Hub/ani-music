@@ -1,8 +1,8 @@
 import { requireActiveUser } from './auth'
-import { getHotCacheTtl } from './config'
-import { mapSongRow, trimOldestIfFull } from './db'
+import { getHotCacheTtl, getVipTier } from './config'
+import { getUserVipLevel, mapSongRow, trimOldestIfFull } from './db'
 import { jsonResp } from './http'
-import { decodeId, decodeIdList, ID_KIND } from './id'
+import { decodeId, decodeIdList, encodeId, ID_KIND } from './id'
 import { getEnabledSourceKeys } from './source'
 
 export const HOT_MODE_PROFILES = {
@@ -191,7 +191,11 @@ export async function handleGetDailyRecommend(request, env) {
   const DB = env.DB
   const url = new URL(request.url)
   const rawLimit = Number(url.searchParams.get('limit'))
-  const limit = Math.min(Math.max(Number.isFinite(rawLimit) ? rawLimit : 30, 10), 50)
+  // 每日推荐条数按会员等级放开：默认按当前档位给满，显式传参也不超过本档上限
+  const tier = getVipTier(await getUserVipLevel(DB, userId))
+  const limit = Number.isFinite(rawLimit)
+    ? Math.min(Math.max(rawLimit, 10), tier.dailyLimit)
+    : tier.dailyLimit
 
   // 候选池：按近 7 天热度取前 600 首，冷启动时也有内容
   const { results } = await DB.prepare(
@@ -503,8 +507,9 @@ export async function handleAddRecentPlay(request, env) {
     )
       .bind(userId)
       .first()
-    // 超限先淘汰最早一条，再写入
-    await trimOldestIfFull(DB, 'user_play_record', userId, stat.total)
+    // 超限先淘汰最早一条，再写入（上限按 VIP 等级区分）
+    const { listLimit } = getVipTier(await getUserVipLevel(DB, userId))
+    await trimOldestIfFull(DB, 'user_play_record', userId, stat.total, listLimit)
     await DB.prepare(
       `
       INSERT INTO user_play_record (user_id, song_id, sort)
@@ -515,6 +520,16 @@ export async function handleAddRecentPlay(request, env) {
     )
       .bind(userId, songId, stat.maxIdx + 1)
       .run()
+    // 年度报告：按天聚合播放次数（表未建时静默跳过，不影响播放记录写入）
+    try {
+      await DB.prepare(
+        `INSERT INTO user_play_daily (user_id, song_id, play_date, plays)
+         VALUES (?, ?, DATE('now'), 1)
+         ON CONFLICT(user_id, song_id, play_date) DO UPDATE SET plays = plays + 1`,
+      )
+        .bind(userId, songId)
+        .run()
+    } catch { /* 年度统计失败不影响播放 */ }
   } catch {
     return jsonResp({ code: 500, msg: '操作失败，请稍后重试' })
   }
@@ -573,6 +588,9 @@ export async function handleGetListenReport(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)
   if (errResp) return errResp
   const DB = env.DB
+  // 会员专属：听歌画像只对 VIP 开放
+  if ((await getUserVipLevel(DB, userId)) <= 0)
+    return jsonResp({ code: 403, msg: '听歌画像为会员功能' }, 403)
 
   const [favRes, playRes, tagRes] = await Promise.all([
     DB.prepare(
@@ -670,13 +688,16 @@ export async function handleGetListenReport(request, env) {
  *  - 播放源已禁用的歌曲保留返回并置灰，由前端跳过
  */
 export async function handleGetSimilarSongs(request, env) {
-  const { errResp } = await requireActiveUser(request, env)
+  const { userId, errResp } = await requireActiveUser(request, env)
   if (errResp) return errResp
   const DB = env.DB
   const url = new URL(request.url)
   const songId = decodeId(ID_KIND.song, url.searchParams.get('id'))
   if (!songId)
     return jsonResp({ code: 400, msg: '缺少歌曲id' })
+  // 会员专属：相似电台（含自动续歌）只对 VIP 开放
+  if ((await getUserVipLevel(DB, userId)) <= 0)
+    return jsonResp({ code: 403, msg: '相似电台为会员功能' }, 403)
   const rawLimit = Number(url.searchParams.get('limit'))
   const limit = Math.min(Math.max(Number.isFinite(rawLimit) ? rawLimit : 20, 5), 50)
 
@@ -727,4 +748,116 @@ export async function handleGetSimilarSongs(request, env) {
     mapSongRow(row, { unavailable: !enabledSources.has(String(row.source || '')) }),
   )
   return jsonResp({ code: 200, msg: '请求成功', data })
+}
+
+/**
+ * 年度报告 GET /api/user/year-report?year=2026
+ *
+ * 轻量方案：只依赖按天聚合的 user_play_daily（播放记录写入时顺带累计），
+ * 不存明细流水也能给出全年总播放、最常听歌曲 / 歌手 / 曲风、月度分布与活跃天数。
+ * 会员专属；表建立当天的播放开始累计。
+ */
+export async function handleGetYearReport(request, env) {
+  const { userId, errResp } = await requireActiveUser(request, env)
+  if (errResp) return errResp
+  const DB = env.DB
+  // 会员专属：年度报告只对 VIP 开放
+  if ((await getUserVipLevel(DB, userId)) <= 0)
+    return jsonResp({ code: 403, msg: '年度报告为会员功能' }, 403)
+
+  const url = new URL(request.url)
+  const nowYear = new Date().getUTCFullYear()
+  const rawYear = Number(url.searchParams.get('year'))
+  const year = Number.isFinite(rawYear) && rawYear >= 2000 && rawYear <= nowYear
+    ? Math.floor(rawYear)
+    : nowYear
+  const from = `${year}-01-01`
+  const to = `${year}-12-31`
+
+  const [sumRow, songRes, monthRes, favRow] = await Promise.all([
+    DB.prepare(
+      `
+      SELECT COALESCE(SUM(plays), 0) AS total_plays,
+             COUNT(DISTINCT song_id) AS song_count,
+             COUNT(DISTINCT play_date) AS active_days
+      FROM user_play_daily
+      WHERE user_id = ? AND play_date BETWEEN ? AND ?
+    `,
+    ).bind(userId, from, to).first(),
+    DB.prepare(
+      `
+      SELECT d.song_id, SUM(d.plays) AS plays,
+             s.title, s.artist, s.genre, s.cover_url, s.source
+      FROM user_play_daily d
+      LEFT JOIN songs s ON s.id = d.song_id
+      WHERE d.user_id = ? AND d.play_date BETWEEN ? AND ?
+      GROUP BY d.song_id
+      ORDER BY plays DESC
+      LIMIT 300
+    `,
+    ).bind(userId, from, to).all(),
+    DB.prepare(
+      `
+      SELECT SUBSTR(play_date, 6, 2) AS month, SUM(plays) AS plays
+      FROM user_play_daily
+      WHERE user_id = ? AND play_date BETWEEN ? AND ?
+      GROUP BY month
+    `,
+    ).bind(userId, from, to).all(),
+    DB.prepare(
+      `SELECT COUNT(*) AS total FROM user_favorite
+       WHERE user_id = ? AND create_time >= ? AND create_time < ?`,
+    ).bind(userId, from, `${year + 1}-01-01`).first(),
+  ])
+
+  const songRows = songRes.results || []
+  const artistScore = new Map<string, number>()
+  const genreScore = new Map<string, number>()
+  const bump = (map: Map<string, number>, key: string, delta: number) => {
+    map.set(key, (map.get(key) || 0) + delta)
+  }
+  for (const row of songRows) {
+    const plays = Number(row.plays) || 0
+    const artist = String(row.artist || '').trim()
+    if (artist)
+      bump(artistScore, artist, plays)
+    for (const genre of parseGenres(row.genre))
+      bump(genreScore, genre, plays)
+  }
+  const genreTotal = [...genreScore.values()].reduce((sum, value) => sum + value, 0)
+
+  // 月度分布补零：前端直接按 12 根柱子画图
+  const monthMap = new Map(
+    (monthRes.results || []).map(row => [String(row.month), Number(row.plays) || 0]),
+  )
+  const months = Array.from({ length: 12 }, (_, index) => ({
+    month: index + 1,
+    plays: monthMap.get(String(index + 1).padStart(2, '0')) || 0,
+  }))
+
+  return jsonResp({
+    code: 200,
+    msg: '请求成功',
+    data: {
+      year,
+      totalPlays: Number(sumRow?.total_plays) || 0,
+      songCount: Number(sumRow?.song_count) || 0,
+      activeDays: Number(sumRow?.active_days) || 0,
+      favoriteCount: Number(favRow?.total) || 0,
+      topSongs: songRows.slice(0, 10).map(row => ({
+        id: encodeId(ID_KIND.song, row.song_id),
+        title: row.title || '',
+        artist: row.artist || '',
+        cover: row.cover_url || '',
+        plays: Number(row.plays) || 0,
+      })),
+      topArtists: topEntries(artistScore, 6).map(([name, plays]) => ({ name, plays })),
+      topGenres: topEntries(genreScore, 4).map(([name, plays]) => ({
+        name,
+        plays,
+        percent: genreTotal ? Math.round((plays / genreTotal) * 100) : 0,
+      })),
+      months,
+    },
+  })
 }

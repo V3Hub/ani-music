@@ -43,7 +43,7 @@
           <div class="quick-circle">
             <AppIcon name="lightning" size="22" />
           </div>
-          <span>相似电台</span>
+          <span>相似电台<span class="quick-vip">VIP</span></span>
         </div>
 
         <div class="quick-item" @click="emit('download')">
@@ -401,6 +401,16 @@ function onTopbarClick() {
     height: 46px;
     border-radius: 50%;
     background: rgba(128, 128, 128, 0.18);
+  }
+
+  // 会员专属标记：跟在文字后面，小字不抢视觉
+  .quick-vip {
+    margin-left: 2px;
+    padding: 0 4px;
+    border-radius: 999px;
+    font-size: 8px;
+    color: #f2c97d;
+    border: 1px solid rgba(242, 201, 125, 0.4);
   }
 }
 

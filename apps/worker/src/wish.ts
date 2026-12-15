@@ -54,7 +54,7 @@ export function mapWishMessageRow(row, userId) {
   }
 }
 
-/** 心愿列表 GET /api/wish/list：仅最近 30 天，按点赞数倒序（前端自行取 Top3 + 其余轮动） */
+/** 心愿列表 GET /api/wish/list：仅最近 30 天，会员心愿靠前，同档按点赞数倒序（前端自行取 Top3 + 其余轮动） */
 export async function handleGetWishes(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)
   if (errResp) return errResp
@@ -68,7 +68,7 @@ export async function handleGetWishes(request, env) {
     FROM wish w
     LEFT JOIN users u ON u.id = w.user_id
     WHERE w.create_time >= DATETIME('now', '-${WISH_RECENT_DAYS} day')
-    ORDER BY w.like_count DESC, w.create_time DESC
+    ORDER BY (COALESCE(u.vip_level, 0) > 0) DESC, w.like_count DESC, w.create_time DESC
     LIMIT ?`,
   ).bind(userId, WISH_LIST_LIMIT).all()
   return jsonResp({

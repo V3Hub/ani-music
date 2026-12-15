@@ -43,6 +43,7 @@
         <div class="report-text">
           <p class="report-title">
             听歌画像
+            <span class="report-vip">VIP</span>
           </p>
           <p class="report-sub">
             常听歌手、曲风分布与标签
@@ -56,6 +57,7 @@
           <div class="create-btn" @click="emit('importPlaylist')">
             <AppIcon name="link-simple" />
             导入
+            <span class="btn-vip">VIP</span>
           </div>
           <div class="create-btn" @click="emit('createPlaylist')">
             <AppIcon name="plus" />
@@ -354,6 +356,18 @@ function coverOf(pic?: string) {
       line-height: 21px;
     }
 
+    // 会员专属标记：和徽章同色系，一眼看出需要会员
+    .report-vip {
+      margin-left: 6px;
+      padding: 1px 7px;
+      border: 1px solid rgba(242, 201, 125, 0.4);
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 500;
+      color: #f2c97d;
+      vertical-align: middle;
+    }
+
     .report-sub {
       margin: 2px 0 0;
       font-size: 12px;
@@ -386,6 +400,16 @@ function coverOf(pic?: string) {
       gap: 2px;
       font-size: 13px;
       cursor: pointer;
+    }
+
+    // 会员专属标记
+    .btn-vip {
+      margin-left: 2px;
+      padding: 0 4px;
+      border: 1px solid rgba(242, 201, 125, 0.4);
+      border-radius: 999px;
+      font-size: 9px;
+      color: #f2c97d;
     }
   }
 

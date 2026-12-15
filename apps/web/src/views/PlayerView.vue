@@ -1,5 +1,7 @@
 <template>
   <div class="player-layout" v-on="layoutSwipeHandlers">
+    <!-- 会员皮肤氛围层：舞台之上、前景工具栏之下，不吃点击 -->
+    <div v-if="skin.ambient" class="skin-ambient" :style="{ background: skin.ambient }" />
     <!-- 背景层：PlayerStage 独立一层，absolute 铺满整个屏幕含安全区 -->
     <ListeningModeSidebar
       :current-mode="currentMode"
@@ -58,8 +60,8 @@
         @open-login="router.push('/login')"
         @open-account="router.push('/account')"
         @open-vip="router.push('/vip')"
-        @open-report="reportVisible = true"
-        @import-playlist="importVisible = true"
+        @open-report="onOpenReport"
+        @import-playlist="onOpenImportPlaylist"
       />
 
       <DiscoverPanel
@@ -181,6 +183,12 @@
 
     <SongDetailPopup v-model:visible="songDetailVisible" :song="songDetail" />
 
+    <LyricCardPopup
+      v-model:visible="lyricCardVisible"
+      :song="player.currentSong"
+      :current-time="player.currentTime"
+    />
+
     <SongTagPopup
       v-model:visible="tagVisible"
       :song="tagSong"
@@ -225,13 +233,13 @@ import { PLAYER_TABS, usePlayerNavigation } from '@/composables/player/usePlayer
 import { isPendingSearchSong, resolveSearchSong } from '@/composables/player/useSongSearch'
 import { usePlaybackSource } from '@/composables/player/usePlaybackSource'
 import { useListenTimeStat } from '@/composables/useListenTimeStat'
+import { usePlayerSkin } from '@/composables/usePlayerSkin'
 import { usePlayerStore } from '@/stores/player'
 import { useUserStore } from '@/stores/user'
 import { useUserProfileStore } from '@/stores/userProfile'
 import { LOGIN_RETURN_OWNER_KEY } from '@/constants/auth'
 import { PLAYER_RETURN_TAB_KEY, SETTINGS_RETURN_KEY } from '@/constants/player-ui'
 import { downloadSong } from '@/utils/download'
-import { shareLyricCard } from '@/utils/lyric-card'
 import { shareSong } from '@/utils/share'
 import { play, next, prev, seek } from '@/services/audio-player'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -239,6 +247,7 @@ import { useRouter } from 'vue-router'
 import DiscoverPanel from '@/components/discover/DiscoverPanel.vue'
 import ListeningModeSidebar from '@/components/player/ListeningModeSidebar.vue'
 import PlaybackQueuePopup from '@/components/player/PlaybackQueuePopup.vue'
+import LyricCardPopup from '@/components/player/LyricCardPopup.vue'
 import PlayerBottomNav from '@/components/player/PlayerBottomNav.vue'
 import PlayerSettingsPopup from '@/components/player/PlayerSettingsPopup.vue'
 import PlayerStage from '@/components/player/PlayerStage.vue'
@@ -260,6 +269,8 @@ import WishPanel from '@/components/wish/WishPanel.vue'
 import WelcomeVipDialog from '@/components/common/WelcomeVipDialog.vue'
 
 const player = usePlayerStore()
+/** 播放页皮肤：仅影响背景氛围层 */
+const { skin } = usePlayerSkin()
 const router = useRouter()
 const userStore = useUserStore()
 const profileStore = useUserProfileStore()
@@ -349,9 +360,10 @@ const songActionFromQueue = ref(false)
 /** 歌曲详细弹框 */
 const songDetailVisible = ref(false)
 const songDetail = ref<Song | null>(null)
-/** 听歌画像 / 导入网易云歌单弹层 */
+/** 听歌画像 / 导入网易云歌单 / 歌词卡片弹层 */
 const reportVisible = ref(false)
 const importVisible = ref(false)
+const lyricCardVisible = ref(false)
 
 /** 从歌曲更多操作打开详细页：收起操作面板，展示详情 */
 function onOpenSongDetail() {
@@ -721,6 +733,8 @@ async function onOpenDaily() {
     }
     player.setQueueSource({ type: 'list', label: '每日推荐' })
     await play(songs[0], songs)
+    // 开播后直接回到播放页，不用再手动切 Tab
+    navigate(PLAYER_TABS.music)
   } catch {
     showToast('获取每日推荐失败，请重试')
   } finally {
@@ -732,34 +746,66 @@ async function onOpenDaily() {
 const RANK_LABELS: Record<RankType, string> = { week: '周榜', new: '新歌榜', rising: '飙升榜' }
 const rankLoading = ref(false)
 
-/** 排行榜：按歌单上下文打开抽屉，播放逻辑与普通歌单一致 */
+/**
+ * 排行榜：先打开弹框（歌曲稍后填充），再按歌单上下文补全歌曲，
+ * 避免等待接口造成点击无响应；取不到数据时收起弹框。
+ */
 async function onOpenRank(type: RankType) {
   if (rankLoading.value)
     return
   rankLoading.value = true
+  const buildContext = (songs: Song[]) => ({
+    playlist: {
+      id: `rank-${type}`,
+      name: RANK_LABELS[type],
+      pic: songs[0]?.pic ?? '',
+      count: songs.length,
+      // rank 不在已定义的歌单来源里，抽屉会隐藏编辑 / 删除等操作
+      source: 'rank',
+    },
+    songs,
+  })
+  openContext(buildContext([]))
+  drawerRef.value?.open()
   try {
     const songs = await getRankList(type)
     if (!songs.length) {
+      drawerRef.value?.close()
       showToast('榜单暂时没有数据')
       return
     }
-    openContext({
-      playlist: {
-        id: `rank-${type}`,
-        name: RANK_LABELS[type],
-        pic: songs[0]?.pic ?? '',
-        count: songs.length,
-        // rank 不在已定义的歌单来源里，抽屉会隐藏编辑 / 删除等操作
-        source: 'rank',
-      },
-      songs,
-    })
-    drawerRef.value?.open()
+    openContext(buildContext(songs))
   } catch {
-    showToast('获取榜单失败，请重试')
+    drawerRef.value?.close()
   } finally {
     rankLoading.value = false
   }
+}
+
+/**
+ * 会员专属功能统一入口：非会员提示并跳会员页。
+ * 返回 false 表示调用方应直接结束，不再请求接口。
+ */
+function requireVipFor(feature: string) {
+  if (profileStore.vipLevel > 0)
+    return true
+  showToast(`${feature}为会员功能`)
+  router.push('/vip')
+  return false
+}
+
+/** 打开听歌画像 */
+function onOpenReport() {
+  if (!requireVipFor('听歌画像'))
+    return
+  reportVisible.value = true
+}
+
+/** 打开网易云歌单导入 */
+function onOpenImportPlaylist() {
+  if (!requireVipFor('歌单导入'))
+    return
+  importVisible.value = true
 }
 
 // ========== 相似电台 ==========
@@ -772,6 +818,8 @@ const similarLoading = ref(false)
  */
 async function startSimilarRadio(song: Song) {
   if (similarLoading.value)
+    return
+  if (!requireVipFor('相似电台'))
     return
   similarLoading.value = true
   try {
@@ -945,13 +993,12 @@ async function onShareSong(song: Song | null | undefined) {
 
 /** 生成当前歌曲的歌词卡片：关闭队列弹层后按当前播放进度截取歌词 */
 function onShareLyricCard() {
-  const song = player.currentSong
-  if (!song) {
+  if (!player.currentSong) {
     showToast('还没有播放中的歌曲')
     return
   }
   queueVisible.value = false
-  void shareLyricCard(song, player.currentTime)
+  lyricCardVisible.value = true
 }
 
 /** 打开评论弹层 */
@@ -1227,6 +1274,16 @@ async function handleShareLink() {
     position: absolute;
     inset: 0;
     z-index: 100;
+  }
+
+  // 会员皮肤氛围层：盖在舞台上方、前景下方，混合模式让封面透出来
+  .skin-ambient {
+    position: absolute;
+    inset: 0;
+    z-index: 150;
+    pointer-events: none;
+    opacity: 0.55;
+    mix-blend-mode: screen;
   }
 
   // 前景层：工具栏 / 底栏 / panel 浮在 PlayerStage 之上

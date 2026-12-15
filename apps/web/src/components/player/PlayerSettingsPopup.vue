@@ -31,6 +31,13 @@
                 <AppIcon name="caret-right" size="14" class="item-arrow" />
               </span>
             </li>
+            <li class="section-item" @click="skinVisible = true">
+              <span class="item-label">播放皮肤</span>
+              <span class="item-value">
+                <span class="item-status">{{ skin.name }}</span>
+                <AppIcon name="caret-right" size="14" class="item-arrow" />
+              </span>
+            </li>
           </ul>
         </section>
 
@@ -231,6 +238,28 @@
         </div>
       </div>
     </van-popup>
+
+    <!-- 播放皮肤选择器：会员专属皮肤非会员点击只提示 -->
+    <van-popup v-model:show="skinVisible" position="bottom" round>
+      <div class="skin-sheet">
+        <div class="sheet-title">播放皮肤</div>
+        <div class="skin-options">
+          <button
+            v-for="opt in skins"
+            :key="opt.id"
+            type="button"
+            class="skin-btn"
+            :class="{ 'is-active': opt.id === skin.id }"
+            @click="onPickSkin(opt)"
+          >
+            <span class="skin-dot" :style="opt.ambient ? { background: opt.ambient } : undefined" />
+            <span class="skin-name">{{ opt.name }}</span>
+            <span v-if="opt.vip" class="skin-vip">VIP</span>
+          </button>
+        </div>
+        <div class="skin-hint">皮肤只改变播放页氛围色，不覆盖封面取色</div>
+      </div>
+    </van-popup>
   </van-popup>
 </template>
 
@@ -238,6 +267,9 @@
 import type { PlaybackSourceOption } from '@/constants/player-ui'
 import type { SavedAccount } from '@/types/user'
 import { SLEEP_OPTIONS } from '@/composables/player/usePlaybackSource'
+import type { PlayerSkin } from '@/composables/usePlayerSkin'
+import { usePlayerSkin } from '@/composables/usePlayerSkin'
+import { useUserProfileStore } from '@/stores/userProfile'
 import { useSwipeClose } from '@/composables/useSwipeClose'
 import { isStandaloneApp, promptInstall } from '@/services/pwa-install'
 import { resolveAvatarOrDefault } from '@/utils/avatar'
@@ -285,6 +317,20 @@ const emit = defineEmits<{
 const hasAccounts = computed(() => props.accounts.length > 0)
 /** 仅有一个当前账号时不展示「切换账号」 */
 const hasSwitchable = computed(() => props.accounts.some(a => a.userId !== props.currentUserId))
+
+const profileStore = useUserProfileStore()
+/** 播放皮肤：会员专属皮肤非会员点击只提示，不改设置 */
+const { skin, skins, setSkin } = usePlayerSkin()
+const skinVisible = ref(false)
+
+function onPickSkin(opt: PlayerSkin) {
+  if (opt.vip && profileStore.vipLevel <= 0) {
+    showToast('该皮肤为 VIP 专属')
+    return
+  }
+  setSkin(opt.id)
+  skinVisible.value = false
+}
 
 /** 设备平台：手机端才提供轻量版 App 入口 */
 const mobilePlatform = detectMobilePlatform()
@@ -783,6 +829,76 @@ function onPickSleep(minutes: number) {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+/** 播放皮肤选择器 */
+.skin-sheet {
+  padding: 4px 20px 20px;
+  color: var(--theme-text, #fff);
+  background: var(--popup-bg-raised);
+
+  .sheet-title {
+    padding: 16px 0;
+    text-align: center;
+    font-size: 16px;
+    font-weight: 600;
+  }
+}
+
+.skin-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.skin-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font-family: inherit;
+  font-size: 14px;
+  color: inherit;
+  text-align: left;
+  background: rgba(128, 128, 128, 0.14);
+  cursor: pointer;
+
+  &.is-active {
+    border-color: rgba(255, 255, 255, 0.4);
+    background: rgba(128, 128, 128, 0.24);
+  }
+
+  .skin-dot {
+    flex-shrink: 0;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: rgba(128, 128, 128, 0.35);
+  }
+
+  .skin-name {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .skin-vip {
+    flex-shrink: 0;
+    padding: 2px 7px;
+    border: 1px solid rgba(242, 201, 125, 0.4);
+    border-radius: 999px;
+    font-size: 10px;
+    color: #f2c97d;
+  }
+}
+
+.skin-hint {
+  margin-top: 14px;
+  text-align: center;
+  font-size: 12px;
+  opacity: 0.4;
 }
 
 .sleep-btn {

@@ -44,7 +44,7 @@
         <div v-for="item in comments" :key="item.id" class="comment-item">
           <img class="avatar clickable" :src="avatarOf(item)" alt="" @click="openUserProfile(item.userId)">
           <div class="comment-main">
-            <p class="author clickable" @click="openUserProfile(item.userId)">
+            <p class="author clickable" :class="{ 'is-vip': item.vipLevel }" @click="openUserProfile(item.userId)">
               {{ displayName(item) }}
               <VipBadge :level="item.vipLevel" small />
             </p>
@@ -65,7 +65,7 @@
               <div v-for="reply in item.replies" :key="reply.id" class="reply-item">
                 <img class="avatar small clickable" :src="avatarOf(reply)" alt="" @click="openUserProfile(reply.userId)">
                 <div class="comment-main">
-                  <p class="author clickable" @click="openUserProfile(reply.userId)">
+                  <p class="author clickable" :class="{ 'is-vip': reply.vipLevel }" @click="openUserProfile(reply.userId)">
                     {{ displayName(reply) }}
                     <VipBadge :level="reply.vipLevel" small />
                   </p>
@@ -576,6 +576,13 @@ function onHeaderClick() {
 
   &.clickable {
     cursor: pointer;
+  }
+
+  /* 会员昵称金色高亮：评论区里一眼区分 VIP */
+  &.is-vip {
+    color: #f2c97d;
+    font-weight: 600;
+    opacity: 1;
   }
 }
 

@@ -39,6 +39,7 @@
         <button type="button" class="action-item" @click="emit('similar')">
           <AppIcon name="lightning" size="22" class="action-icon" />
           <span>相似歌曲</span>
+          <span class="action-vip">VIP</span>
         </button>
         <button type="button" class="action-item" @click="emit('share')">
           <AppIcon name="share-network" size="22" class="action-icon" />
@@ -177,6 +178,16 @@ const { dragStyle, handlers: dragHandlers, reset: resetDrag } = useSwipeDownClos
   .action-icon {
     flex-shrink: 0;
     opacity: 0.85;
+  }
+
+  // 会员专属标记
+  .action-vip {
+    margin-left: -8px;
+    padding: 1px 7px;
+    border: 1px solid rgba(242, 201, 125, 0.4);
+    border-radius: 999px;
+    font-size: 10px;
+    color: #f2c97d;
   }
 }
 </style>
