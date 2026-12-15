@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.36',
+    date: '2026-12-15',
+    items: [
+      { type: 'feat', text: '切歌跳过禁用播放源并先结束上一曲，播放失败只禁用不改队列顺序' },
+    ],
+  },
+  {
     version: '0.1.35',
     date: '2026-12-14',
     items: [
