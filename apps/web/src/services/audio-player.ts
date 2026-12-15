@@ -7,6 +7,8 @@ import type { Song } from '@/types/music'
  *  - 所有播放意图仅通过 play / pause / seek / next / prev 等方法触发
  *  - 进度、时长、播放状态由 audio 事件驱动，避免定时器漂移
  *  - 组件只与 Pinia store 响应式引用绑定，不直接操作 audio
+ *  - 切歌顺序固定：先彻底结束上一曲（暂停并清空进度），再解析新地址播放
+ *  - 播放源被禁用的歌曲（unavailable）在切歌时自动跳过，不发起播放
  *
  * 关于 PWA 锁屏后自动连播：
  * iOS 在「一首播完 → 下一首还没开始」的空隙里会挂起页面，play() 无法启动。
@@ -49,6 +51,25 @@ let playRequested = false
 let playerStore!: ReturnType<typeof usePlayerStore>
 /** 上次向锁屏同步进度的播放位置（秒），用于节流 */
 let lastPositionSyncAt = 0
+/** audio 元素当前装载的歌曲 id：切歌时据此判断是否需要先结束上一曲 */
+let audioSongId: string | null = null
+
+/**
+ * 彻底结束上一曲：立即暂停、清空进度与缓冲状态。
+ * 切歌时先停旧再解析新地址，避免上一曲在新歌加载期间继续播放。
+ */
+function stopAudio(nextSongId: string) {
+  // pause() 触发的 pause 事件会把 isPlaying 置为 false，新歌 play() 后再置回 true
+  if (!audio.paused)
+    audio.pause()
+  // 旧资源等新 src 写入时由浏览器释放；这里不主动清空 src，避免打断锁屏媒体会话
+  audioSongId = nextSongId
+  lastPositionSyncAt = 0
+  playerStore.setCurrentTime(0)
+  playerStore.setDuration(0)
+  playerStore.setBuffered(0)
+  playerStore.setCanplay(false)
+}
 /** 预取到的直连地址：key = 歌曲 id；上游直链有时效，过期后重新解析 */
 const directUrlCache = new Map<string, { url: string, at: number }>()
 /** 直连地址有效期（毫秒） */
@@ -130,7 +151,7 @@ async function prefetchDirectUrl(song?: Song | null) {
 function nextSongForPrefetch(): Song | null {
   if (playerStore.playMode === 'loop')
     return null
-  const idx = playerStore.nextIndex()
+  const idx = findPlayableIndex(1)
   return idx >= 0 ? playerStore.playList[idx] ?? null : null
 }
 
@@ -159,11 +180,30 @@ let pendingResume = false
 function nextSongInfo() {
   if (playerStore.playMode === 'loop')
     return null
-  const idx = playerStore.nextIndex()
+  const idx = findPlayableIndex(1)
   if (idx < 0)
     return null
   const song = playerStore.playList[idx]
   return song ? { index: idx, song } : null
+}
+
+/** 歌曲是否可播放：播放源已禁用（后端标记 unavailable）的歌曲不参与播放 */
+function isSongPlayable(song?: Song | null): boolean {
+  return !!song && !song.unavailable
+}
+
+/** 从当前索引出发按 direction 找下一首可播放的歌（自动跳过禁用播放源），整圈都不可播返回 -1 */
+function findPlayableIndex(direction: 1 | -1): number {
+  const total = playerStore.playList.length
+  if (!total)
+    return -1
+  const from = playerStore.currentIndex
+  for (let step = 1; step <= total; step++) {
+    const idx = ((from + direction * step) % total + total) % total
+    if (isSongPlayable(playerStore.playList[idx]))
+      return idx
+  }
+  return -1
 }
 
 /**
@@ -474,12 +514,14 @@ function handleEnded() {
     return
   }
 
-  // 列表顺序/随机：切到下一首
-  const next = playerStore.nextIndex()
-  if (next >= 0) {
-    playerStore.setCurrentIndex(next)
-    playCurrent().catch(() => {})
+  // 列表顺序/随机：切到下一首可播放的歌（自动跳过禁用播放源）
+  const next = findPlayableIndex(1)
+  if (next < 0) {
+    playerStore.setPlaying(false)
+    return
   }
+  playerStore.setCurrentIndex(next)
+  playCurrent().catch(() => {})
 }
 
 /** 听歌模式续杯阈值：剩余可播歌曲不足这个数量就提前补充下一批 */
@@ -518,30 +560,30 @@ async function topUpModeQueue() {
   }
 }
 
-/** 当前歌曲播放失败时：把它调到列表最后，并自动播放原位置的下一首 */
+/** 当前歌曲播放失败时：只把这首标记为不可播放，不调整队列顺序，然后顺序播下一首可播的歌 */
 async function autoNextOnError() {
   const total = playerStore.playList.length
-  if (total === 0)
+  const failedSong = playerStore.currentSong
+  if (!total || !failedSong)
     return
 
   failedCount += 1
+  // 标记禁用：之后切歌会直接跳过它，不会反复重试同一首
+  playerStore.markSongUnavailable(failedSong.id)
   if (failedCount >= total) {
     failedCount = 0
+    playerStore.setPlaying(false)
     console.warn('[player] 所有歌曲均播放失败，停止自动切歌')
     return
   }
 
-  const failedSong = playerStore.currentSong
-  const nextIdx = playerStore.nextIndex()
-  if (!failedSong || nextIdx < 0)
+  const nextIdx = findPlayableIndex(1)
+  if (nextIdx < 0) {
+    failedCount = 0
+    playerStore.setPlaying(false)
     return
-
-  // 先记下下一首的 id：失败歌曲移到末尾后，索引会整体变化
-  const nextSongId = playerStore.playList[nextIdx]?.id
-  playerStore.moveSongToEnd(failedSong.id)
-  const targetIdx = playerStore.playList.findIndex(item => item.id === nextSongId)
-  if (targetIdx >= 0)
-    playerStore.setCurrentIndex(targetIdx)
+  }
+  playerStore.setCurrentIndex(nextIdx)
   playCurrent().catch(() => {})
 }
 
@@ -597,6 +639,7 @@ async function loadSource(song?: Song | null) {
     playerStore.setCanplay(false)
     playerStore.setBuffered(0)
     audio.src = absolute
+    audioSongId = String(song.id)
     audio.load()
   } catch (err) {
     if (!isAbortError(err) && playerStore.currentSong?.id === song.id)
@@ -642,16 +685,14 @@ async function playCurrent() {
   if (!song)
     return
 
-  // 播放源已停用的歌曲不发起播放，顺序跳到下一首（跳过整轮后停止，避免死循环）
-  if (song.unavailable) {
-    if (unavailableSkipCount >= playerStore.playList.length) {
+  // 播放源已停用的歌曲不发起播放，顺序跳到下一首可播放的歌（整轮都不可播则停止）
+  if (!isSongPlayable(song)) {
+    const nextIdx = findPlayableIndex(1)
+    if (nextIdx < 0 || unavailableSkipCount >= playerStore.playList.length) {
       unavailableSkipCount = 0
       playerStore.setPlaying(false)
       return
     }
-    const nextIdx = playerStore.nextIndex()
-    if (nextIdx < 0)
-      return
     unavailableSkipCount += 1
     playerStore.setCurrentIndex(nextIdx)
     return playCurrent()
@@ -661,6 +702,11 @@ async function playCurrent() {
   // 记录播放意图：此后加载失败才允许自动切歌
   playRequested = true
   ensurePlaybackAudioSession()
+
+  // 先彻底结束上一曲：旧音频立刻停掉，不等新地址解析完成
+  const songKey = String(song.id)
+  if (audioSongId !== songKey)
+    stopAudio(songKey)
 
   let absolute = ''
   try {
@@ -681,6 +727,7 @@ async function playCurrent() {
   if (audio.src !== absolute) {
     playerStore.setCanplay(false)
     audio.src = absolute
+    audioSongId = songKey
   }
 
   try {
@@ -711,18 +758,18 @@ export async function toggle() {
   }
 }
 
-/** 上一首 */
+/** 上一首（跳过禁用播放源的歌曲） */
 export async function prev() {
-  const idx = playerStore.prevIndex()
+  const idx = findPlayableIndex(-1)
   if (idx >= 0) {
     playerStore.setCurrentIndex(idx)
     await playCurrent()
   }
 }
 
-/** 下一首 */
+/** 下一首（跳过禁用播放源的歌曲） */
 export async function next() {
-  const idx = playerStore.nextIndex()
+  const idx = findPlayableIndex(1)
   if (idx >= 0) {
     playerStore.setCurrentIndex(idx)
     await playCurrent()
@@ -750,6 +797,7 @@ export function seekByPercent(percent: number) {
 /** 销毁（SSR/卸载场景） */
 export function dispose() {
   playRequested = false
+  audioSongId = null
   audio.pause()
   audio.removeAttribute('src')
   audio.load()

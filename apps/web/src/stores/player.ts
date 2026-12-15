@@ -114,13 +114,11 @@ export const usePlayerStore = defineStore('player', () => {
       : prev
   }
 
-  /** 把指定歌曲移到队列末尾（播放失败降序用），当前索引同步指向该歌曲 */
-  function moveSongToEnd(songId: Song['id']) {
+  /** 播放失败：把该歌曲标记为不可播放（列表置灰），不调整队列顺序 */
+  function markSongUnavailable(songId: Song['id']) {
     const target = playList.value.find(item => item.id === songId)
-    if (!target)
-      return
-    playList.value = [...playList.value.filter(item => item.id !== songId), target]
-    currentIndex.value = playList.value.length - 1
+    if (target)
+      target.unavailable = true
   }
 
   /** 调整队列顺序：移动后保持当前播放歌曲与索引一致 */
@@ -170,7 +168,7 @@ export const usePlayerStore = defineStore('player', () => {
     setQueueSource,
     nextIndex,
     prevIndex,
-    moveSongToEnd,
     moveSong,
+    markSongUnavailable,
   }
 })
