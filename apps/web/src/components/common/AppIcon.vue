@@ -26,11 +26,12 @@ import IconShare from '~icons/ph/share-network'
 import IconPlus from '~icons/ph/plus'
 import IconDiamond from '~icons/ph/diamond'
 import IconDiamondFill from '~icons/ph/diamond-fill'
+import IconCrown from '~icons/ph/crown-simple-fill'
 import IconMusic from '~icons/ph/music-notes'
 import IconStar from '~icons/ph/star'
 import IconStarFill from '~icons/ph/star-fill'
-import IconMore from '~icons/ph/dots-three'
-import IconMoreVertical from '~icons/ph/dots-three-vertical'
+import IconMore from '~icons/ph/dots-three-bold'
+import IconMoreVertical from '~icons/ph/dots-three-vertical-bold'
 import IconUser from '~icons/ph/user'
 import IconBell from '~icons/ph/bell'
 import IconPlay from '~icons/ph/play'
@@ -91,6 +92,7 @@ const ICONS: Record<string, Component> = {
   'plus': IconPlus,
   'diamond': IconDiamond,
   'diamond-fill': IconDiamondFill,
+  'crown-simple-fill': IconCrown,
   'music-notes': IconMusic,
   'star': IconStar,
   'star-fill': IconStarFill,
@@ -158,6 +160,8 @@ const ALIASES: Record<string, string> = {
   // VIP / 游戏标签：小尺寸用实心宝石，细线条菱形在 12~14px 下会被看成占位符
   'gem-o': 'diamond-fill',
   'gem': 'diamond',
+  // VIP 专属标识：实心皇冠，比宝石更能体现会员价值
+  'vip': 'crown-simple-fill',
   'music-o': 'music-notes',
   'star': 'star-fill',
   'star-o': 'star',

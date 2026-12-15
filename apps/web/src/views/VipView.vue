@@ -13,7 +13,7 @@
       <section class="hero-card">
         <div class="hero-glow" />
         <div class="hero-icon">
-          <AppIcon name="gem" size="32" />
+          <AppIcon name="vip" size="32" />
         </div>
         <h1 class="hero-title">Ani Music VIP</h1>
         <p class="hero-sub">一次开通 · 永久有效</p>
@@ -23,7 +23,7 @@
           <span class="price-once">/ 一次性</span>
         </div>
         <p v-if="isVip" class="hero-vip-tip">
-          你已是永久 VIP{{ profileStore.vipLevel }}，感谢你的支持
+          你已是永久 {{ vipLabel }}，感谢你的支持
         </p>
       </section>
 
@@ -67,6 +67,7 @@
 
 <script setup lang="ts">
 import { useUserProfileStore } from '@/stores/userProfile'
+import { formatVipLabel } from '@/utils/vip'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -74,11 +75,13 @@ const router = useRouter()
 const profileStore = useUserProfileStore()
 
 const isVip = computed(() => profileStore.vipLevel > 0)
+/** 当前等级文案：VIP / SVIP / VIP3… */
+const vipLabel = computed(() => formatVipLabel(profileStore.vipLevel))
 
 /** 会员权益：与当前已实现的能力保持一致，不虚构功能 */
 const BENEFITS = [
   {
-    icon: 'gem-o',
+    icon: 'vip',
     title: '永久 VIP 徽章',
     desc: '在评论、心愿墙与个人主页展示专属会员标识，一眼区分',
   },

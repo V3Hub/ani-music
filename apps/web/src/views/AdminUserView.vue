@@ -72,7 +72,7 @@
             <span
               v-else-if="item.vip_level > 0"
               class="tag vip"
-            >VIP {{ item.vip_level }}</span>
+            >{{ formatVipLabel(item.vip_level) }}</span>
           </div>
           <div class="info-meta">
             <span>ID {{ item.id_code || item.id }}</span>
@@ -230,6 +230,7 @@ import {
 } from '@/api/admin-user'
 import type { AdminUserItem } from '@/api/admin-user'
 import { LOGIN_RETURN_OWNER_KEY } from '@/constants/auth'
+import { formatVipLabel } from '@/utils/vip'
 import { showConfirmDialog, showToast } from 'vant'
 import { useRouter } from 'vue-router'
 import { ref, computed, watch } from 'vue'

@@ -410,6 +410,8 @@ function onSliderDragEnd() {
 
       .more-icon {
         display: block;
+        // 播放页背景由主题色压暗而来，图标必须跟随主题文字色（默认黑会看不见）
+        color: var(--theme-text, #fff);
         cursor: pointer;
       }
     }

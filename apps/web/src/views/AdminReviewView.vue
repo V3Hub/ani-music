@@ -125,7 +125,7 @@
 
         <div v-if="item.status === 'approved'" class="action-row">
           <button type="button" class="action-btn vip" @click="openVip(item)">
-            <AppIcon name="gem-o" />
+            <AppIcon name="vip" :size="14" />
             VIP 管理
           </button>
         </div>
@@ -203,7 +203,7 @@
         </div>
         <input v-model="vipRemark" class="vip-remark" maxlength="50" placeholder="调级备注（选填）">
         <button type="button" class="confirm-reject vip-confirm" :disabled="vipSaving" @click="submitVip">
-          {{ vipSaving ? '提交中…' : `调整为 VIP${vipLevel}（永久）` }}
+          {{ vipSaving ? '提交中…' : `调整为 ${formatVipLabel(vipLevel)}（永久）` }}
         </button>
 
         <div class="vip-record-title">
@@ -215,7 +215,7 @@
         </p>
         <ul v-else class="vip-record-list">
           <li v-for="record in vipRecords" :key="record.id">
-            <span class="record-change">VIP{{ record.from_level }} → VIP{{ record.to_level }}</span>
+            <span class="record-change">{{ record.from_level ? formatVipLabel(record.from_level) : '普通用户' }} → {{ formatVipLabel(record.to_level) }}</span>
             <span class="record-remark">{{ record.remark || record.change_type }}</span>
             <span class="record-time">{{ formatTime(record.create_time) }}</span>
           </li>
@@ -229,6 +229,7 @@
 import { getAdminRegistrations, getUserVipRecords, reviewRegistration, setUserVipLevel } from '@/api/user'
 import type { VipRecord } from '@/api/user'
 import { LOGIN_RETURN_OWNER_KEY } from '@/constants/auth'
+import { formatVipLabel } from '@/utils/vip'
 import { useUserProfileStore } from '@/stores/userProfile'
 import type { RegistrationItem, RegistrationStatus } from '@/types/user'
 import { showToast } from 'vant'
@@ -318,7 +319,7 @@ async function submitVip() {
   vipSaving.value = true
   try {
     await setUserVipLevel(target.username, vipLevel.value, vipRemark.value.trim() || undefined)
-    showToast(`已调整为 VIP${vipLevel.value}`)
+    showToast(`已调整为 ${formatVipLabel(vipLevel.value)}`)
     vipRemark.value = ''
     await loadVipRecords()
   } catch {

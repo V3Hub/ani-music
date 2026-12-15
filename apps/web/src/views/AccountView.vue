@@ -169,6 +169,7 @@ import { LOGIN_RETURN_OWNER_KEY } from '@/constants/auth'
 import { useUserProfileStore } from '@/stores/userProfile'
 import { useUserStore } from '@/stores/user'
 import { resolveAvatarOrDefault } from '@/utils/avatar'
+import { formatVipLabel } from '@/utils/vip'
 import { resolveDisplayName } from '@/utils/user-token'
 import { compressImageFile } from '@/utils/image'
 import { showToast } from 'vant'
@@ -189,7 +190,7 @@ const avatarSrc = computed(() => resolveAvatarOrDefault(
   profileStore.username || profileStore.id,
 ))
 const vipText = computed(() => (
-  profileStore.vipLevel > 0 ? `永久 VIP${profileStore.vipLevel}` : '普通用户'
+  profileStore.vipLevel > 0 ? `永久 ${formatVipLabel(profileStore.vipLevel)}` : '普通用户'
 ))
 
 const fileInput = ref<HTMLInputElement | null>(null)

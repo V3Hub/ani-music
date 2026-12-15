@@ -1,13 +1,14 @@
 <template>
   <span v-if="level > 0" class="vip-badge" :class="[`lv${Math.min(level, 9)}`, { small }]">
-    <AppIcon name="gem-o" class="vip-icon" />
-    <span>VIP{{ level }}</span>
+    <AppIcon name="vip" class="vip-icon" :size="small ? 10 : 12" />
+    <span>{{ vipLabel }}</span>
     <span v-if="!small" class="vip-forever">永久</span>
   </span>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { formatVipLabel } from '@/utils/vip'
 
 const props = withDefaults(defineProps<{
   /** VIP 等级：0 不显示，1-9 显示对应等级徽章 */
@@ -21,6 +22,8 @@ const props = withDefaults(defineProps<{
 
 const level = computed(() => props.level || 0)
 const small = computed(() => props.small)
+/** 等级文案：VIP / SVIP / VIP3… */
+const vipLabel = computed(() => formatVipLabel(level.value))
 </script>
 
 <style scoped>
@@ -40,7 +43,8 @@ const small = computed(() => props.small)
   vertical-align: middle;
 
   .vip-icon {
-    font-size: 12px;
+    /* 尺寸由 AppIcon 的 size 属性控制（内联样式优先级更高） */
+    display: block;
   }
 
   .vip-forever {
@@ -72,10 +76,6 @@ const small = computed(() => props.small)
     gap: 2px;
     padding: 1px 5px;
     font-size: 9px;
-
-    .vip-icon {
-      font-size: 9px;
-    }
   }
 }
 </style>

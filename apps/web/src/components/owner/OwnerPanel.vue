@@ -28,7 +28,7 @@
               class="vip-guest-badge"
               @click.stop="emit('openVip')"
             >
-              <AppIcon name="gem-o" />
+              <AppIcon name="vip" :size="12" />
               开通 VIP
             </button>
           </div>

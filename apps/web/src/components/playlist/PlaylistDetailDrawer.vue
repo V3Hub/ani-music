@@ -33,7 +33,7 @@
         <div class="name-row">
           <h3 class="playlist-name">{{ activePlaylist?.name }}</h3>
           <AppIcon
-            v-if="isOwner"
+            v-if="canEditInfo"
             name="edit"
             size="18"
             class="field-edit"
@@ -54,11 +54,11 @@
 
         <div class="desc-row">
           <p v-if="activePlaylist?.desc" class="playlist-desc">{{ activePlaylist.desc }}</p>
-          <p v-else-if="isOwner" class="playlist-desc is-empty" @click="openEditInfo('desc')">
+          <p v-else-if="canEditInfo" class="playlist-desc is-empty" @click="openEditInfo('desc')">
             添加歌单描述
           </p>
           <AppIcon
-            v-if="isOwner && activePlaylist?.desc"
+            v-if="canEditInfo && activePlaylist?.desc"
             name="edit"
             size="16"
             class="field-edit"
@@ -316,6 +316,13 @@ const canSort = computed(() => {
   return props.isOwner && !!p?.id
     && (p.source === PlaylistSource.playlist || p.source === PlaylistSource.discover)
     && props.activeSongs.length > 1
+})
+
+/** 仅真实歌单可改名/改描述：我喜欢的、历史播放是本地虚拟歌单，不提供编辑入口 */
+const canEditInfo = computed(() => {
+  const p = props.activePlaylist
+  return props.isOwner && !!p?.id
+    && (p.source === PlaylistSource.playlist || p.source === PlaylistSource.discover)
 })
 
 /** 当前歌单是否允许左滑删除歌曲：收藏 / 播放历史 / 自己的歌单 */
