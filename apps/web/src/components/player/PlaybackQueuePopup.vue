@@ -20,14 +20,14 @@
 
         <div class="quick-item" @click="emit('togglePlayMode')">
           <div class="quick-circle">
-            <AppIcon :name="playMode === 0 ? 'sort' : 'replay'" size="22" />
+            <AppIcon :name="playMode === 0 ? 'list-numbers' : 'arrows-clockwise'" size="22" />
           </div>
           <span>{{ playMode === 0 ? '顺序播放' : '单曲循环' }}</span>
         </div>
 
         <div class="quick-item" @click="emit('share')">
           <div class="quick-circle">
-            <AppIcon name="share-o" size="22" />
+            <AppIcon name="share-network" size="22" />
           </div>
           <span>分享</span>
         </div>
@@ -41,7 +41,7 @@
 
         <div class="quick-item" @click="emit('openDetail')">
           <div class="quick-circle">
-            <AppIcon name="description" size="22" />
+            <AppIcon name="file-text" size="22" />
           </div>
           <span>详情</span>
         </div>
@@ -61,7 +61,7 @@
               class="mode-pill"
               @click="enterSort"
             >
-              <AppIcon name="bars" size="13" />
+              <AppIcon name="list" size="13" />
               排序
             </button>
             <template v-else>
@@ -108,7 +108,7 @@
               </div>
               <div v-if="sorting" class="song-tail">
                 <AppIcon
-                  name="bars"
+                  name="list"
                   size="18"
                   class="drag-handle"
                   @touchstart.stop="onDragStart($event, index)"
@@ -116,7 +116,7 @@
               </div>
               <div v-else class="song-tail">
                 <AppIcon
-                  name="ellipsis"
+                  name="dots-three"
                   size="18"
                   class="more-btn"
                   @click.stop="emit('more', song)"

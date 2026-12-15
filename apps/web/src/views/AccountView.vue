@@ -26,7 +26,7 @@
             aria-label="更换头像"
             @click.stop="fileInput?.click()"
           >
-            <AppIcon name="photograph" size="13" />
+            <AppIcon name="image" size="13" />
           </button>
         </div>
         <input
@@ -57,14 +57,14 @@
             <span class="info-label">用户名</span>
             <button type="button" class="info-value info-edit" @click="openFieldEditor('username')">
               {{ profileStore.username || '未设置' }}
-              <AppIcon name="edit" size="12" />
+              <AppIcon name="pencil-simple" size="12" />
             </button>
           </li>
           <li class="info-item">
             <span class="info-label">昵称</span>
             <button type="button" class="info-value info-edit" @click="openFieldEditor('nickname')">
               {{ profileStore.nickname || '未设置' }}
-              <AppIcon name="edit" size="12" />
+              <AppIcon name="pencil-simple" size="12" />
             </button>
           </li>
           <li class="info-item">

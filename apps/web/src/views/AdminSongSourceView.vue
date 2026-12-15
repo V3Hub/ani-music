@@ -6,7 +6,7 @@
       </button>
       <span class="header-title">播放源管理</span>
       <button type="button" class="refresh-btn" @click="loadList">
-        <AppIcon name="replay" />
+        <AppIcon name="arrows-clockwise" />
       </button>
     </header>
 

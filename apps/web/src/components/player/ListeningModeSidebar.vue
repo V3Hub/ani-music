@@ -11,7 +11,7 @@
           <span class="sidebar-slogan">Music · Always With You</span>
         </div>
         <button type="button" class="sidebar-close" @click="emit('close')">
-          <AppIcon name="cross" />
+          <AppIcon name="x" />
         </button>
       </div>
       <div class="sidebar-title">听歌模式</div>

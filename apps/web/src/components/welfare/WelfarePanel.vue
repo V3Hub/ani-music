@@ -40,7 +40,7 @@
         </div>
         <div class="coupon-get">
           立即领取
-          <AppIcon name="arrow" size="11" />
+          <AppIcon name="caret-right" size="11" />
         </div>
       </a>
     </div>

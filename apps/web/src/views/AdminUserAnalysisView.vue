@@ -6,7 +6,7 @@
       </button>
       <span class="header-title">用户分析</span>
       <button type="button" class="refresh-btn" @click="load">
-        <AppIcon name="replay" />
+        <AppIcon name="arrows-clockwise" />
       </button>
     </header>
 

@@ -21,14 +21,14 @@
               <span class="item-label">播放源</span>
               <span class="item-value">
                 {{ sourceLabel }}
-                <AppIcon name="arrow" size="14" class="item-arrow" />
+                <AppIcon name="caret-right" size="14" class="item-arrow" />
               </span>
             </li>
             <li class="section-item" @click="sleepVisible = true">
               <span class="item-label">定时关闭</span>
               <span class="item-value">
                 <span class="item-status">{{ sleepLabel }}</span>
-                <AppIcon name="arrow" size="14" class="item-arrow" />
+                <AppIcon name="caret-right" size="14" class="item-arrow" />
               </span>
             </li>
           </ul>
@@ -41,7 +41,7 @@
             <li v-if="hasSwitchable" class="section-item" @click="switchVisible = true">
               <span class="item-label">切换账号</span>
               <span class="item-value">
-                <AppIcon name="arrow" size="14" class="item-arrow" />
+                <AppIcon name="caret-right" size="14" class="item-arrow" />
               </span>
             </li>
             <li v-if="loggedIn" class="section-item" @click="emit('logout')">
@@ -57,55 +57,55 @@
             <li class="section-item" @click="emit('adminReview')">
               <span class="item-label">注册审批</span>
               <span class="item-value">
-                <AppIcon name="arrow" size="14" class="item-arrow" />
+                <AppIcon name="caret-right" size="14" class="item-arrow" />
               </span>
             </li>
             <li class="section-item" @click="emit('adminErrorLogs')">
               <span class="item-label">错误日志</span>
               <span class="item-value">
-                <AppIcon name="arrow" size="14" class="item-arrow" />
+                <AppIcon name="caret-right" size="14" class="item-arrow" />
               </span>
             </li>
             <li class="section-item" @click="emit('adminSongTags')">
               <span class="item-label">歌曲标签</span>
               <span class="item-value">
-                <AppIcon name="arrow" size="14" class="item-arrow" />
+                <AppIcon name="caret-right" size="14" class="item-arrow" />
               </span>
             </li>
             <li class="section-item" @click="emit('adminMessages')">
               <span class="item-label">用户留言</span>
               <span class="item-value">
-                <AppIcon name="arrow" size="14" class="item-arrow" />
+                <AppIcon name="caret-right" size="14" class="item-arrow" />
               </span>
             </li>
             <li class="section-item" @click="emit('adminUsers')">
               <span class="item-label">用户管理</span>
               <span class="item-value">
-                <AppIcon name="arrow" size="14" class="item-arrow" />
+                <AppIcon name="caret-right" size="14" class="item-arrow" />
               </span>
             </li>
             <li class="section-item" @click="emit('adminUserAnalysis')">
               <span class="item-label">用户分析</span>
               <span class="item-value">
-                <AppIcon name="arrow" size="14" class="item-arrow" />
+                <AppIcon name="caret-right" size="14" class="item-arrow" />
               </span>
             </li>
             <li class="section-item" @click="emit('adminUserReports')">
               <span class="item-label">举报管理</span>
               <span class="item-value">
-                <AppIcon name="arrow" size="14" class="item-arrow" />
+                <AppIcon name="caret-right" size="14" class="item-arrow" />
               </span>
             </li>
             <li class="section-item" @click="emit('adminIpBlacklist')">
               <span class="item-label">IP 黑名单</span>
               <span class="item-value">
-                <AppIcon name="arrow" size="14" class="item-arrow" />
+                <AppIcon name="caret-right" size="14" class="item-arrow" />
               </span>
             </li>
             <li class="section-item" @click="emit('adminSongSources')">
               <span class="item-label">播放源管理</span>
               <span class="item-value">
-                <AppIcon name="arrow" size="14" class="item-arrow" />
+                <AppIcon name="caret-right" size="14" class="item-arrow" />
               </span>
             </li>
           </ul>
@@ -140,7 +140,7 @@
             <li class="section-item" @click="emit('contactAdmin')">
               <span class="item-label">联系管理员</span>
               <span class="item-value">
-                <AppIcon name="arrow" size="14" class="item-arrow" />
+                <AppIcon name="caret-right" size="14" class="item-arrow" />
               </span>
             </li>
             <li class="section-item" @click="emit('about')">
@@ -149,7 +149,7 @@
                 <span v-if="hasUpdate" class="update-dot" />
               </span>
               <span class="item-value">
-                <AppIcon name="arrow" size="14" class="item-arrow" />
+                <AppIcon name="caret-right" size="14" class="item-arrow" />
               </span>
             </li>
           </ul>
@@ -197,9 +197,9 @@
               <span class="switch-username">@{{ acc.username }}</span>
             </div>
             <span v-if="acc.userId === currentUserId" class="switch-tag">当前</span>
-            <AppIcon v-else name="arrow" class="switch-arrow" />
+            <AppIcon v-else name="caret-right" class="switch-arrow" />
             <button type="button" class="switch-del" @click.stop="onRemoveAccount(acc)">
-              <AppIcon name="delete-o" size="16" />
+              <AppIcon name="trash" size="16" />
             </button>
           </li>
         </ul>

@@ -6,7 +6,7 @@
       </button>
       <span class="header-title">用户管理</span>
       <button type="button" class="refresh-btn" @click="loadList(1)">
-        <AppIcon name="replay" />
+        <AppIcon name="arrows-clockwise" />
       </button>
     </header>
 
@@ -14,7 +14,7 @@
       <!-- 搜索 + 筛选 -->
       <div class="toolbar">
         <div class="search-row">
-          <AppIcon name="search" class="search-icon" />
+          <AppIcon name="magnifying-glass" class="search-icon" />
           <input
             v-model="keyword"
             class="search-input"
@@ -27,7 +27,7 @@
             class="search-clear"
             @click="clearKeyword"
           >
-            <AppIcon name="clear" />
+            <AppIcon name="x-circle-fill" />
           </button>
         </div>
         <div class="status-tabs">

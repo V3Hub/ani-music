@@ -13,7 +13,7 @@
         <h3 class="head-title">
           联系管理员<template v-if="messages.length"> ({{ messages.length }})</template>
         </h3>
-        <AppIcon name="cross" class="head-close" @click.stop="visible = false" />
+        <AppIcon name="x" class="head-close" @click.stop="visible = false" />
       </header>
 
       <div class="admin-scroll">
@@ -61,7 +61,7 @@
             </div>
 
             <button type="button" class="del-btn" aria-label="删除留言" @click="removeMessage(item)">
-              <AppIcon name="delete-o" />
+              <AppIcon name="trash" />
             </button>
           </div>
         </template>
@@ -69,7 +69,7 @@
 
       <footer class="admin-input">
         <button type="button" class="foot-trigger" @click="openEditor">
-          <AppIcon name="edit" />
+          <AppIcon name="pencil-simple" />
           <span>给管理员留言</span>
         </button>
       </footer>

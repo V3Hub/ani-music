@@ -22,7 +22,7 @@
         <h2 class="detail-title">
           心愿详情
         </h2>
-        <AppIcon name="cross" class="detail-close" />
+        <AppIcon name="x" class="detail-close" />
       </header>
 
       <div
@@ -35,7 +35,7 @@
       >
         <template v-if="wish">
           <article class="detail-card">
-            <AppIcon name="star-o" class="card-star" />
+            <AppIcon name="star" class="card-star" />
             <p class="detail-content">
               {{ wish.content }}
             </p>
@@ -50,7 +50,7 @@
           </article>
 
           <button class="like-btn" :class="{ liked }" @click="handleLike">
-            <AppIcon :name="liked ? 'liked' : 'like-o'" />
+            <AppIcon :name="liked ? 'heart-fill' : 'heart'" />
             <span>{{ liked ? '已点亮' : '点亮心愿' }} · {{ likeCount }}</span>
           </button>
 
@@ -61,7 +61,7 @@
             :disabled="deleting"
             @click="handleDeleteWish"
           >
-            <AppIcon name="delete-o" />
+            <AppIcon name="trash" />
             {{ deleting ? '删除中…' : '删除心愿' }}
           </button>
 
@@ -99,7 +99,7 @@
 
       <footer class="detail-foot">
         <button type="button" class="foot-trigger" @click="openEditor">
-          <AppIcon name="edit" />
+          <AppIcon name="pencil-simple" />
           <span>留下一句祝福…</span>
         </button>
       </footer>

@@ -14,7 +14,7 @@
         </button>
         <span class="header-title">用户留言</span>
         <button type="button" class="refresh-btn" @click="loadInbox">
-          <AppIcon name="replay" />
+          <AppIcon name="arrows-clockwise" />
         </button>
       </template>
     </header>
@@ -23,7 +23,7 @@
       <!-- 留言列表 -->
       <template v-if="!selectedMessage">
         <div class="search-row">
-          <AppIcon name="search" class="search-icon" />
+          <AppIcon name="magnifying-glass" class="search-icon" />
           <input
             v-model="keyword"
             class="search-input"
@@ -36,7 +36,7 @@
             class="search-clear"
             @click="clearKeyword"
           >
-            <AppIcon name="clear" />
+            <AppIcon name="x-circle-fill" />
           </button>
         </div>
 

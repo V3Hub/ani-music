@@ -6,7 +6,7 @@
       </button>
       <span class="header-title">举报管理</span>
       <button type="button" class="refresh-btn" @click="reload">
-        <AppIcon name="replay" />
+        <AppIcon name="arrows-clockwise" />
       </button>
     </header>
 

@@ -1,6 +1,6 @@
 <template>
   <span v-if="level > 0" class="vip-badge" :class="[`lv${Math.min(level, 9)}`, { small }]">
-    <AppIcon name="vip" class="vip-icon" :size="small ? 10 : 12" />
+    <AppIcon name="crown-simple-fill" class="vip-icon" :size="small ? 10 : 12" />
     <span>{{ vipLabel }}</span>
     <span v-if="!small" class="vip-forever">永久</span>
   </span>

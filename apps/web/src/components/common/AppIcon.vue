@@ -5,8 +5,8 @@
  * 构建时按需编译：只有这里登记、且被模板真正用到的图标才会进入产物，
  * 不请求任何运行时图标接口。
  *
- * 兼容历史 Vant 图标名：旧调用点通过 ALIASES 自动映射到对应 Phosphor 图标，
- * 新增图标请直接使用 Phosphor 名称（如 heart、music-notes、skip-forward）。
+ * name 一律使用 Phosphor 的真实图标名（如 heart、music-notes、caret-right），
+ * 新增图标请先在下方 ICONS 里登记导入。
  */
 import type { Component } from 'vue'
 import { computed } from 'vue'
@@ -73,6 +73,18 @@ import IconVinyl from '~icons/ph/vinyl-record'
 import IconPlaylistPlus from '~icons/ph/list-plus'
 import IconDownload from '~icons/ph/download-simple'
 import IconQuestion from '~icons/ph/question'
+
+const props = withDefaults(defineProps<{
+  /** Phosphor 图标名（如 arrow-left、trash、heart-fill） */
+  name: string
+  /** 尺寸：数字按 px 处理，字符串原样使用（如 '1.2em'） */
+  size?: number | string
+  /** 颜色，默认跟随父级文字颜色 */
+  color?: string
+}>(), {
+  size: 16,
+  color: 'currentColor',
+})
 
 /** 已登记图标：新增图标需要在这里补一行导入 + 一条映射 */
 const ICONS: Record<string, Component> = {
@@ -141,89 +153,8 @@ const ICONS: Record<string, Component> = {
   'question': IconQuestion,
 }
 
-/** 历史 Vant 图标名 → Phosphor 图标名，兼容尚未改写的调用点 */
-const ALIASES: Record<string, string> = {
-  'arrow': 'caret-right',
-  'arrow-up': 'caret-up',
-  'arrow-down': 'caret-down',
-  'replay': 'arrows-clockwise',
-  'sort': 'list-numbers',
-  'edit': 'pencil-simple',
-  'search': 'magnifying-glass',
-  'clear': 'x-circle-fill',
-  'delete-o': 'trash',
-  'cross': 'x',
-  'close': 'x',
-  'bars': 'list',
-  'share-o': 'share-network',
-  'add': 'plus',
-  // VIP / 游戏标签：小尺寸用实心宝石，细线条菱形在 12~14px 下会被看成占位符
-  'gem-o': 'diamond-fill',
-  'gem': 'diamond',
-  // VIP 专属标识：实心皇冠，比宝石更能体现会员价值
-  'vip': 'crown-simple-fill',
-  'music-o': 'music-notes',
-  'star': 'star-fill',
-  'star-o': 'star',
-  'ellipsis': 'dots-three',
-  'user-o': 'user',
-  'bell': 'bell',
-  'play': 'play',
-  'pause': 'pause',
-  'play-circle-o': 'play-circle',
-  'comment-o': 'chat-circle-dots',
-  'chat-o': 'chat-circle',
-  'lock': 'lock-simple',
-  'like': 'heart-fill',
-  'liked': 'heart-fill',
-  'like-o': 'heart',
-  'heart-o': 'heart',
-  'smile-o': 'smiley',
-  'description': 'file-text',
-  'setting-o': 'gear-six',
-  'photograph': 'image',
-  'phone-o': 'phone',
-  'info-o': 'info',
-  'envelop-o': 'envelope-simple',
-  'success': 'check-circle-fill',
-  'checked': 'check-circle-fill',
-  'eye-o': 'eye',
-  'closed-eye': 'eye-slash',
-  'flower-o': 'flower-lotus',
-  'fire-o': 'fire',
-  'hot-o': 'fire',
-  'bulb-o': 'lightbulb',
-  'clock-o': 'clock',
-  'umbrella-circle': 'umbrella',
-  'bookmark-o': 'bookmark-simple',
-  'desktop-o': 'desktop',
-  'volume-o': 'speaker-high',
-  'location-o': 'map-pin',
-  'birthday-cake-o': 'cake',
-  'gift-o': 'gift',
-  'new-o': 'sparkle',
-  'service-o': 'microphone-stage',
-  'brush-o': 'paint-brush',
-  'flag-o': 'flag',
-  'video-o': 'film-strip',
-  'flash-o': 'lightning',
-  'records': 'vinyl-record',
-}
-
-const props = withDefaults(defineProps<{
-  /** Phosphor 图标名；同时兼容历史 Vant 图标名 */
-  name: string
-  /** 尺寸：数字按 px 处理，字符串原样使用（如 '1.2em'） */
-  size?: number | string
-  /** 颜色，默认跟随父级文字颜色 */
-  color?: string
-}>(), {
-  size: 16,
-  color: 'currentColor',
-})
-
 /** 查到映射就用对应图标，未登记时回退问号，避免整块空白 */
-const icon = computed(() => ICONS[ALIASES[props.name] || props.name] || ICONS.question)
+const icon = computed(() => ICONS[props.name] || ICONS.question)
 
 const iconStyle = computed(() => {
   // 数字与纯数字字符串按 px 处理，其余（1.2em / .9rem）原样使用

@@ -61,11 +61,11 @@
               </span>
               <span class="actions">
                 <button v-if="box === 'inbox' && canReply(item)" class="reply-btn" type="button" @click.stop="openReply(item)">
-                  <AppIcon name="chat-o" />
+                  <AppIcon name="chat-circle" />
                   <span>回复</span>
                 </button>
                 <button class="delete-btn" type="button" :disabled="deletingId === item.id" @click.stop="deleteItem(item)">
-                  <AppIcon name="delete-o" />
+                  <AppIcon name="trash" />
                 </button>
               </span>
             </p>
@@ -238,10 +238,10 @@ function quoteLabel(item: UserNotification) {
 }
 
 function targetIcon(item: UserNotification) {
-  if (item.type === 'comment_reply') return 'music-o'
-  if (item.type === 'user_message') return 'chat-o'
-  if (item.type === 'admin_reply' || item.type === 'admin_message') return 'service-o'
-  return 'flower-o'
+  if (item.type === 'comment_reply') return 'music-notes'
+  if (item.type === 'user_message') return 'chat-circle'
+  if (item.type === 'admin_reply' || item.type === 'admin_message') return 'microphone-stage'
+  return 'flower-lotus'
 }
 
 /** 通知指向的对象：歌曲 / 心愿 / 私信 / 联系管理员 */

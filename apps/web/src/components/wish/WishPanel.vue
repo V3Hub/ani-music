@@ -3,7 +3,7 @@
     <div class="panel-header">
       <h1 class="panel-title">
         心愿墙
-        <AppIcon name="star-o" class="title-star" />
+        <AppIcon name="star" class="title-star" />
       </h1>
       <span class="panel-badge">最近 30 天</span>
     </div>
@@ -13,7 +13,7 @@
 
     <!-- 每周只能许一个心愿：本周已许愿则展示提示 -->
     <section v-if="weeklyWish" class="weekly-lock">
-      <AppIcon name="star" class="lock-star" />
+      <AppIcon name="star-fill" class="lock-star" />
       <div class="lock-text">
         <p class="lock-title">
           本周心愿已挂上墙
@@ -40,7 +40,7 @@
           :disabled="!draft.trim() || posting"
           @click="submitWish"
         >
-          <AppIcon name="star" />
+          <AppIcon name="star-fill" />
           {{ posting ? '许愿中…' : '挂上心愿墙' }}
         </button>
       </div>
@@ -82,11 +82,11 @@
                 :class="{ liked: wish.liked }"
                 @click.stop="handleLike(wish)"
               >
-                <AppIcon :name="wish.liked ? 'liked' : 'like-o'" />
+                <AppIcon :name="wish.liked ? 'heart-fill' : 'heart'" />
                 <span>{{ wish.likeCount }}</span>
               </button>
               <button class="action" @click.stop="openDetail(wish)">
-                <AppIcon name="comment-o" />
+                <AppIcon name="chat-circle-dots" />
                 <span>{{ wish.messageCount }}</span>
               </button>
             </div>
@@ -128,11 +128,11 @@
                     :class="{ liked: currentWish.liked }"
                     @click.stop="handleLike(currentWish)"
                   >
-                    <AppIcon :name="currentWish.liked ? 'liked' : 'like-o'" />
+                    <AppIcon :name="currentWish.liked ? 'heart-fill' : 'heart'" />
                     <span>{{ currentWish.likeCount }}</span>
                   </button>
                   <button class="action" @click.stop="openDetail(currentWish)">
-                    <AppIcon name="comment-o" />
+                    <AppIcon name="chat-circle-dots" />
                     <span>{{ currentWish.messageCount }}</span>
                   </button>
                 </div>

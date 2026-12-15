@@ -9,7 +9,7 @@
   >
     <div class="welcome-card">
       <div class="welcome-icon">
-        <AppIcon name="vip" size="28" />
+        <AppIcon name="crown-simple-fill" size="28" />
       </div>
       <h3 class="welcome-title">
         欢迎来到 Ani Music

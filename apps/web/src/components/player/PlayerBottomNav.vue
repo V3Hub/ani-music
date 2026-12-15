@@ -31,12 +31,12 @@
             >
               <template #error>
                 <div class="cover-fallback">
-                  <AppIcon name="music-o" size="10" />
+                  <AppIcon name="music-notes" size="10" />
                 </div>
               </template>
             </van-image>
             <div v-else class="cover-fallback">
-              <AppIcon name="music-o" size="10" />
+              <AppIcon name="music-notes" size="10" />
             </div>
 
             <!-- 统一波形：播放时动画，暂停时静止 -->

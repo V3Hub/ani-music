@@ -11,7 +11,7 @@
         <AppIcon name="arrow-left" size="20" class="header-icon" @click="visible = false" />
         <AppIcon
           v-if="activePlaylist?.source === PlaylistSource.playlist || activePlaylist?.source === PlaylistSource.discover"
-          name="ellipsis"
+          name="dots-three"
           size="20"
           class="header-icon header-more"
           @click="playlistActionVisible = true"
@@ -34,7 +34,7 @@
           <h3 class="playlist-name">{{ activePlaylist?.name }}</h3>
           <AppIcon
             v-if="canEditInfo"
-            name="edit"
+            name="pencil-simple"
             size="18"
             class="field-edit"
             @click="openEditInfo('name')"
@@ -59,7 +59,7 @@
           </p>
           <AppIcon
             v-if="canEditInfo && activePlaylist?.desc"
-            name="edit"
+            name="pencil-simple"
             size="16"
             class="field-edit"
             @click="openEditInfo('desc')"
@@ -110,12 +110,12 @@
               </div>
               <AppIcon
                 v-if="sorting"
-                name="bars"
+                name="list"
                 size="18"
                 class="drag-handle"
                 @touchstart="onDragStart($event, index)"
               />
-              <AppIcon v-else name="ellipsis" size="18" class="row-more" @click.stop="emit('more', item)" />
+              <AppIcon v-else name="dots-three" size="18" class="row-more" @click.stop="emit('more', item)" />
             </div>
             <template #right>
               <button type="button" class="swipe-delete" @click.stop="emit('deleteSong', item)">

@@ -6,7 +6,7 @@
       </button>
       <span class="header-title">IP 黑名单</span>
       <button type="button" class="refresh-btn" @click="loadList">
-        <AppIcon name="replay" />
+        <AppIcon name="arrows-clockwise" />
       </button>
     </header>
 

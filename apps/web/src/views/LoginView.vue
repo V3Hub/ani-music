@@ -19,7 +19,7 @@
 
       <form class="login-form" @submit.prevent="submit">
         <label class="field">
-          <AppIcon class="field-icon" name="user-o" />
+          <AppIcon class="field-icon" name="user" />
           <input
             v-model="username"
             type="text"
@@ -28,7 +28,7 @@
           >
         </label>
         <label class="field">
-          <AppIcon class="field-icon" name="lock" />
+          <AppIcon class="field-icon" name="lock-simple" />
           <input
             v-model="password"
             :type="showPassword ? 'text' : 'password'"
@@ -36,7 +36,7 @@
             placeholder="请输入密码"
           >
           <button type="button" class="eye-btn" @click="showPassword = !showPassword">
-            <AppIcon :name="showPassword ? 'eye-o' : 'closed-eye'" />
+            <AppIcon :name="showPassword ? 'eye' : 'eye-slash'" />
           </button>
         </label>
 
@@ -92,7 +92,7 @@
               <span class="choose-username">@{{ item.username || item.id }}</span>
             </div>
             <VipBadge :level="item.vipLevel" small />
-            <AppIcon name="arrow" class="choose-arrow" />
+            <AppIcon name="caret-right" class="choose-arrow" />
           </li>
         </ul>
       </div>

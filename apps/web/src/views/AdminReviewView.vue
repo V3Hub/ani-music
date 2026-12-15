@@ -6,7 +6,7 @@
       </button>
       <span class="header-title">注册审批</span>
       <button type="button" class="refresh-btn" @click="loadList">
-        <AppIcon name="replay" />
+        <AppIcon name="arrows-clockwise" />
       </button>
     </header>
 
@@ -25,7 +25,7 @@
       </div>
 
       <div class="search-row">
-        <AppIcon name="search" class="search-icon" />
+        <AppIcon name="magnifying-glass" class="search-icon" />
         <input
           v-model="keyword"
           class="search-input"
@@ -38,7 +38,7 @@
           class="search-clear"
           @click="clearKeyword"
         >
-          <AppIcon name="clear" />
+          <AppIcon name="x-circle-fill" />
         </button>
       </div>
 
@@ -67,7 +67,7 @@
           class="date-reset"
           @click="changeDateRange('all')"
         >
-          <AppIcon name="replay" />
+          <AppIcon name="arrows-clockwise" />
         </button>
       </div>
 
@@ -125,7 +125,7 @@
 
         <div v-if="item.status === 'approved'" class="action-row">
           <button type="button" class="action-btn vip" @click="openVip(item)">
-            <AppIcon name="vip" :size="14" />
+            <AppIcon name="crown-simple-fill" :size="14" />
             VIP 管理
           </button>
         </div>

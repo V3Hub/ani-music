@@ -6,13 +6,13 @@
       </button>
       <span class="header-title">歌曲标签</span>
       <button type="button" class="icon-btn" @click="loadList">
-        <AppIcon name="replay" />
+        <AppIcon name="arrows-clockwise" />
       </button>
     </header>
 
     <main class="tag-main">
       <div class="search-row">
-        <AppIcon name="search" class="search-icon" />
+        <AppIcon name="magnifying-glass" class="search-icon" />
         <input
           v-model="keyword"
           class="search-input"
@@ -20,7 +20,7 @@
           @keyup.enter="loadList"
         >
         <button v-if="keyword" type="button" class="search-clear" @click="clearKeyword">
-          <AppIcon name="clear" />
+          <AppIcon name="x-circle-fill" />
         </button>
       </div>
 

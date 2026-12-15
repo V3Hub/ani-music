@@ -53,7 +53,7 @@
                 </span>
               </template>
               <span v-else class="tag tag-outline tag-empty">
-                <AppIcon name="add" size="10" />
+                <AppIcon name="plus" size="10" />
                 无标签
               </span>
             </button>
@@ -66,7 +66,7 @@
           <div class="action-row">
             <div class="action-item" @click="emit('favorite', song.id)">
               <AppIcon
-                :name="isSongFavorite(song) ? 'like' : 'like-o'"
+                :name="isSongFavorite(song) ? 'heart-fill' : 'heart'"
                 size="27"
                 :color="isSongFavorite(song) ? '#FF5C7C' : '#FFFFFF'"
                 class="action-icon"
@@ -74,17 +74,18 @@
               <span class="action-count">{{ song.favoriteCount ?? 0 }}</span>
             </div>
             <div class="action-item" @click="emit('openComment', song)">
-              <AppIcon name="chat-o" size="27" color="#FFFFFF" />
+              <AppIcon name="chat-circle" size="27" color="#FFFFFF" />
               <span class="action-count">{{ commentCounts[String(song.id)] ?? 0 }}</span>
             </div>
             <div class="action-item" @click="emit('share', song)">
-              <AppIcon name="share-o" size="27" color="#FFFFFF" />
+              <AppIcon name="share-network" size="27" color="#FFFFFF" />
               <span class="action-count">{{ shareCounts[String(song.id)] ?? 0 }}</span>
             </div>
             <div class="action-right">
               <AppIcon
                 name="dots-three-vertical"
                 :size="22"
+                color="#FFFFFF"
                 class="more-icon"
                 @click="emit('openQueue')"
               />
@@ -410,8 +411,7 @@ function onSliderDragEnd() {
 
       .more-icon {
         display: block;
-        // 播放页背景由主题色压暗而来，图标必须跟随主题文字色（默认黑会看不见）
-        color: var(--theme-text, #fff);
+        // 颜色必须走 color 属性：AppIcon 的内联 style 会覆盖这里的 class 样式
         cursor: pointer;
       }
     }

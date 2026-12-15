@@ -32,30 +32,30 @@
       <template v-if="tab === 'register'">
         <form class="register-form" @submit.prevent="submit">
           <label class="field">
-            <AppIcon class="field-icon" name="user-o" />
+            <AppIcon class="field-icon" name="user" />
             <input v-model="username" type="text" placeholder="用户名 *（3-20 位字母数字下划线）">
           </label>
           <label class="field">
-            <AppIcon class="field-icon" name="smile-o" />
+            <AppIcon class="field-icon" name="smiley" />
             <input v-model="nickname" type="text" maxlength="20" placeholder="昵称 *">
           </label>
           <label class="field">
-            <AppIcon class="field-icon" name="lock" />
+            <AppIcon class="field-icon" name="lock-simple" />
             <input
               v-model="password"
               :type="showPassword ? 'text' : 'password'"
               placeholder="密码 *（至少 6 位）"
             >
             <button type="button" class="eye-btn" @click="showPassword = !showPassword">
-              <AppIcon :name="showPassword ? 'eye-o' : 'closed-eye'" />
+              <AppIcon :name="showPassword ? 'eye' : 'eye-slash'" />
             </button>
           </label>
           <label class="field">
-            <AppIcon class="field-icon" name="phone-o" />
+            <AppIcon class="field-icon" name="phone" />
             <input v-model="phone" type="tel" maxlength="11" placeholder="手机号（选填，可用于登录）">
           </label>
           <label class="field">
-            <AppIcon class="field-icon" name="envelop-o" />
+            <AppIcon class="field-icon" name="envelope-simple" />
             <input v-model="email" type="email" placeholder="邮箱（选填，可用于登录）">
           </label>
 
@@ -72,7 +72,7 @@
 
             <label class="upload-btn" :class="{ uploaded: !!screenshot }">
               <input type="file" accept="image/*" hidden @change="onPickScreenshot">
-              <AppIcon :name="screenshot ? 'success' : 'photograph'" />
+              <AppIcon :name="screenshot ? 'check-circle-fill' : 'image'" />
               <span>{{ screenshot ? '重新上传付款截图' : '上传付款截图 *' }}</span>
             </label>
             <div v-if="screenshot" class="shot-preview" @click="previewVisible = true">
@@ -94,7 +94,7 @@
       <template v-else>
         <form class="progress-form" @submit.prevent="queryProgress">
           <label class="field">
-            <AppIcon class="field-icon" name="user-o" />
+            <AppIcon class="field-icon" name="user" />
             <input v-model="progressUsername" type="text" placeholder="用户名（选填，换设备时使用）">
           </label>
           <button class="submit-btn" type="submit" :disabled="progressLoading">
@@ -172,8 +172,8 @@ const statusText = computed(() => {
   return { pending: '待审批', approved: '已通过', rejected: '已拒绝' }[progress.value.status]
 })
 const statusIcon = computed(() => {
-  if (!progress.value) return 'clock-o'
-  return { pending: 'clock-o', approved: 'checked', rejected: 'close' }[progress.value.status]
+  if (!progress.value) return 'clock'
+  return { pending: 'clock', approved: 'check-circle-fill', rejected: 'x' }[progress.value.status]
 })
 
 function goBack() {

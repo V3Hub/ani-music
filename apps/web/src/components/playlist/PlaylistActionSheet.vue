@@ -33,19 +33,19 @@
 
       <div class="action-list">
         <button v-if="isOwner || profileStore.isAdmin" type="button" class="action-item" @click="emit('delete')">
-          <AppIcon name="delete-o" size="22" class="action-icon" />
+          <AppIcon name="trash" size="22" class="action-icon" />
           <span>删除歌单</span>
         </button>
         <button v-else-if="collected" type="button" class="action-item" @click="emit('unsubscribe')">
-          <AppIcon name="star" size="22" class="action-icon" />
+          <AppIcon name="star-fill" size="22" class="action-icon" />
           <span>取消收藏</span>
         </button>
         <button v-else type="button" class="action-item" @click="emit('favorite')">
-          <AppIcon name="star-o" size="22" class="action-icon" />
+          <AppIcon name="star" size="22" class="action-icon" />
           <span>收藏歌单</span>
         </button>
         <button type="button" class="action-item" @click="emit('share')">
-          <AppIcon name="share-o" size="22" class="action-icon" />
+          <AppIcon name="share-network" size="22" class="action-icon" />
           <span>分享歌单</span>
         </button>
       </div>

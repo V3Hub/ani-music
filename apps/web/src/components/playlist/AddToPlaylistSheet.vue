@@ -29,7 +29,7 @@
                 <img class="cover-fallback" :src="LOGO_URL" alt="">
               </template>
             </van-image>
-            <AppIcon v-else name="like" size="20" />
+            <AppIcon v-else name="heart-fill" size="20" />
           </div>
           <div class="target-meta">
             <span class="target-name">我喜欢的</span>

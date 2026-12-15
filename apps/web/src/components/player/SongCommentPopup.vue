@@ -17,7 +17,7 @@
         <h3 class="head-title">
           评论<template v-if="total"> ({{ total }})</template>
         </h3>
-        <AppIcon name="cross" class="head-close" @click.stop="visible = false" />
+        <AppIcon name="x" class="head-close" @click.stop="visible = false" />
       </header>
 
       <div class="comment-sort">
@@ -84,7 +84,7 @@
                 </div>
                 <button type="button" class="like-btn" @click="onLike(reply)">
                   <AppIcon
-                    :name="reply.liked ? 'like' : 'like-o'"
+                    :name="reply.liked ? 'heart-fill' : 'heart'"
                     :color="reply.liked ? '#FF5C7C' : 'rgba(255,255,255,0.6)'"
                     size="13"
                   />
@@ -104,7 +104,7 @@
           </div>
           <button type="button" class="like-btn" @click="onLike(item)">
             <AppIcon
-              :name="item.liked ? 'like' : 'like-o'"
+              :name="item.liked ? 'heart-fill' : 'heart'"
               :color="item.liked ? '#FF5C7C' : 'rgba(255,255,255,0.6)'"
               size="14"
             />
@@ -122,7 +122,7 @@
 
       <footer class="comment-input">
         <button type="button" class="foot-trigger" @click="openEditor()">
-          <AppIcon name="edit" />
+          <AppIcon name="pencil-simple" />
           <span>{{ replyTarget ? `回复 @${displayName(replyTarget)}` : '喊上朋友来听这首歌' }}</span>
         </button>
       </footer>

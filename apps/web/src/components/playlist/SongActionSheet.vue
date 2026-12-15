@@ -29,7 +29,7 @@
 
       <div class="action-list">
         <button type="button" class="action-item" @click="emit('favorite')">
-          <AppIcon :name="isFavorite ? 'like' : 'like-o'" size="22" class="action-icon" />
+          <AppIcon :name="isFavorite ? 'heart-fill' : 'heart'" size="22" class="action-icon" />
           <span>{{ isFavorite ? '取消喜欢' : '喜欢' }}</span>
         </button>
         <button type="button" class="action-item" @click="emit('addToPlaylist')">
@@ -37,11 +37,11 @@
           <span>添加到歌单</span>
         </button>
         <button type="button" class="action-item" @click="emit('share')">
-          <AppIcon name="share-o" size="22" class="action-icon" />
+          <AppIcon name="share-network" size="22" class="action-icon" />
           <span>分享歌曲</span>
         </button>
         <button type="button" class="action-item" @click="emit('detail')">
-          <AppIcon name="info-o" size="22" class="action-icon" />
+          <AppIcon name="info" size="22" class="action-icon" />
           <span>查看详细</span>
         </button>
         <button type="button" class="action-item" @click="emit('download')">
@@ -49,7 +49,7 @@
           <span>下载歌曲</span>
         </button>
         <button v-if="canDelete" type="button" class="action-item" @click="emit('delete')">
-          <AppIcon name="delete-o" size="22" class="action-icon" />
+          <AppIcon name="trash" size="22" class="action-icon" />
           <span>删除</span>
         </button>
       </div>

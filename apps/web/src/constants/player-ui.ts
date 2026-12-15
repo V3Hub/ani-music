@@ -8,7 +8,7 @@ export const SETTINGS_RETURN_KEY = 'AIN_PLAYER_SETTINGS_RETURN'
 export interface PlaybackSourceOption {
   label: string
   value: string
-  /** 可选图标（Vant icon 名称） */
+  /** 可选图标（Phosphor 图标名） */
   icon?: string
   /** 已禁用（自动熔断或管理员关闭）：置灰、不可选择 */
   disabled?: boolean

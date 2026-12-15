@@ -58,7 +58,7 @@
             <span class="info-label">服务器状态</span>
             <span class="info-value">
               查看
-              <AppIcon name="arrow" :size="12" />
+              <AppIcon name="caret-right" :size="12" />
             </span>
           </li>
         </ul>
@@ -71,7 +71,7 @@
           </h2>
           <button type="button" class="changelog-toggle" @click="changelogExpanded = !changelogExpanded">
             {{ changelogExpanded ? '收起' : '查看详情' }}
-            <AppIcon :name="changelogExpanded ? 'arrow-up' : 'arrow'" size="12" />
+            <AppIcon :name="changelogExpanded ? 'caret-up' : 'caret-right'" size="12" />
           </button>
         </div>
         <!-- 默认只展示当前主版本信息，点击「查看详情」才展开完整日志 -->

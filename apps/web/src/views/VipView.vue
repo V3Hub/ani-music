@@ -13,7 +13,7 @@
       <section class="hero-card">
         <div class="hero-glow" />
         <div class="hero-icon">
-          <AppIcon name="vip" size="32" />
+          <AppIcon name="crown-simple-fill" size="32" />
         </div>
         <h1 class="hero-title">Ani Music VIP</h1>
         <p class="hero-sub">一次开通 · 永久有效</p>
@@ -81,42 +81,42 @@ const vipLabel = computed(() => formatVipLabel(profileStore.vipLevel))
 /** 会员权益：与当前已实现的能力保持一致，不虚构功能 */
 const BENEFITS = [
   {
-    icon: 'vip',
+    icon: 'crown-simple-fill',
     title: '永久 VIP 徽章',
     desc: '在评论、心愿墙与个人主页展示专属会员标识，一眼区分',
   },
   {
-    icon: 'records',
+    icon: 'vinyl-record',
     title: '数据永久保留',
     desc: '收藏、歌单与播放历史全部云端存储，换设备、清缓存也不会丢失',
   },
   {
-    icon: 'replay',
+    icon: 'arrows-clockwise',
     title: '登录自动同步',
     desc: '同一账号在手机、电脑、电视任意登录，收藏与歌单实时同步',
   },
   {
-    icon: 'user-o',
+    icon: 'user',
     title: '专属账号身份',
     desc: '账号密码登录，换浏览器也能找回全部数据，不再依赖指纹识别',
   },
   {
-    icon: 'lock',
+    icon: 'lock-simple',
     title: '拉黑保护特权',
     desc: 'VIP 用户可以拉黑 VIP 用户，遇到骚扰时更好地保护自己',
   },
   {
-    icon: 'music-o',
+    icon: 'music-notes',
     title: '全站曲库畅听',
     desc: '所有音源歌曲自由搜索与播放，好音乐随时在线',
   },
   {
-    icon: 'heart-o',
+    icon: 'heart',
     title: '支持独立运营',
     desc: '你的支持用于服务器与音源维护，让这个小小的音乐站长久陪伴你',
   },
   {
-    icon: 'flash-o',
+    icon: 'lightning',
     title: '新功能优先解锁',
     desc: '后续会员专属功能持续上线，优先向你开放',
   },

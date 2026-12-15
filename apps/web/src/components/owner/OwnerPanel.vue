@@ -7,7 +7,7 @@
           <AppIcon class="notice-btn" name="bell" size="22" />
           <span v-if="unreadCount > 0" class="notice-dot" />
         </span>
-        <AppIcon class="settings-btn" name="setting-o" size="22" @click="emit('openSettings')" />
+        <AppIcon class="settings-btn" name="gear-six" size="22" @click="emit('openSettings')" />
       </div>
     </div>
     <div class="owner-content">
@@ -28,13 +28,13 @@
               class="vip-guest-badge"
               @click.stop="emit('openVip')"
             >
-              <AppIcon name="vip" :size="12" />
+              <AppIcon name="crown-simple-fill" :size="12" />
               开通 VIP
             </button>
           </div>
           <div class="user-hint">{{ hintText }}</div>
         </div>
-        <AppIcon class="login-arrow" name="arrow" />
+        <AppIcon class="login-arrow" name="caret-right" />
       </div>
       <div class="section-title">
         创建的歌单
