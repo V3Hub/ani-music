@@ -12,7 +12,7 @@ import type { Song } from '@/types/music'
 import { playByIndex } from '@/services/audio-player'
 import { usePlayerStore } from '@/stores/player'
 import type { Swiper as SwiperType } from 'swiper'
-import { computed, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 
 /** 轮播页：key 固定为位置（prev / center / next），保证 slide 的 DOM 被复用 */
 export interface CarouselSlot {
@@ -88,16 +88,52 @@ export function useSongCarousel() {
    * Swiper 只在有歌曲时挂载，避免用 0 个 slide 初始化（这种情况下 initial-slide 无效，
    * 之后补上 slide 也容易停在错位置）。挂载后直接把窗口对齐到中间页。
    */
+  /** visibilitychange 只绑定一次（Swiper 重建时 ready 会再次触发） */
+  let visibilityBound = false
+
   function onSwiperReady(swiper: SwiperType) {
     swiperRef.value = swiper
     clearProgrammatic()
     displayIndex.value = Math.max(0, player.currentIndex)
     swiper.update()
     swiper.slideTo(slideCount.value > 1 ? 1 : 0, 0, false)
+    if (!visibilityBound && typeof document !== 'undefined') {
+      visibilityBound = true
+      document.addEventListener('visibilitychange', syncOnVisible)
+    }
     setTimeout(() => {
       swiperReady.value = true
     }, 50)
   }
+
+  /**
+   * 回到前台：后台期间 CSS 过渡被冻结，可能残留 animating / 程序化动画标记，
+   * 表现为「图名换了但进度条还是上一首、之后滑不动」。
+   * 这里统一按「当前播放歌曲」重排三页并复位到中间页。
+   */
+  function syncOnVisible() {
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible')
+      return
+    const swiper = swiperRef.value
+    if (!swiper)
+      return
+    clearProgrammatic()
+    switching = false
+    const index = wrapIndex(player.currentIndex)
+    if (index >= 0)
+      displayIndex.value = index
+    swiper.update()
+    swiper.slideTo(slideCount.value > 1 ? 1 : 0, 0, false)
+    // 过渡没跑完时 Swiper 内部 animating 会一直为 true，手势会被直接忽略
+    ;(swiper as unknown as { animating: boolean }).animating = false
+  }
+
+  onScopeDispose(() => {
+    if (typeof document !== 'undefined')
+      document.removeEventListener('visibilitychange', syncOnVisible)
+    clearProgrammatic()
+    switching = false
+  })
 
   /**
    * 单曲队列与多曲队列互相切换时 slide 数量会变（1 ↔ 3）：
@@ -117,6 +153,8 @@ export function useSongCarousel() {
   let programmatic = false
   /** 程序化动画的目标索引 */
   let programmaticTarget = -1
+  /** 程序化动画开始时间：用于识别后台冻结后残留的过期标记 */
+  let programmaticStartedAt = 0
   /** 程序化动画的兜底定时器 */
   let programmaticTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -154,8 +192,12 @@ export function useSongCarousel() {
 
     // 程序化动画结束：同一帧内追上索引并复位，视觉上不回跳
     if (programmatic) {
+      const stale = Date.now() - programmaticStartedAt > PROGRAMMATIC_TIMEOUT * 2
       finishProgrammatic()
-      return
+      // 正常结束：这次落在 0/2 页就是动画本身，不算用户手势
+      // 过期标记（标签页在后台被冻结，过渡事件没触发）：当作真实手势继续切歌
+      if (!stale)
+        return
     }
 
     // 用户滑到边上：无论是否触发切歌都先复位，否则窗口会停在第 0 / 2 页
@@ -196,6 +238,13 @@ export function useSongCarousel() {
       displayIndex.value = target
       return
     }
+    // 标签页在后台时不做动画：CSS 过渡会被浏览器冻结，
+    // transitionend 不触发会让 Swiper 卡在 animating，回到前台后手势失效
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+      displayIndex.value = target
+      swiper.slideTo(1, 0, false)
+      return
+    }
     const forward = findPlayableFrom(displayIndex.value, 1) === target
     const backward = findPlayableFrom(displayIndex.value, -1) === target
     // 非相邻（换歌单、队列跳播）：直接换页，不做滑动
@@ -206,6 +255,7 @@ export function useSongCarousel() {
     }
     programmatic = true
     programmaticTarget = target
+    programmaticStartedAt = Date.now()
     // 先确保停在中间页再动画：若已停在目标页，Swiper 不会触发过渡结束，
     // animating 会一直为 true，导致之后手势全部失效
     swiper.slideTo(1, 0, false)
