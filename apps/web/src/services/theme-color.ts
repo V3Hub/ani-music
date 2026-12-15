@@ -46,6 +46,10 @@ export function applyThemeColor(hex: string) {
     ? (0.299 * bgRgb.r + 0.587 * bgRgb.g + 0.114 * bgRgb.b) / 255
     : 0
   root.style.setProperty('--theme-text', bgLuminance > 0.55 ? '#1a1a2e' : '#ffffff')
+  // 主色当背景用（选中标签、主按钮）时的文字色：按主色亮度决定黑白，
+  // 否则主题色偏亮（例如接近白色）时白字会直接看不见
+  const primaryLuminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255
+  root.style.setProperty('--theme-primary-text', primaryLuminance > 0.55 ? '#1a1a2e' : '#ffffff')
 }
 
 /** 从后端获取主题色：后端入库时已归一化，取色失败时回退默认色 */

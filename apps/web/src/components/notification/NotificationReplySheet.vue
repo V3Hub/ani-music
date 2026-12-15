@@ -230,7 +230,7 @@ async function send() {
 }
 .send-btn {
   background: var(--theme-primary);
-  color: #fff;
+  color: var(--theme-primary-text, #fff);
 }
 .send-btn:disabled {
   opacity: 0.5;

@@ -367,7 +367,7 @@ onMounted(() => loadMore(true))
 }
 .tab.active {
   background: var(--theme-primary);
-  color: #fff;
+  color: var(--theme-primary-text, #fff);
 }
 .tab-dot {
   display: inline-block;
