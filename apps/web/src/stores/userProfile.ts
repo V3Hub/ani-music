@@ -18,6 +18,8 @@ export const useUserProfileStore = defineStore('userProfile', () => {
   const isAdmin = ref(false)
   /** 永久 VIP 等级：0 非会员，1-9 等级 */
   const vipLevel = ref(0)
+  /** 身份证号：仅用于登录匹配，允许重复 */
+  const idCard = ref('')
 
   function applyProfile(profile?: UserProfile | null) {
     id.value = profile?.id || ''
@@ -26,6 +28,7 @@ export const useUserProfileStore = defineStore('userProfile', () => {
     avatar.value = profile?.avatar || ''
     isAdmin.value = !!profile?.isAdmin
     vipLevel.value = profile?.vipLevel || 0
+    idCard.value = profile?.idCard || ''
   }
 
   /** 拉取当前登录用户资料；未登录或接口不可用时回退为空资料 */
@@ -41,5 +44,5 @@ export const useUserProfileStore = defineStore('userProfile', () => {
     }
   }
 
-  return { id, username, nickname, avatar, isAdmin, vipLevel, applyProfile, fetchProfile }
+  return { id, username, nickname, avatar, isAdmin, vipLevel, idCard, applyProfile, fetchProfile }
 })

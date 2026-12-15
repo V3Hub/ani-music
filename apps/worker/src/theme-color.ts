@@ -87,7 +87,11 @@ export async function handleUpdateSongMeta(request, env) {
   if (!id) return jsonResp({ code: 400, msg: 'id不能为空' })
 
   const DB = env.DB
-  const song = await DB.prepare('SELECT id, duration, genre, release_time, lyric FROM songs WHERE id = ?').bind(id).first()
+  const song = await DB.prepare(
+    `SELECT id, duration, genre, release_time,
+            (SELECT lyric FROM song_lyric WHERE song_id = songs.id) AS lyric
+     FROM songs WHERE id = ?`,
+  ).bind(id).first()
   if (!song) return jsonResp({ code: 404, msg: '歌曲不存在' })
 
   let updated = false
@@ -130,7 +134,10 @@ export async function handleUpdateSongMeta(request, env) {
       updated = true
     }
     if (lyric && !String(song.lyric || '').trim()) {
-      await DB.prepare('UPDATE songs SET lyric = ? WHERE id = ?').bind(lyric, id).run()
+      await DB.prepare(
+        `INSERT INTO song_lyric (song_id, lyric) VALUES (?, ?)
+         ON CONFLICT(song_id) DO UPDATE SET lyric = excluded.lyric, updated_at = DATETIME('now')`,
+      ).bind(id, lyric).run()
       invalidateSongLyric(id)
       updated = true
     }

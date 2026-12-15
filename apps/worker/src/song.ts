@@ -50,7 +50,7 @@ export async function handleUpsertSong(request, env) {
 
   // 已入库直接复用（同一上游 id 可能出现在不同音源，按播放源区分）
   const existRow = await DB.prepare(
-    `SELECT id, title, artist, cover_url, lyric, album FROM songs
+    `SELECT id, title, artist, cover_url, album FROM songs
      WHERE source_song_id = ? AND (source = ? OR source IS NULL OR source = '')`,
   )
     .bind(String(id), String(source))
@@ -110,6 +110,22 @@ export async function handleUpsertSong(request, env) {
                 fetchAlbum = fetchAlbum || fb?.song?.album || ''
               } catch (_e) { /* 备用也失败则沿用空 */ }
             }
+            // meting 不返回时长：用网易详情接口补齐，避免落库成 0
+            try {
+              const detailRes = await fetch(
+                `https://music.163.com/api/song/detail?ids=[${id}]`,
+                {
+                  headers: {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                    'Referer': 'https://music.163.com/',
+                  },
+                  cf: { cacheTtl: 3600, cacheEverything: true },
+                },
+              )
+              const detail: any = await detailRes.json()
+              const ms = Number(detail?.songs?.[0]?.duration || 0)
+              if (ms > 0) duration = Math.round(ms / 1000)
+            } catch (_e) { /* 详情失败则时长保持 0（未知） */ }
             break
           }
           case 'qq':
@@ -152,14 +168,13 @@ export async function handleUpsertSong(request, env) {
 
   const insertResult = await DB.prepare(`
     INSERT INTO songs
-    (title, artist, cover_url, lyric, duration, album, genre, release_time, source_song_id, source)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    (title, artist, cover_url, duration, album, genre, release_time, source_song_id, source)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `)
     .bind(
       String(title).trim(),
       String(singer).trim(),
       fetchPic,
-      fetchLrc,
       duration,
       fetchAlbum,
       normalizeGenre(genre),
@@ -170,6 +185,13 @@ export async function handleUpsertSong(request, env) {
     .run()
 
   const songId = Number(insertResult.meta.last_row_id)
+  // 歌词单独存表：歌曲列表 / 详情查询不再带大字段
+  if (fetchLrc) {
+    await DB.prepare(
+      `INSERT INTO song_lyric (song_id, lyric) VALUES (?, ?)
+       ON CONFLICT(song_id) DO UPDATE SET lyric = excluded.lyric, updated_at = DATETIME('now')`,
+    ).bind(songId, fetchLrc).run()
+  }
   const inserted = {
     id: songId,
     title: String(title).trim(),
@@ -254,7 +276,9 @@ export async function handleGetSongLyric(request, env) {
   if (cached && cached.expireAt > Date.now())
     return jsonResp({ code: 200, data: { lrc: cached.lyric } })
 
-  const row = await env.DB.prepare('SELECT lyric FROM songs WHERE id = ?').bind(id).first()
+  const row = await env.DB.prepare(
+    `SELECT s.id, l.lyric FROM songs s LEFT JOIN song_lyric l ON l.song_id = s.id WHERE s.id = ?`,
+  ).bind(id).first()
   if (!row)
     return jsonResp({ code: 404, msg: '歌曲不存在' }, 404)
   const lyric = row.lyric || ''

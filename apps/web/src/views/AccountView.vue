@@ -68,6 +68,13 @@
             </button>
           </li>
           <li class="info-item">
+            <span class="info-label">身份证</span>
+            <button type="button" class="info-value info-edit" @click="openFieldEditor('idCard')">
+              {{ idCardText }}
+              <AppIcon name="pencil-simple" size="12" />
+            </button>
+          </li>
+          <li class="info-item">
             <span class="info-label">会员状态</span>
             <span class="info-value">{{ vipText }}</span>
           </li>
@@ -192,6 +199,13 @@ const avatarSrc = computed(() => resolveAvatarOrDefault(
 const vipText = computed(() => (
   profileStore.vipLevel > 0 ? `永久 ${formatVipLabel(profileStore.vipLevel)}` : '普通用户'
 ))
+/** 身份证号脱敏展示：保留前 6 位与后 4 位 */
+const idCardText = computed(() => {
+  const value = profileStore.idCard || ''
+  if (!value)
+    return '未设置'
+  return value.length >= 10 ? `${value.slice(0, 6)}********${value.slice(-4)}` : value
+})
 
 const fileInput = ref<HTMLInputElement | null>(null)
 const avatarSaving = ref(false)
@@ -203,7 +217,7 @@ function previewAvatar() {
 }
 
 /** 保存资料并同步本地历史账号，切换账号弹层里的信息一并更新 */
-async function applyUpdate(payload: { username?: string, nickname?: string, avatar?: string }) {
+async function applyUpdate(payload: { username?: string, nickname?: string, avatar?: string, idCard?: string }) {
   const profile = await updateUserProfile(payload)
   profileStore.applyProfile(profile)
   if (userStore.getToken())
@@ -236,16 +250,21 @@ async function onPickAvatar(event: Event) {
   }
 }
 
-/** 用户名 / 昵称单项编辑 */
-type EditableField = 'username' | 'nickname'
+/** 用户名 / 昵称 / 身份证单项编辑 */
+type EditableField = 'username' | 'nickname' | 'idCard'
+const FIELD_META: Record<EditableField, { title: string, label: string, placeholder: string }> = {
+  username: { title: '修改用户名', label: '用户名', placeholder: '2-20 个字符' },
+  nickname: { title: '修改昵称', label: '昵称', placeholder: '请输入昵称' },
+  idCard: { title: '绑定身份证', label: '身份证号', placeholder: '18 位身份证号，可用于登录' },
+}
 const fieldVisible = ref(false)
 const editingField = ref<EditableField>('nickname')
 const fieldValue = ref('')
 const fieldSaving = ref(false)
 
-const fieldTitle = computed(() => (editingField.value === 'username' ? '修改用户名' : '修改昵称'))
-const fieldLabel = computed(() => (editingField.value === 'username' ? '用户名' : '昵称'))
-const fieldPlaceholder = computed(() => (editingField.value === 'username' ? '2-20 个字符' : '请输入昵称'))
+const fieldTitle = computed(() => FIELD_META[editingField.value].title)
+const fieldLabel = computed(() => FIELD_META[editingField.value].label)
+const fieldPlaceholder = computed(() => FIELD_META[editingField.value].placeholder)
 
 function openFieldEditor(field: EditableField) {
   editingField.value = field
@@ -263,6 +282,11 @@ async function saveField() {
   }
   if (editingField.value === 'username' && (value.length < 2 || value.length > 20)) {
     showToast('用户名需 2-20 个字符')
+    return
+  }
+  // 身份证可清空（解绑），填写时必须是 18 位，末位可为 X
+  if (editingField.value === 'idCard' && value && !/^\d{17}[\dXx]$/.test(value)) {
+    showToast('身份证号格式不正确')
     return
   }
   fieldSaving.value = true

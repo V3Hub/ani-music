@@ -1,6 +1,6 @@
 import { requireActiveUser, requireAdmin } from './auth'
 import { getVipTier, MAX_PLAYLIST_COUNT } from './config'
-import { getUserVipLevel, mapSongRow, trimOldestIfFull } from './db'
+import { getUserVipLevel, mapSongRow } from './db'
 import { jsonResp } from './http'
 import { decodeId, encodeId, ID_KIND } from './id'
 import { getEnabledSourceKeys } from './source'
@@ -46,26 +46,48 @@ export async function handleAddFavorite(request, env) {
     return jsonResp({ code: 400, msg: 'userId、songId 不能为空' })
   }
   const DB = env.DB
+  // 已收藏过直接提示，避免 upsert 把收藏顺序刷新掉
+  const existed = await DB.prepare(
+    'SELECT 1 AS hit FROM user_song_state WHERE user_id = ? AND song_id = ? AND favorite = 1',
+  ).bind(userId, songId).first()
+  if (existed)
+    return jsonResp({ code: 500, msg: '已收藏该歌曲' })
 
   try {
     const stat = await DB.prepare(
-      `SELECT COUNT(*) AS total, COALESCE(MAX(sort), -1) AS maxIdx FROM user_favorite WHERE user_id = ?`,
+      `SELECT COUNT(*) AS total, COALESCE(MAX(favorite_sort), -1) AS maxIdx
+       FROM user_song_state WHERE user_id = ? AND favorite = 1`,
     )
       .bind(userId)
       .first()
-    // 超限先淘汰最早收藏（上限按 VIP 等级区分）
+    // 超限把最早收藏的标记清掉（上限按 VIP 等级区分），播放统计保留不删行
     const { listLimit } = getVipTier(await getUserVipLevel(DB, userId))
-    await trimOldestIfFull(DB, 'user_favorite', userId, stat.total, listLimit)
+    if (Number(stat.total) >= listLimit) {
+      await DB.prepare(
+        `UPDATE user_song_state SET favorite = 0, favorite_sort = 0, favorite_time = NULL
+         WHERE user_id = ? AND song_id = (
+           SELECT song_id FROM user_song_state
+           WHERE user_id = ? AND favorite = 1
+           ORDER BY favorite_sort ASC LIMIT 1
+         )`,
+      )
+        .bind(userId, userId)
+        .run()
+    }
     await DB.prepare(
       `
-      INSERT INTO user_favorite (user_id, song_id, sort)
-      VALUES (?, ?, ?)
+      INSERT INTO user_song_state (user_id, song_id, favorite, favorite_sort, favorite_time)
+      VALUES (?, ?, 1, ?, DATETIME('now'))
+      ON CONFLICT(user_id, song_id) DO UPDATE SET
+        favorite = 1,
+        favorite_sort = excluded.favorite_sort,
+        favorite_time = DATETIME('now')
     `,
     )
-      .bind(userId, songId, stat.maxIdx + 1)
+      .bind(userId, songId, Number(stat.maxIdx) + 1)
       .run()
   } catch {
-    return jsonResp({ code: 500, msg: '已收藏该歌曲' })
+    return jsonResp({ code: 500, msg: '收藏失败，请稍后重试' })
   }
   return jsonResp({ code: 200, msg: `收藏成功` })
 }
@@ -79,9 +101,10 @@ export async function handleRemoveFavorite(request, env) {
     return jsonResp({ code: 400, msg: 'userId、songId 不能为空' })
   }
   const DB = env.DB
+  // 取消收藏只清标记，播放统计保留
   await DB.prepare(
     `
-    DELETE FROM user_favorite
+    UPDATE user_song_state SET favorite = 0, favorite_sort = 0, favorite_time = NULL
     WHERE user_id = ? AND song_id = ?
   `,
   )
@@ -165,7 +188,9 @@ export async function handleUpdatePlaylist(request, env) {
   const row = await DB.prepare(`SELECT user_id FROM user_playlist WHERE id = ?`).bind(id).first()
   if (!row) return jsonResp({ code: 404, msg: '歌单不存在' })
   if (row.user_id !== userId) return jsonResp({ code: 403, msg: '无权限修改该歌单' })
-  const res = await DB.prepare(`UPDATE user_playlist SET name = ?, desc = ? WHERE id = ?`)
+  const res = await DB.prepare(
+    `UPDATE user_playlist SET name = ?, desc = ?, updated_at = DATETIME('now') WHERE id = ?`,
+  )
     .bind(name, desc || null, id)
     .run()
   if (!res.success) return jsonResp({ code: 500, msg: '保存失败' })
@@ -254,10 +279,10 @@ export async function handleAddPlaylistSong(request, env) {
   try {
     await DB.prepare(
       `
-      INSERT INTO playlist_song (playlist_id, song_id, sort) VALUES (?, ?, ?)
+      INSERT INTO playlist_song (playlist_id, song_id, sort, added_by) VALUES (?, ?, ?, ?)
     `,
     )
-      .bind(playlistId, id, nextSort)
+      .bind(playlistId, id, nextSort, userId)
       .run()
   } catch {
     return jsonResp({ code: 500, msg: '添加失败' })
@@ -278,6 +303,9 @@ export async function handleSortPlaylistSongs(request, env) {
   if (!owner) return jsonResp({ code: 404, msg: '歌单不存在' })
   if (String(owner.user_id) !== String(userId))
     return jsonResp({ code: 403, msg: '仅歌单拥有者可调整顺序' })
+  // 先把该歌单的 sort 全部挪到负数区，再批量写入目标顺序：
+  // playlist_song 上有 UNIQUE(playlist_id, sort)，直接改会撞唯一约束
+  await DB.prepare('UPDATE playlist_song SET sort = -id WHERE playlist_id = ?').bind(playlistId).run()
   const stmt = DB.prepare(`UPDATE playlist_song SET sort = ? WHERE song_id = ? AND playlist_id = ?`)
   const batch = list.map((item, index) => stmt.bind(index + 1, decodeId(ID_KIND.song, item.id), playlistId))
   await DB.batch(batch)
@@ -586,7 +614,7 @@ export async function handleImportNeteasePlaylist(request, env) {
   }
   await loadExisting(ordered.map(item => item.id))
 
-  // 新歌按每批 10 行插入（10 列 × 10 行 = 100 个参数）
+  // 新歌按每批 10 行插入（9 列 × 10 行 = 90 个参数），歌词单独存表故不在列表
   const missing = ordered.filter(item => !songIdMap.has(item.id))
   const insertSongs = chunkList(missing, 10).map((chunk) => {
     const params: any[] = []
@@ -595,7 +623,6 @@ export async function handleImportNeteasePlaylist(request, env) {
         item.meta.title,
         item.meta.artist,
         item.meta.cover,
-        '',
         item.meta.duration,
         item.meta.album,
         '',
@@ -606,8 +633,8 @@ export async function handleImportNeteasePlaylist(request, env) {
     }
     return DB.prepare(
       `INSERT INTO songs
-       (title, artist, cover_url, lyric, duration, album, genre, release_time, source_song_id, source)
-       VALUES ${chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')}`,
+       (title, artist, cover_url, duration, album, genre, release_time, source_song_id, source)
+       VALUES ${chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')}`,
     ).bind(...params)
   })
   if (insertSongs.length) {
@@ -631,15 +658,15 @@ export async function handleImportNeteasePlaylist(request, env) {
     return jsonResp({ code: 500, msg: '创建歌单失败' })
   const playlistId = created.meta.last_row_id
 
-  // 歌单歌曲按原歌单顺序写入，每批 20 行（3 列 × 20 行 = 60 个参数）
+  // 歌单歌曲按原歌单顺序写入，每批 20 行（4 列 × 20 行 = 80 个参数）
   const insertSongsInPlaylist = chunkList(songIds, 20).map((chunk, chunkIndex) => {
     const params: any[] = []
     chunk.forEach((songId, index) => {
-      params.push(playlistId, songId, chunkIndex * 20 + index)
+      params.push(playlistId, songId, chunkIndex * 20 + index, userId)
     })
     return DB.prepare(
-      `INSERT INTO playlist_song (playlist_id, song_id, sort)
-       VALUES ${chunk.map(() => '(?, ?, ?)').join(', ')}`,
+      `INSERT INTO playlist_song (playlist_id, song_id, sort, added_by)
+       VALUES ${chunk.map(() => '(?, ?, ?, ?)').join(', ')}`,
     ).bind(...params)
   })
   if (insertSongsInPlaylist.length)

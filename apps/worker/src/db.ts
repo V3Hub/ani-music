@@ -1,11 +1,8 @@
-import { MAX_PLAYLIST_COUNT } from './config'
 import { encodeId, ID_KIND } from './id'
 import { clearNotifications } from './notify'
 
 /** 歌曲行映射选项 */
 export interface MapSongRowOptions {
-  /** 附带歌词字段 lrc */
-  withLyric?: boolean
   /** 附带收藏状态与收藏数 */
   withFavorite?: boolean
   /** 播放源已禁用：前端置灰显示，播放时自动跳过 */
@@ -22,7 +19,6 @@ export function mapSongRow(item: any, options: MapSongRowOptions = {}) {
     album: item.album || '',
     publishTime: item.publish_time || '',
   }
-  if (options.withLyric) song.lrc = item.lyric || ''
   if (options.withFavorite) {
     song.favorite = Boolean(item.favorite)
     song.favoriteCount = Number(item.favorite_count) || 0
@@ -31,19 +27,6 @@ export function mapSongRow(item: any, options: MapSongRowOptions = {}) {
   if (item.theme_color) song.themeColor = item.theme_color
   if (options.unavailable) song.unavailable = true
   return song
-}
-
-/**
- * 往「用户歌曲列表」追加一条：超过上限时先淘汰 sort 最小（最早）的一条
- * @param {object} DB D1 数据库实例
- * @param {'user_play_record'|'user_favorite'} table 内部固定表名
- * @param {number} userId 用户 id
- * @param {number} total 当前条数
- * @param {number} [limit] 该用户的上限（按 VIP 等级传入），默认普通用户上限
- */
-export async function trimOldestIfFull(DB, table, userId, total, limit = MAX_PLAYLIST_COUNT) {
-  if (total < limit) return
-  await DB.prepare(`DELETE FROM ${table} WHERE user_id = ? ORDER BY sort ASC LIMIT 1`).bind(userId).run()
 }
 
 /**
@@ -61,7 +44,8 @@ export function normalizeGenre(raw: unknown) {
   return parts.length ? [...new Set(parts)].join(',') : null
 }
 
-/** VIP 等级缓存：isolate 内存 60 秒，避免收藏 / 历史每次写入都查一次 users */const vipLevelCache = new Map<number, { level: number, expireAt: number }>()
+/** VIP 等级缓存：isolate 内存 60 秒，避免收藏 / 历史每次写入都查一次 users */
+const vipLevelCache = new Map<number, { level: number, expireAt: number }>()
 const VIP_LEVEL_CACHE_TTL = 60 * 1000
 
 /** 读取用户 VIP 等级：用于容量与推荐条数分层，查不到按普通用户处理 */
@@ -91,9 +75,8 @@ export async function deleteUserCascade(DB, userId) {
     params: [id, text, id, text],
   })
   await DB.batch([
-    // 播放记录、收藏、分享
-    DB.prepare('DELETE FROM user_play_record WHERE user_id = ?').bind(id),
-    DB.prepare('DELETE FROM user_favorite WHERE user_id = ?').bind(id),
+    // 收藏 / 最近播放（合并表），分享
+    DB.prepare('DELETE FROM user_song_state WHERE user_id = ?').bind(id),
     DB.prepare('DELETE FROM share_user WHERE user_id = ?').bind(id),
     // 歌曲标签
     DB.prepare('DELETE FROM song_tag WHERE user_id = ?').bind(id),

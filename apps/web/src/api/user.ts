@@ -77,8 +77,8 @@ export function getUserProfile() {
   return request.get<UserProfile>('/api/user/profile')
 }
 
-/** 修改当前用户资料：用户名 / 昵称 / 头像（base64），未传的字段保持原值 */
-export function updateUserProfile(payload: { username?: string, nickname?: string, avatar?: string }) {
+/** 修改当前用户资料：用户名 / 昵称 / 头像（base64）/ 身份证号，未传的字段保持原值 */
+export function updateUserProfile(payload: { username?: string, nickname?: string, avatar?: string, idCard?: string }) {
   return request.post<UserProfile>('/api/user/profile', payload)
 }
 

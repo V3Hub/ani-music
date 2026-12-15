@@ -1,6 +1,6 @@
 import { requireActiveUser } from './auth'
 import { getHotCacheTtl, getVipTier } from './config'
-import { getUserVipLevel, mapSongRow, trimOldestIfFull } from './db'
+import { getUserVipLevel, mapSongRow } from './db'
 import { jsonResp } from './http'
 import { decodeId, decodeIdList, encodeId, ID_KIND } from './id'
 import { getEnabledSourceKeys } from './source'
@@ -503,22 +503,36 @@ export async function handleAddRecentPlay(request, env) {
 
   try {
     const stat = await DB.prepare(
-      `SELECT COUNT(*) AS total, COALESCE(MAX(sort), -1) AS maxIdx FROM user_play_record WHERE user_id = ?`,
+      `SELECT COUNT(*) AS total, COALESCE(MAX(play_sort), -1) AS maxIdx
+       FROM user_song_state WHERE user_id = ? AND play_sort > 0`,
     )
       .bind(userId)
       .first()
-    // 超限先淘汰最早一条，再写入（上限按 VIP 等级区分）
+    // 超限只清掉最老的「最近播放」标记（上限按 VIP 等级区分），播放次数保留
     const { listLimit } = getVipTier(await getUserVipLevel(DB, userId))
-    await trimOldestIfFull(DB, 'user_play_record', userId, stat.total, listLimit)
+    if (Number(stat.total) >= listLimit) {
+      await DB.prepare(
+        `UPDATE user_song_state SET play_sort = 0
+         WHERE user_id = ? AND song_id = (
+           SELECT song_id FROM user_song_state
+           WHERE user_id = ? AND play_sort > 0
+           ORDER BY play_sort ASC LIMIT 1
+         )`,
+      )
+        .bind(userId, userId)
+        .run()
+    }
     await DB.prepare(
       `
-      INSERT INTO user_play_record (user_id, song_id, sort, play_count)
-      VALUES (?, ?, ?, 1)
-      ON CONFLICT(user_id, song_id)
-      DO UPDATE SET create_time = CURRENT_TIMESTAMP, play_count = play_count + 1
+      INSERT INTO user_song_state (user_id, song_id, play_count, play_sort, last_play_time)
+      VALUES (?, ?, 1, ?, DATETIME('now'))
+      ON CONFLICT(user_id, song_id) DO UPDATE SET
+        play_count = play_count + 1,
+        play_sort = excluded.play_sort,
+        last_play_time = DATETIME('now')
     `,
     )
-      .bind(userId, songId, stat.maxIdx + 1)
+      .bind(userId, songId, Number(stat.maxIdx) + 1)
       .run()
     // 年度报告：按天聚合播放次数，日期按东八区，避免凌晨播放算到前一天
     try {
@@ -579,9 +593,10 @@ export async function handleAddPlayDuration(request, env) {
     return jsonResp({ code: 400, msg: 'userId、songId 不能为空' })
   }
   const DB = env.DB
+  // 从最近播放移除：只清历史标记，累计播放次数保留
   await DB.prepare(
     `
-    DELETE FROM user_play_record
+    UPDATE user_song_state SET play_sort = 0, last_play_time = NULL
     WHERE user_id = ? AND song_id = ?
   `,
   )

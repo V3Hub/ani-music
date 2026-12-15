@@ -107,6 +107,8 @@ export function mapUserProfile(row) {
     isAdmin: !!row.is_admin,
     /** VIP 等级：0 非会员，1+ 永久 VIP 等级 */
     vipLevel: Number(row.vip_level) || 0,
+    /** 身份证号：允许重复，仅用于登录匹配 */
+    idCard: row.id_card || '',
     /** 账号状态：active 正常 / banned 已封禁 */
     status: row.status || 'active',
   }
@@ -130,7 +132,7 @@ export async function touchLastLogin(env, userId) {
 
 /**
  * 账号密码登录 POST /api/user/login
- * account 支持用户名 / 手机号 / 邮箱任一匹配；密码以 SHA-256(密码 + PASSWORD_SALT) 存储
+ * account 支持用户名 / 手机号 / 邮箱 / 身份证号任一匹配；密码以 PBKDF2 存储
  * 同一字符串命中多个账号且密码都正确时返回候选列表，由前端选择后再带 userId 登录
  */
 export async function handleUserLogin(request, env) {
@@ -141,14 +143,15 @@ export async function handleUserLogin(request, env) {
     return jsonResp({ code: 400, msg: '请输入账号和密码' })
   }
   const { results } = await env.DB.prepare(
-    `SELECT id, username, password, nickname, avatar_url, is_admin, vip_level,
+    `SELECT id, username, password, nickname, avatar_url, id_card, is_admin, vip_level,
             COALESCE(status, 'active') AS status, ban_reason, ban_until
      FROM users
      WHERE username = ? OR (phone IS NOT NULL AND phone != '' AND phone = ?)
         OR (email IS NOT NULL AND email != '' AND email = ?)
+        OR (id_card IS NOT NULL AND id_card != '' AND UPPER(id_card) = UPPER(?))
      ORDER BY id ASC`,
   )
-    .bind(account, account, account)
+    .bind(account, account, account, account)
     .all()
   // 密码校验通过的账号才可能是候选，避免泄露其他人的用户名
   // 历史单轮 SHA-256 在这里就地升级为 PBKDF2，用户无感
@@ -225,7 +228,7 @@ export async function handleGetUserProfile(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)
   if (errResp) return errResp
   const row = await env.DB.prepare(
-    `SELECT id, username, nickname, avatar_url, is_admin, vip_level FROM users WHERE id = ?`,
+    `SELECT id, username, nickname, avatar_url, id_card, is_admin, vip_level FROM users WHERE id = ?`,
   )
     .bind(userId)
     .first()
@@ -237,14 +240,14 @@ export async function handleGetUserProfile(request, env) {
 
 /**
  * 修改当前用户资料 POST /api/user/profile
- * body: { username?, nickname?, avatar? }，未传的字段保持原值
+ * body: { username?, nickname?, avatar?, idCard? }，未传的字段保持原值
  */
 export async function handleUpdateUserProfile(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)
   if (errResp) return errResp
   const body = await request.json().catch(() => ({}))
   const row = await env.DB.prepare(
-    `SELECT id, username, nickname, avatar_url, is_admin, vip_level FROM users WHERE id = ?`,
+    `SELECT id, username, nickname, avatar_url, id_card, is_admin, vip_level FROM users WHERE id = ?`,
   )
     .bind(userId)
     .first()
@@ -255,6 +258,7 @@ export async function handleUpdateUserProfile(request, env) {
   const username = body.username === undefined ? (row.username || '') : String(body.username).trim()
   const nickname = body.nickname === undefined ? (row.nickname || '') : String(body.nickname).trim()
   const avatar = body.avatar === undefined ? (row.avatar_url || '') : String(body.avatar)
+  const idCard = body.idCard === undefined ? (row.id_card || '') : String(body.idCard).trim().toUpperCase()
 
   if (!username)
     return jsonResp({ code: 400, msg: '用户名不能为空' })
@@ -266,6 +270,9 @@ export async function handleUpdateUserProfile(request, env) {
     return jsonResp({ code: 400, msg: '昵称最多 20 个字符' })
   if (avatar && avatar.length > 300 * 1024)
     return jsonResp({ code: 400, msg: '头像图片过大，请重新选择' })
+  // 身份证号仅用于登录匹配，允许重复，这里只校验格式
+  if (idCard && !/^\d{17}[\dX]$/.test(idCard))
+    return jsonResp({ code: 400, msg: '身份证号格式不正确' })
 
   if (username !== row.username) {
     const dup = await env.DB.prepare(
@@ -276,13 +283,13 @@ export async function handleUpdateUserProfile(request, env) {
   }
 
   await env.DB.prepare(
-    'UPDATE users SET username = ?, nickname = ?, avatar_url = ? WHERE id = ?',
-  ).bind(username, nickname, avatar, userId).run()
+    'UPDATE users SET username = ?, nickname = ?, avatar_url = ?, id_card = ? WHERE id = ?',
+  ).bind(username, nickname, avatar, idCard || null, userId).run()
 
   return jsonResp({
     code: 200,
     msg: '已保存',
-    data: mapUserProfile({ ...row, username, nickname, avatar_url: avatar }),
+    data: mapUserProfile({ ...row, username, nickname, avatar_url: avatar, id_card: idCard }),
   })
 }
 

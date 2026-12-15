@@ -24,7 +24,7 @@
             v-model="username"
             type="text"
             autocomplete="username"
-            placeholder="用户名 / 手机号 / 邮箱"
+            placeholder="用户名 / 手机号 / 邮箱 / 身份证号"
           >
         </label>
         <label class="field">

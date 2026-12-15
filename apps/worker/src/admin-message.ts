@@ -31,7 +31,7 @@ export async function handleAddAdminMessage(request, env) {
   // 24 小时内最多发 5 条留言
   const countRow = await env.DB.prepare(
     `SELECT COUNT(*) AS cnt FROM direct_message
-     WHERE from_user_id = ? AND to_user_id = 'admin' AND parent_id = 0
+     WHERE from_user_id = ? AND to_user_id = 0 AND parent_id = 0
        AND create_time >= DATETIME('now', '-1 day')`,
   ).bind(String(userId)).first()
   if ((countRow?.cnt || 0) >= 5)
@@ -39,7 +39,7 @@ export async function handleAddAdminMessage(request, env) {
 
   const info = await env.DB.prepare(
     `INSERT INTO direct_message (from_user_id, to_user_id, parent_id, content)
-     VALUES (?, 'admin', 0, ?)`,
+     VALUES (?, 0, 0, ?)`,
   ).bind(String(userId), content).run()
 
   // 给所有管理员推送站内通知（至少让管理员收到一条提醒）
@@ -73,7 +73,7 @@ export async function handleGetAdminMessages(request, env) {
 
   const { results: messageRows } = await env.DB.prepare(
     `SELECT id, content, create_time FROM direct_message
-     WHERE from_user_id = ? AND to_user_id = 'admin' AND parent_id = 0
+     WHERE from_user_id = ? AND to_user_id = 0 AND parent_id = 0
      ORDER BY id DESC LIMIT 100`,
   ).bind(String(userId)).all()
   const messages = messageRows || []
@@ -84,7 +84,7 @@ export async function handleGetAdminMessages(request, env) {
   const placeholders = ids.map(() => '?').join(',')
   const { results: replyRows } = await env.DB.prepare(
     `SELECT id, parent_id, content, create_time FROM direct_message
-     WHERE from_user_id = 'admin' AND parent_id IN (${placeholders})
+     WHERE from_user_id = 0 AND parent_id IN (${placeholders})
      ORDER BY id ASC`,
   ).bind(...ids).all()
 
@@ -114,7 +114,7 @@ export async function handleAdminInboxList(request, env) {
 
   const { results: messageRows } = await env.DB.prepare(
     `SELECT id, from_user_id AS user_id, content, create_time FROM direct_message
-     WHERE to_user_id = 'admin' AND parent_id = 0
+     WHERE to_user_id = 0 AND parent_id = 0
      ORDER BY id DESC LIMIT 200`,
   ).all()
   const rows = messageRows || []
@@ -127,7 +127,7 @@ export async function handleAdminInboxList(request, env) {
     const { results: replyRows } = await env.DB.prepare(
       `SELECT parent_id, COUNT(*) AS cnt, MAX(create_time) AS last_reply_time
        FROM direct_message
-       WHERE from_user_id = 'admin' AND parent_id IN (${placeholders})
+       WHERE from_user_id = 0 AND parent_id IN (${placeholders})
        GROUP BY parent_id`,
     ).bind(...ids).all()
     replyMap = new Map((replyRows || []).map(row => [Number(row.parent_id), row]))
@@ -184,7 +184,7 @@ export async function handleAdminMessageDetail(request, env) {
 
   const message = await env.DB.prepare(
     `SELECT id, from_user_id AS user_id, content, create_time FROM direct_message
-     WHERE id = ? AND to_user_id = 'admin' AND parent_id = 0`,
+     WHERE id = ? AND to_user_id = 0 AND parent_id = 0`,
   ).bind(id).first()
   if (!message)
     return jsonResp({ code: 404, msg: '留言不存在' }, 404)
@@ -195,7 +195,7 @@ export async function handleAdminMessageDetail(request, env) {
 
   const { results: replies } = await env.DB.prepare(
     `SELECT id, content, create_time FROM direct_message
-     WHERE from_user_id = 'admin' AND parent_id = ?
+     WHERE from_user_id = 0 AND parent_id = ?
      ORDER BY id ASC`,
   ).bind(id).all()
 
@@ -231,13 +231,13 @@ export async function handleDeleteAdminMessage(request, env) {
 
   const target = await env.DB.prepare(
     `SELECT id FROM direct_message
-     WHERE id = ? AND from_user_id = ? AND to_user_id = 'admin' AND parent_id = 0`,
+     WHERE id = ? AND from_user_id = ? AND to_user_id = 0 AND parent_id = 0`,
   ).bind(id, String(userId)).first()
   if (!target)
     return jsonResp({ code: 404, msg: '留言不存在' }, 404)
 
   await env.DB.batch([
-    env.DB.prepare(`DELETE FROM direct_message WHERE parent_id = ? AND from_user_id = 'admin'`).bind(id),
+    env.DB.prepare(`DELETE FROM direct_message WHERE parent_id = ? AND from_user_id = 0`).bind(id),
     env.DB.prepare('DELETE FROM direct_message WHERE id = ?').bind(id),
   ])
 
@@ -260,14 +260,14 @@ export async function handleAdminReplyMessage(request, env) {
 
   const target = await env.DB.prepare(
     `SELECT id, from_user_id AS user_id FROM direct_message
-     WHERE id = ? AND to_user_id = 'admin' AND parent_id = 0`,
+     WHERE id = ? AND to_user_id = 0 AND parent_id = 0`,
   ).bind(messageId).first()
   if (!target)
     return jsonResp({ code: 404, msg: '留言不存在' }, 404)
 
   await env.DB.prepare(
     `INSERT INTO direct_message (from_user_id, to_user_id, parent_id, content)
-     VALUES ('admin', ?, ?, ?)`,
+     VALUES (0, ?, ?, ?)`,
   ).bind(String(target.user_id), messageId, content).run()
 
   // 给留言用户推送通知

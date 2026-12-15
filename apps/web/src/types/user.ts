@@ -8,6 +8,8 @@ export interface UserProfile {
   isAdmin?: boolean
   /** 永久 VIP 等级：0 非会员，1-9 等级 */
   vipLevel?: number
+  /** 身份证号：允许重复，仅用于登录匹配 */
+  idCard?: string
 }
 
 /** 登录成功返回：token + 用户资料 */
