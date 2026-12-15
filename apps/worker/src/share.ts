@@ -124,7 +124,7 @@ export async function handleReportSongShare(request, env) {
     return jsonResp({ code: 400, msg: '参数错误' })
   }
   await env.DB.prepare('INSERT OR IGNORE INTO share_user (target_type, target_id, user_id, create_time) VALUES (\'song\', ?, ?, DATETIME(\'now\'))')
-    .bind(id, String(userId))
+    .bind(id, userId)
     .run()
   const row = await env.DB.prepare('SELECT COUNT(*) AS count FROM share_user WHERE target_type = \'song\' AND target_id = ?').bind(id).first()
   return jsonResp({ code: 200, msg: '分享记录成功', data: { count: row?.count || 0 } })
@@ -150,7 +150,7 @@ export async function handleReportPlaylistShare(request, env) {
     return jsonResp({ code: 400, msg: '参数错误' })
   }
   await env.DB.prepare('INSERT OR IGNORE INTO share_user (target_type, target_id, user_id, create_time) VALUES (\'playlist\', ?, ?, DATETIME(\'now\'))')
-    .bind(id, String(userId))
+    .bind(id, userId)
     .run()
   const row = await env.DB.prepare('SELECT COUNT(*) AS count FROM share_user WHERE target_type = \'playlist\' AND target_id = ?').bind(id).first()
   return jsonResp({ code: 200, msg: '分享记录成功', data: { count: row?.count || 0 } })

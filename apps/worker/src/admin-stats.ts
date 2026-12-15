@@ -10,12 +10,12 @@ const D7 = `DATETIME(DATE('now','+8 hours','-6 days'),'-8 hours')` // 近 7 天�
 const D14 = `DATETIME(DATE('now','+8 hours','-13 days'),'-8 hours')` // 近 14 天起
 const D30 = `DATETIME(DATE('now','+8 hours','-29 days'),'-8 hours')` // 近 30 天起
 
-/** 某表今日 / 昨日新增条数（table 为内部常量） */
-async function countTodayYesterday(DB, table: string) {
+/** 某表今日 / 昨日新增条数（table / timeCol 为内部常量） */
+async function countTodayYesterday(DB, table: string, timeCol = 'create_time', extra = '') {
   const row = await DB.prepare(
-    `SELECT COALESCE(SUM(create_time >= ${T0} AND create_time < ${T1}), 0) AS today,
-            COALESCE(SUM(create_time >= ${Y0} AND create_time < ${T0}), 0) AS yesterday
-     FROM ${table} WHERE create_time >= ${Y0} AND create_time < ${T1}`,
+    `SELECT COALESCE(SUM(${timeCol} >= ${T0} AND ${timeCol} < ${T1}), 0) AS today,
+            COALESCE(SUM(${timeCol} >= ${Y0} AND ${timeCol} < ${T0}), 0) AS yesterday
+     FROM ${table} WHERE ${timeCol} >= ${Y0} AND ${timeCol} < ${T1}${extra}`,
   ).first()
   return { today: Number(row?.today) || 0, yesterday: Number(row?.yesterday) || 0 }
 }
@@ -32,7 +32,7 @@ function beijingDayList(n: number): string[] {
 
 /**
  * 管理员：用户分析统计 GET /api/admin/stats
- * 注意：user_play_record 是「每用户每首歌一条最近播放记录」，不是播放流水，
+ * 注意：user_song_state 是「每用户每首歌一条记录」，不是播放流水，
  * 因此播放指标只提供「听歌人数 / 播放记录数（用户×歌曲）」，不代表真实播放次数。
  */
 export async function handleAdminStats(request, env) {
@@ -47,16 +47,17 @@ export async function handleAdminStats(request, env) {
     userTrend, playTrend, topSongs, topUsers,
   ] = await Promise.all([
     countTodayYesterday(DB, 'users'),
-    countTodayYesterday(DB, 'user_favorite'),
+    countTodayYesterday(DB, 'user_song_state', 'favorite_time', ' AND favorite = 1'),
     countTodayYesterday(DB, 'song_comment'),
     countTodayYesterday(DB, 'wish'),
     // 播放：一条 SQL 同时取今日/昨日的听歌人数与播放记录数
     DB.prepare(
-      `SELECT COUNT(DISTINCT CASE WHEN create_time >= ${T0} AND create_time < ${T1} THEN user_id END) AS listenersToday,
-              COUNT(DISTINCT CASE WHEN create_time >= ${Y0} AND create_time < ${T0} THEN user_id END) AS listenersYesterday,
-              COALESCE(SUM(create_time >= ${T0} AND create_time < ${T1}), 0) AS recordsToday,
-              COALESCE(SUM(create_time >= ${Y0} AND create_time < ${T0}), 0) AS recordsYesterday
-       FROM user_play_record WHERE create_time >= ${Y0} AND create_time < ${T1}`,
+      `SELECT COUNT(DISTINCT CASE WHEN last_play_time >= ${T0} AND last_play_time < ${T1} THEN user_id END) AS listenersToday,
+              COUNT(DISTINCT CASE WHEN last_play_time >= ${Y0} AND last_play_time < ${T0} THEN user_id END) AS listenersYesterday,
+              COALESCE(SUM(last_play_time >= ${T0} AND last_play_time < ${T1}), 0) AS recordsToday,
+              COALESCE(SUM(last_play_time >= ${Y0} AND last_play_time < ${T0}), 0) AS recordsYesterday
+       FROM user_song_state
+       WHERE play_sort > 0 AND last_play_time >= ${Y0} AND last_play_time < ${T1}`,
     ).first(),
     // 用户总览：总数 / VIP / 有效封禁 / 近 7、30 天登录活跃
     DB.prepare(
@@ -75,16 +76,17 @@ export async function handleAdminStats(request, env) {
     ).all(),
     // 近 14 天趋势：听歌人数 / 播放记录
     DB.prepare(
-      `SELECT DATE(create_time,'+8 hours') AS day,
+      `SELECT DATE(last_play_time,'+8 hours') AS day,
               COUNT(DISTINCT user_id) AS listeners, COUNT(*) AS records
-       FROM user_play_record WHERE create_time >= ${D14} AND create_time < ${T1} GROUP BY day`,
+       FROM user_song_state
+       WHERE play_sort > 0 AND last_play_time >= ${D14} AND last_play_time < ${T1} GROUP BY day`,
     ).all(),
     // 近 7 天热门歌曲 TOP10（按听歌人数）
     DB.prepare(
       `SELECT r.song_id AS id, COALESCE(s.title, '歌曲已删除') AS title, COALESCE(s.artist, '') AS artist,
               COUNT(DISTINCT r.user_id) AS listeners
-       FROM user_play_record r LEFT JOIN songs s ON s.id = r.song_id
-       WHERE r.create_time >= ${D7} AND r.create_time < ${T1}
+       FROM user_song_state r LEFT JOIN songs s ON s.id = r.song_id
+       WHERE r.play_sort > 0 AND r.last_play_time >= ${D7} AND r.last_play_time < ${T1}
        GROUP BY r.song_id, s.title, s.artist
        ORDER BY listeners DESC, r.song_id DESC LIMIT 10`,
     ).all(),
@@ -97,9 +99,9 @@ export async function handleAdminStats(request, env) {
                 WHEN NULLIF(u.username, '') IS NOT NULL THEN u.username
                 ELSE '游客'
               END AS nickname,
-              COUNT(*) AS songCount, MAX(r.create_time) AS lastActive
-       FROM user_play_record r LEFT JOIN users u ON u.id = r.user_id
-       WHERE r.create_time >= ${D7} AND r.create_time < ${T1}
+              COUNT(*) AS songCount, MAX(r.last_play_time) AS lastActive
+       FROM user_song_state r LEFT JOIN users u ON u.id = r.user_id
+       WHERE r.play_sort > 0 AND r.last_play_time >= ${D7} AND r.last_play_time < ${T1}
        GROUP BY r.user_id, u.nickname, u.username
        ORDER BY songCount DESC, lastActive DESC LIMIT 10`,
     ).all(),

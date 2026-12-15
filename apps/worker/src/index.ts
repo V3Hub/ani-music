@@ -97,9 +97,10 @@ export default {
       SELECT u.id FROM users u
       WHERE COALESCE(u.vip_level, 0) = 0
         AND NOT EXISTS (
-          SELECT 1 FROM user_play_record p
+          SELECT 1 FROM user_song_state p
           WHERE p.user_id = u.id
-            AND p.create_time >= DATETIME(DATE('now', '-30 day'))
+            AND p.play_sort > 0
+            AND p.last_play_time >= DATETIME(DATE('now'), '-30 day')
         )
         AND NOT EXISTS (
           SELECT 1 FROM song_comment c
@@ -116,7 +117,7 @@ export default {
           WHERE m.user_id = u.id
             AND m.create_time >= DATETIME(DATE('now', '-30 day'))
         )
-        AND NOT EXISTS (SELECT 1 FROM user_favorite f WHERE f.user_id = u.id)
+        AND NOT EXISTS (SELECT 1 FROM user_song_state f WHERE f.user_id = u.id AND f.favorite = 1)
         AND NOT EXISTS (SELECT 1 FROM song_tag t WHERE t.user_id = u.id)
         AND NOT EXISTS (SELECT 1 FROM user_playlist pl WHERE pl.user_id = u.id)
         AND NOT EXISTS (SELECT 1 FROM user_playlist_sub s WHERE s.user_id = u.id)
@@ -146,6 +147,11 @@ export default {
       `UPDATE registration_request SET payment_screenshot = NULL
        WHERE status <> 'pending' AND payment_screenshot IS NOT NULL
          AND create_time < DATETIME('now', '-90 day')`,
+      // 收藏 / 播放合并表：既没收藏又不在最近播放里、且 90 天没动静的行清掉，
+      // 否则每听一首新歌就会永久多一行
+      `DELETE FROM user_song_state
+       WHERE favorite = 0 AND play_sort = 0
+         AND (last_play_time IS NULL OR last_play_time < DATETIME('now', '-90 day'))`,
     ]
     for (const sql of cleanups) {
       try {

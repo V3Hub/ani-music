@@ -16,13 +16,13 @@ export async function handleGetFavorites(request, env) {
   const DB = env.DB
   const { results } = await DB.prepare(
     `
-      SELECT q.id queue_id, q.sort,
+      SELECT q.song_id AS queue_id, q.favorite_sort AS sort,
       s.id, s.title, s.artist, s.cover_url, s.duration,
       s.album, s.genre, s.release_time, s.theme_color, s.source
-      FROM user_favorite q
+      FROM user_song_state q
       LEFT JOIN songs s ON q.song_id = s.id
-      WHERE q.user_id = ?
-      ORDER BY q.sort DESC`,
+      WHERE q.user_id = ? AND q.favorite = 1
+      ORDER BY q.favorite_sort DESC`,
   )
     .bind(userId)
     .all()
@@ -162,6 +162,13 @@ export async function handleCreatePlaylist(request, env) {
   const { name, desc } = await request.json()
   if (!name?.trim()) {
     return jsonResp({ code: 400, msg: '歌单名称不能为空' })
+  }
+  // 与库里的 CHECK 保持一致，先给出可读提示
+  if (name.trim().length > 30) {
+    return jsonResp({ code: 400, msg: '歌单名称最多 30 字' })
+  }
+  if (String(desc ?? '').length > 100) {
+    return jsonResp({ code: 400, msg: '歌单描述最多 100 字' })
   }
   const DB = env.DB
   const res = await DB.prepare(`INSERT INTO user_playlist (user_id, name, desc) VALUES (?, ?, ?)`)
@@ -303,9 +310,10 @@ export async function handleSortPlaylistSongs(request, env) {
   if (!owner) return jsonResp({ code: 404, msg: '歌单不存在' })
   if (String(owner.user_id) !== String(userId))
     return jsonResp({ code: 403, msg: '仅歌单拥有者可调整顺序' })
-  // 先把该歌单的 sort 全部挪到负数区，再批量写入目标顺序：
-  // playlist_song 上有 UNIQUE(playlist_id, sort)，直接改会撞唯一约束
-  await DB.prepare('UPDATE playlist_song SET sort = -id WHERE playlist_id = ?').bind(playlistId).run()
+  // 先把该歌单的 sort 整体上移，再批量写入目标顺序：
+  // playlist_song 上有 UNIQUE(playlist_id, sort)，直接改会撞唯一约束；
+  // 又因为 sort 有 CHECK (sort >= 0)，这里只能加不能减
+  await DB.prepare('UPDATE playlist_song SET sort = sort + 100000 WHERE playlist_id = ?').bind(playlistId).run()
   const stmt = DB.prepare(`UPDATE playlist_song SET sort = ? WHERE song_id = ? AND playlist_id = ?`)
   const batch = list.map((item, index) => stmt.bind(index + 1, decodeId(ID_KIND.song, item.id), playlistId))
   await DB.batch(batch)

@@ -1,6 +1,6 @@
 -- ani-music D1 表结构（与线上库一致，可重复执行）
 -- 用法：wrangler d1 execute music-core-db --remote --file apps/worker/schema.sql
--- 说明：新环境执行本文件即可建全表 / 视图 / 索引；已有库执行只会补齐缺失对象。
+-- 说明：新环境执行本文件即可建全表 / 索引；已有库执行只会补齐缺失对象。
 -- 历史列变更与表重建见 apps/worker/migrations/，摘要写在文件末尾。
 
 CREATE TABLE IF NOT EXISTS "direct_message" (
@@ -218,7 +218,6 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT,
   is_admin INTEGER DEFAULT 0 CHECK (is_admin IN (0, 1)),
   vip_level INTEGER DEFAULT 0 CHECK (vip_level BETWEEN 0 AND 9),
-  vip_expire_time DATETIME,                  -- 会员到期时间，NULL 表示永久
   status TEXT DEFAULT 'active' CHECK (status IN ('active', 'banned')),
   ban_reason TEXT DEFAULT '',
   ban_until TEXT DEFAULT NULL,               -- 统一 19 位 UTC 字符串比较
@@ -258,25 +257,6 @@ CREATE TABLE IF NOT EXISTS "wish_message" (
   content TEXT NOT NULL,
   create_time DATETIME NOT NULL DEFAULT (DATETIME('now'))
 );
-
-CREATE VIEW IF NOT EXISTS user_favorite AS
-  SELECT favorite_sort + 1 AS id,
-         user_id,
-         song_id,
-         favorite_sort AS sort,
-         favorite_time AS create_time
-  FROM user_song_state
-  WHERE favorite = 1;
-
-CREATE VIEW IF NOT EXISTS user_play_record AS
-  SELECT play_sort + 1 AS id,
-         user_id,
-         song_id,
-         play_sort AS sort,
-         play_count,
-         last_play_time AS create_time
-  FROM user_song_state
-  WHERE play_sort > 0;
 
 CREATE INDEX IF NOT EXISTS idx_comment_like_user ON song_comment_like(user_id);
 
@@ -362,6 +342,8 @@ CREATE INDEX IF NOT EXISTS idx_users_id_card ON users(id_card) WHERE id_card IS 
 
 CREATE INDEX IF NOT EXISTS idx_users_token ON users(token);
 
+CREATE INDEX IF NOT EXISTS idx_uss_last_play ON user_song_state(last_play_time);
+
 CREATE INDEX IF NOT EXISTS idx_uss_song ON user_song_state(song_id);
 
 CREATE INDEX IF NOT EXISTS idx_uss_user_fav ON user_song_state(user_id, favorite, favorite_sort);
@@ -392,25 +374,27 @@ CREATE UNIQUE INDEX IF NOT EXISTS uniq_users_phone ON users(phone) WHERE phone I
 -- 2026-12-15
 --   unify-user-id / fix-remaining-tables / tighten-constraints
 --     * 评论、心愿、通知等 user_id 统一为 INTEGER，状态字段补 CHECK
---     * direct_message 的 'admin' 哨兵改为 0；search_log / song_tag 等补约束
+--     * direct_message 的 'admin' 哨兵改为 0
 --   rebuild-core-tables
---     * users：游客 username 写 NULL，新增 updated_at / vip_expire_time，
---              phone / email 部分唯一索引
---     * songs：release_time 不再默认入库时间，duration >= 0，新增 updated_at
---     * user_playlist：updated_at + 名称长度 CHECK
+--     * users：游客 username 写 NULL，phone / email 部分唯一索引
+--     * songs：release_time 不再默认入库时间，duration >= 0（0 表示未知）
 --     * playlist_song：added_by + UNIQUE(playlist_id, sort)
 --   merge-user-song-state
---     * 收藏与播放历史合并为 user_song_state，user_favorite / user_play_record 改为只读视图
+--     * 收藏与播放历史合并为 user_song_state，读写全部走该表
 --     * 超限淘汰只清标记，播放次数不再丢失
 --   split-song-lyric
 --     * 歌词拆到 song_lyric（1:1），songs.lyric 已删除
 --   add-user-id-card
---     * users 新增 id_card（允许重复），支持身份证号登录，附带部分索引
+--     * users 新增 id_card（允许重复），支持身份证号登录
+--   add-uss-index / drop-legacy-views
+--     * user_song_state 补 last_play_time 索引
+--     * 删除 user_favorite / user_play_record 兼容视图
+--     * 会员永久制，删除 users.vip_expire_time
 --
 -- 约定
---   * 写收藏 / 播放只能写 user_song_state；user_favorite / user_play_record 仅用于读
---   * playlist_song.sort 必须唯一：重排先把整单 sort 挪到负数区再写目标值
+--   * 收藏 / 播放统一写 user_song_state：favorite = 1 表示收藏，play_sort > 0 表示在最近播放里
+--   * playlist_song.sort 必须唯一：重排先把整单 sort +100000，再写目标顺序
 --   * direct_message 用 0 表示管理员侧；songs.duration = 0 表示时长未知
---   * users.id_card 允许重复，仅做登录匹配，不做唯一约束
+--   * 画像与年度报告的歌手统计按 / 、 & feat. 等分隔符拆开计权
 --   * 保留策略由 index.ts 定时任务执行：user_play_daily 24 个月、error_log 30 天、
---     通知 30/90 天、搜索词长尾 90 天、已审批付款截图 90 天后清空
+--     通知 30/90 天、搜索词长尾 90 天、已审批付款截图 90 天、无主 user_song_state 90 天

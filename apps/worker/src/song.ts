@@ -50,7 +50,7 @@ export async function handleUpsertSong(request, env) {
 
   // 已入库直接复用（同一上游 id 可能出现在不同音源，按播放源区分）
   const existRow = await DB.prepare(
-    `SELECT id, title, artist, cover_url, album FROM songs
+    `SELECT id, title, artist, cover_url, album, duration, genre, release_time, theme_color, source FROM songs
      WHERE source_song_id = ? AND (source = ? OR source IS NULL OR source = '')`,
   )
     .bind(String(id), String(source))
@@ -242,8 +242,8 @@ export async function handleGetSongDetail(request, env) {
 
   // 2. 收藏状态：随用户操作变化，实时查（歌词与统计已拆分到独立接口）
   const favRow = await DB.prepare(
-    `SELECT EXISTS(SELECT 1 FROM user_favorite WHERE user_id = ? AND song_id = ?) AS fav,
-            (SELECT COUNT(*) FROM user_favorite WHERE song_id = ?) AS cnt`,
+    `SELECT EXISTS(SELECT 1 FROM user_song_state WHERE user_id = ? AND song_id = ? AND favorite = 1) AS fav,
+            (SELECT COUNT(*) FROM user_song_state WHERE song_id = ? AND favorite = 1) AS cnt`,
   ).bind(userId, id, id).first()
 
   const results = {
@@ -297,7 +297,7 @@ export async function handleGetSongStats(request, env) {
   const [playRow, shareRow, commentRow, playlistRow] = await Promise.all([
     // 听过人数按去重用户数统计；播放记录每个用户同一首歌只保留一条
     DB.prepare(
-      'SELECT COUNT(DISTINCT user_id) AS users FROM user_play_record WHERE song_id = ?',
+      'SELECT COUNT(DISTINCT user_id) AS users FROM user_song_state WHERE song_id = ? AND play_sort > 0',
     ).bind(id).first(),
     DB.prepare(
       'SELECT COUNT(*) AS cnt FROM share_user WHERE target_type = \'song\' AND target_id = ?',

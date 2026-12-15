@@ -5,6 +5,17 @@ import { jsonResp } from './http'
 import { decodeId, decodeIdList, encodeId, ID_KIND } from './id'
 import { getEnabledSourceKeys } from './source'
 
+/**
+ * 艺人字符串拆成数组：上游常把合作曲写成「A / B」「A、B」「A feat. B」，
+ * 统计画像时必须拆开，否则同一歌手会被算成不同的名字。
+ */
+function splitArtistNames(artist) {
+  return String(artist || '')
+    .split(/\s*(?:\/|、|,|，|;|；|&|\+|\bfeat\.?|\bft\.?|\bwith\b)\s*/i)
+    .map(item => item.trim())
+    .filter(Boolean)
+}
+
 export const HOT_MODE_PROFILES = {
   default: { playedPenalty: 10, playedBonus: 0, affinityWeight: 2, freshWeight: 1, genres: [] },
   familiar: { playedPenalty: 0, playedBonus: 8, affinityWeight: 3, freshWeight: 0.6, genres: [] },
@@ -41,7 +52,7 @@ export async function handleGetHotList(request, env) {
   const excludeIds = new Set(decodeIdList(ID_KIND.song, url.searchParams.get('exclude')))
 
   // 候选池：全部歌曲带上近 7 天实时热度，最多取 300 首参与排序
-  // KV 缓存 5 分钟：热度是全局数据，与用户无关，缓存可大幅减少 user_play_record 的 GROUP BY 扫描
+  // KV 缓存 5 分钟：热度是全局数据，与用户无关，缓存可大幅减少 user_song_state 的 GROUP BY 扫描
   const cacheKey = `hot:candidates:v2:${tagFilter || 'all'}`
   let results = null
   if (env.HOT_KV) {
@@ -60,11 +71,11 @@ export async function handleGetHotList(request, env) {
         SELECT song_id,
                COUNT(*) AS week_plays,
                SUM(CASE
-                 WHEN create_time >= DATETIME(DATE('now', '-1 day'))
-                  AND create_time < DATETIME('now') THEN 1 ELSE 0
+                 WHEN last_play_time >= DATETIME(DATE('now', '-1 day'))
+                  AND last_play_time < DATETIME('now') THEN 1 ELSE 0
                END) AS day_plays
-        FROM user_play_record
-        WHERE create_time >= DATETIME(DATE('now', '-6 day'))
+        FROM user_song_state
+        WHERE play_sort > 0 AND last_play_time >= DATETIME(DATE('now', '-6 day'))
         GROUP BY song_id
       ) h ON h.song_id = s.id
       WHERE (? = '' OR EXISTS (
@@ -99,17 +110,17 @@ export async function handleGetHotList(request, env) {
       DB.prepare(
         `
         SELECT s.id, s.artist
-        FROM user_favorite f
+        FROM user_song_state f
         JOIN songs s ON s.id = f.song_id
-        WHERE f.user_id = ?
+        WHERE f.user_id = ? AND f.favorite = 1
       `,
       ).bind(userId).all(),
       DB.prepare(
         `
         SELECT s.id, s.artist
-        FROM user_play_record p
+        FROM user_song_state p
         JOIN songs s ON s.id = p.song_id
-        WHERE p.user_id = ?
+        WHERE p.user_id = ? AND p.play_sort > 0
       `,
       ).bind(userId).all(),
     ])
@@ -206,8 +217,8 @@ export async function handleGetDailyRecommend(request, env) {
     FROM songs s
     LEFT JOIN (
       SELECT song_id, COUNT(*) AS week_plays
-      FROM user_play_record
-      WHERE create_time >= DATETIME(DATE('now', '-6 day'))
+      FROM user_song_state
+      WHERE play_sort > 0 AND last_play_time >= DATETIME(DATE('now', '-6 day'))
       GROUP BY song_id
     ) h ON h.song_id = s.id
     ORDER BY COALESCE(h.week_plays, 0) DESC, s.id DESC
@@ -223,18 +234,18 @@ export async function handleGetDailyRecommend(request, env) {
     DB.prepare(
       `
       SELECT s.id, s.artist
-      FROM user_favorite f
+      FROM user_song_state f
       JOIN songs s ON s.id = f.song_id
-      WHERE f.user_id = ?
+      WHERE f.user_id = ? AND f.favorite = 1
     `,
     ).bind(userId).all(),
     DB.prepare(
       `
-      SELECT s.id, s.artist, p.create_time
-      FROM user_play_record p
+      SELECT s.id, s.artist, p.last_play_time AS create_time
+      FROM user_song_state p
       JOIN songs s ON s.id = p.song_id
-      WHERE p.user_id = ?
-      ORDER BY p.create_time DESC
+      WHERE p.user_id = ? AND p.play_sort > 0
+      ORDER BY p.play_sort DESC
       LIMIT 80
     `,
     ).bind(userId).all(),
@@ -380,8 +391,8 @@ const RANK_SQL = {
     FROM songs s
     LEFT JOIN (
       SELECT song_id, COUNT(*) AS week_plays
-      FROM user_play_record
-      WHERE create_time >= DATETIME(DATE('now', '-6 day'))
+      FROM user_song_state
+      WHERE play_sort > 0 AND last_play_time >= DATETIME(DATE('now', '-6 day'))
       GROUP BY song_id
     ) w ON w.song_id = s.id
     ORDER BY score DESC, s.id DESC
@@ -404,14 +415,14 @@ const RANK_SQL = {
     FROM songs s
     LEFT JOIN (
       SELECT song_id, COUNT(*) AS cnt
-      FROM user_favorite
-      WHERE create_time >= DATETIME(DATE('now', '-3 day'))
+      FROM user_song_state
+      WHERE favorite = 1 AND favorite_time >= DATETIME(DATE('now', '-3 day'))
       GROUP BY song_id
     ) f ON f.song_id = s.id
     LEFT JOIN (
       SELECT song_id, COUNT(*) AS cnt
-      FROM user_play_record
-      WHERE create_time >= DATETIME(DATE('now', '-3 day'))
+      FROM user_song_state
+      WHERE play_sort > 0 AND last_play_time >= DATETIME(DATE('now', '-3 day'))
       GROUP BY song_id
     ) p ON p.song_id = s.id
     ORDER BY score DESC, s.id DESC
@@ -466,14 +477,14 @@ export async function handleGetRecentPlay(request, env) {
   const { results } = await DB.prepare(
     `
     SELECT
-      q.id AS queue_id,
-      q.sort,
+      q.song_id AS queue_id,
+      q.play_sort AS sort,
       s.id, s.title, s.artist, s.cover_url, s.duration,
       s.album, s.genre, s.release_time, s.theme_color, s.source
-    FROM user_play_record q
+    FROM user_song_state q
     LEFT JOIN songs s ON q.song_id = s.id
-    WHERE q.user_id = ?
-    ORDER BY q.sort DESC
+    WHERE q.user_id = ? AND q.play_sort > 0
+    ORDER BY q.play_sort DESC
   `,
   )
     .bind(userId)
@@ -643,17 +654,17 @@ export async function handleGetListenReport(request, env) {
     DB.prepare(
       `
       SELECT s.id, s.artist, s.genre
-      FROM user_favorite f
+      FROM user_song_state f
       JOIN songs s ON s.id = f.song_id
-      WHERE f.user_id = ?
+      WHERE f.user_id = ? AND f.favorite = 1
     `,
     ).bind(userId).all(),
     DB.prepare(
       `
       SELECT s.id, s.artist, s.genre
-      FROM user_play_record p
+      FROM user_song_state p
       JOIN songs s ON s.id = p.song_id
-      WHERE p.user_id = ?
+      WHERE p.user_id = ? AND p.play_sort > 0
     `,
     ).bind(userId).all(),
     // 只取「我收藏过 / 听过」的歌曲上的标签，避免把全站标签都算进口味
@@ -662,9 +673,9 @@ export async function handleGetListenReport(request, env) {
       SELECT song_id, tag, user_id
       FROM song_tag
       WHERE song_id IN (
-        SELECT song_id FROM user_favorite WHERE user_id = ?
+        SELECT song_id FROM user_song_state WHERE user_id = ? AND favorite = 1
         UNION
-        SELECT song_id FROM user_play_record WHERE user_id = ?
+        SELECT song_id FROM user_song_state WHERE user_id = ? AND play_sort > 0
       )
     `,
     ).bind(userId, userId).all(),
@@ -685,8 +696,8 @@ export async function handleGetListenReport(request, env) {
     if (!songId)
       return
     songWeight.set(songId, weight)
-    const artist = String(row.artist || '').trim()
-    if (artist)
+    // 合作曲拆开计权，避免「A / B」这种写法把 A 和 B 各自的数据稀释掉
+    for (const artist of splitArtistNames(row.artist))
       bump(artistScore, artist, weight)
     for (const genre of parseGenres(row.genre))
       bump(genreScore, genre, weight)
@@ -854,8 +865,8 @@ export async function handleGetYearReport(request, env) {
     `,
     ).bind(userId, from, to).all(),
     DB.prepare(
-      `SELECT COUNT(*) AS total FROM user_favorite
-       WHERE user_id = ? AND create_time >= ? AND create_time < ?`,
+      `SELECT COUNT(*) AS total FROM user_song_state
+       WHERE user_id = ? AND favorite = 1 AND favorite_time >= ? AND favorite_time < ?`,
     ).bind(userId, from, `${year + 1}-01-01`).first(),
   ])
 
@@ -867,8 +878,7 @@ export async function handleGetYearReport(request, env) {
   }
   for (const row of songRows) {
     const plays = Number(row.plays) || 0
-    const artist = String(row.artist || '').trim()
-    if (artist)
+    for (const artist of splitArtistNames(row.artist))
       bump(artistScore, artist, plays)
     for (const genre of parseGenres(row.genre))
       bump(genreScore, genre, plays)

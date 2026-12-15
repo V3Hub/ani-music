@@ -337,12 +337,26 @@ export async function handleAdminReviewRegistration(request, env) {
   if (!targetUserId)
     return jsonResp({ code: 400, msg: '该申请未绑定用户，无法通过' })
 
-  // 用户名需排除自身；手机号、邮箱允许重复
+  // 用户名 / 手机号 / 邮箱都按「非空即唯一」处理，冲突时给出明确提示
   const dup = await DB.prepare(
     'SELECT id FROM users WHERE id != ? AND username = ? LIMIT 1',
   ).bind(targetUserId, req.username).first()
   if (dup)
     return jsonResp({ code: 400, msg: '用户名已被占用，请拒绝该申请' })
+  if (req.phone) {
+    const dupPhone = await DB.prepare(
+      `SELECT id FROM users WHERE id != ? AND phone IS NOT NULL AND phone != '' AND phone = ? LIMIT 1`,
+    ).bind(targetUserId, req.phone).first()
+    if (dupPhone)
+      return jsonResp({ code: 400, msg: '该手机号已被其他账号使用，请设置 phone 为空后重试' })
+  }
+  if (req.email) {
+    const dupEmail = await DB.prepare(
+      `SELECT id FROM users WHERE id != ? AND email IS NOT NULL AND email != '' AND email = ? LIMIT 1`,
+    ).bind(targetUserId, req.email).first()
+    if (dupEmail)
+      return jsonResp({ code: 400, msg: '该邮箱已被其他账号使用，请设置 email 为空后重试' })
+  }
 
   const exist = await DB.prepare('SELECT id, vip_level FROM users WHERE id = ?').bind(targetUserId).first()
   if (!exist?.id)
