@@ -20,6 +20,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-15',
     items: [
       { type: 'feat', text: '切歌跳过禁用播放源并先结束上一曲，播放失败只禁用不改队列顺序' },
+      { type: 'fix', text: '轮播滑动跳过禁用播放源，修复进入后手势失效' },
     ],
   },
   {
