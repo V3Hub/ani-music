@@ -2,6 +2,9 @@ import { formatBanUntil, getClientIp, getUserIdFromToken, isBanActive, issueToke
 import { APP_CONFIG } from './config'
 import { jsonResp } from './http'
 import { decodeId, encodeId, ID_KIND } from './id'
+import { hashPassword, isLegacyPasswordHash, sha256Hex, verifyPassword } from './security'
+
+export { sha256Hex }
 
 /**
  * 自动登录 POST /api/user/auto
@@ -48,7 +51,7 @@ export async function handleAutoLogin(request, env) {
     const slots = [baseGuestId, ...Array.from({ length: 9 }, (_, i) => `${baseGuestId}~${i + 1}`)]
     const placeholders = slots.map(() => '?').join(', ')
     const { results } = await DB.prepare(
-      `SELECT id, token, username, vip_level, is_admin, finger_id FROM users
+      `SELECT id, username, vip_level, is_admin, finger_id FROM users
        WHERE finger_id IN (${placeholders}) ORDER BY id DESC`,
     ).bind(...slots).all()
     const rows = results || []
@@ -56,7 +59,8 @@ export async function handleAutoLogin(request, env) {
       row => !String(row.username || '').trim() && !Number(row.vip_level) && !row.is_admin,
     )
     if (guestRow?.id) {
-      const token = guestRow.token || await issueToken(DB, guestRow.id)
+      // token 库里只存摘要，无法回读，命中游客时直接签发新的
+      const token = await issueToken(DB, guestRow.id)
       return { token, isNew: false }
     }
     const used = new Set(rows.map(row => row.finger_id))
@@ -75,14 +79,14 @@ export async function handleAutoLogin(request, env) {
   const fingerId = await buildFingerId()
   if (fingerId) {
     const row = await DB.prepare(
-      `SELECT id, username, vip_level, is_admin, token FROM users WHERE finger_id = ?`,
+      `SELECT id, username, vip_level, is_admin FROM users WHERE finger_id = ?`,
     ).bind(fingerId).first()
     if (row?.id) {
       const isGuest = !String(row.username || '').trim() && !Number(row.vip_level) && !row.is_admin
       // 已绑定 VIP / 注册账号：不自动登录账号，直接分配游客身份
       if (!isGuest)
         return jsonResp({ code: 200, data: await resolveGuest() })
-      const token = row.token || await issueToken(DB, row.id)
+      const token = await issueToken(DB, row.id)
       return jsonResp({ code: 200, data: { token, isNew: false } })
     }
   }
@@ -91,14 +95,6 @@ export async function handleAutoLogin(request, env) {
   await DB.prepare(`INSERT INTO users (finger_id) VALUES (?)`).bind(fingerId).run()
   const row = await DB.prepare(`SELECT last_insert_rowid() AS id`).first()
   return jsonResp({ code: 200, data: { token: await issueToken(DB, row.id), isNew: true } })
-}
-
-/** SHA-256 十六进制摘要 */
-export async function sha256Hex(text) {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
-  return Array.from(new Uint8Array(buf))
-    .map(byte => byte.toString(16).padStart(2, '0'))
-    .join('')
 }
 
 /** users 行 → 前端用户信息（头像以 base64 / data URL 形式原样下发） */
@@ -154,9 +150,23 @@ export async function handleUserLogin(request, env) {
   )
     .bind(account, account, account)
     .all()
-  const hashed = await sha256Hex(password + APP_CONFIG.secretKey)
   // 密码校验通过的账号才可能是候选，避免泄露其他人的用户名
-  let matched = (results || []).filter(row => row?.id && row.password === hashed)
+  // 历史单轮 SHA-256 在这里就地升级为 PBKDF2，用户无感
+  let matched = []
+  for (const row of results || []) {
+    if (!row?.id || !row.password)
+      continue
+    if (!(await verifyPassword(password, row.password, APP_CONFIG.secretKey)))
+      continue
+    matched.push(row)
+    if (isLegacyPasswordHash(row.password)) {
+      try {
+        await env.DB.prepare('UPDATE users SET password = ? WHERE id = ?')
+          .bind(await hashPassword(password), row.id)
+          .run()
+      } catch { /* 升级失败不影响本次登录 */ }
+    }
+  }
   // 前端已选择具体账号时只保留该账号
   const pickedId = decodeId(ID_KIND.user, body.userId)
   if (pickedId)
@@ -352,12 +362,12 @@ export async function handleChangePassword(request, env) {
     return jsonResp({ code: 401, msg: '账号不存在' }, 401)
   if (!row.password)
     return jsonResp({ code: 400, msg: '当前账号未设置密码，无法修改' })
-  const oldHashed = await sha256Hex(oldPassword + APP_CONFIG.secretKey)
-  if (row.password !== oldHashed)
+  if (!(await verifyPassword(oldPassword, row.password, APP_CONFIG.secretKey)))
     return jsonResp({ code: 400, msg: '原密码错误' })
 
-  const newHashed = await sha256Hex(newPassword + APP_CONFIG.secretKey)
-  await env.DB.prepare('UPDATE users SET password = ? WHERE id = ?').bind(newHashed, userId).run()
+  await env.DB.prepare('UPDATE users SET password = ? WHERE id = ?')
+    .bind(await hashPassword(newPassword), userId)
+    .run()
   return jsonResp({ code: 200, msg: '密码已修改', data: null })
 }
 
@@ -430,7 +440,7 @@ export async function handleRegister(request, env) {
   if (dupPending)
     return jsonResp({ code: 400, msg: '该用户名已有待审批申请，请耐心等待' })
 
-  const hashed = await sha256Hex(password + APP_CONFIG.secretKey)
+  const hashed = await hashPassword(password)
   await DB.prepare(
     `INSERT INTO registration_request
        (user_id, username, nickname, password, phone, email, payment_screenshot, status, create_time)

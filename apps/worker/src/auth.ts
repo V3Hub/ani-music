@@ -1,5 +1,6 @@
 import { APP_CONFIG } from './config'
 import { jsonResp } from './http'
+import { hashToken } from './security'
 
 /**
  * 生成真实随机 token：256 位随机数转 base64url（43 字符）
@@ -30,7 +31,8 @@ function rememberTokenUser(token: string, userId: number) {
  */
 export async function issueToken(DB, userId) {
   const token = generateRandomToken()
-  await DB.prepare(`UPDATE users SET token = ? WHERE id = ?`).bind(token, userId).run()
+  // 库里只存摘要：数据库泄漏也无法直接冒用会话
+  await DB.prepare(`UPDATE users SET token = ? WHERE id = ?`).bind(await hashToken(token), userId).run()
   for (const [key, value] of tokenUserCache) {
     if (value.userId === userId) tokenUserCache.delete(key)
   }
@@ -55,7 +57,10 @@ export async function getUserIdFromToken(request, env) {
     tokenUserCache.delete(token)
   }
 
-  const row = await env.DB.prepare(`SELECT id FROM users WHERE token = ?`).bind(token).first()
+  // 新 token 存摘要，历史明文 token 继续兼容，避免老会话一次性失效
+  const row = await env.DB.prepare(`SELECT id FROM users WHERE token = ? OR token = ?`)
+    .bind(await hashToken(token), token)
+    .first()
   if (!row?.id) return null
   rememberTokenUser(token, row.id)
   return row.id

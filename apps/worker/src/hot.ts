@@ -512,24 +512,30 @@ export async function handleAddRecentPlay(request, env) {
     await trimOldestIfFull(DB, 'user_play_record', userId, stat.total, listLimit)
     await DB.prepare(
       `
-      INSERT INTO user_play_record (user_id, song_id, sort)
-      VALUES (?, ?, ?)
+      INSERT INTO user_play_record (user_id, song_id, sort, play_count)
+      VALUES (?, ?, ?, 1)
       ON CONFLICT(user_id, song_id)
-      DO UPDATE SET create_time = CURRENT_TIMESTAMP
+      DO UPDATE SET create_time = CURRENT_TIMESTAMP, play_count = play_count + 1
     `,
     )
       .bind(userId, songId, stat.maxIdx + 1)
       .run()
-    // 年度报告：按天聚合播放次数（表未建时静默跳过，不影响播放记录写入）
+    // 年度报告：按天聚合播放次数，日期按东八区，避免凌晨播放算到前一天
     try {
       await DB.prepare(
         `INSERT INTO user_play_daily (user_id, song_id, play_date, plays)
-         VALUES (?, ?, DATE('now'), 1)
+         VALUES (?, ?, DATE('now', '+8 hours'), 1)
          ON CONFLICT(user_id, song_id, play_date) DO UPDATE SET plays = plays + 1`,
       )
         .bind(userId, songId)
         .run()
     } catch { /* 年度统计失败不影响播放 */ }
+    // 歌曲累计播放次数：热门榜可用真实总量（表未加列时静默跳过）
+    try {
+      await DB.prepare('UPDATE songs SET play_count = COALESCE(play_count, 0) + 1 WHERE id = ?')
+        .bind(songId)
+        .run()
+    } catch { /* 老库没有该列时忽略 */ }
   } catch {
     return jsonResp({ code: 500, msg: '操作失败，请稍后重试' })
   }
@@ -537,8 +543,34 @@ export async function handleAddRecentPlay(request, env) {
   return jsonResp({ code: 200, msg: '添加成功' })
 }
 
-/** 从最近播放移除 POST /api/playRecord/remove */
-export async function handleRemoveRecentPlay(request, env) {
+/**
+ * 上报收听时长 POST /api/playRecord/duration { songId, seconds }
+ * 播放页按片段累计后批量上报，写入 user_play_daily.seconds，用于年度报告的时长统计
+ */
+export async function handleAddPlayDuration(request, env) {
+  const { userId, errResp } = await requireActiveUser(request, env)
+  if (errResp) return errResp
+  const body = await request.json().catch(() => ({}))
+  const songId = decodeId(ID_KIND.song, body.songId)
+  // 单次上报限制一小时，防止异常参数污染统计
+  const seconds = Math.min(Math.max(Math.floor(Number(body.seconds) || 0), 0), 3600)
+  if (!songId || !seconds)
+    return jsonResp({ code: 400, msg: '参数不全' })
+  try {
+    await env.DB.prepare(
+      `INSERT INTO user_play_daily (user_id, song_id, play_date, plays, seconds)
+       VALUES (?, ?, DATE('now', '+8 hours'), 0, ?)
+       ON CONFLICT(user_id, song_id, play_date) DO UPDATE SET seconds = COALESCE(seconds, 0) + ?`,
+    )
+      .bind(userId, songId, seconds, seconds)
+      .run()
+  } catch {
+    // 表未升级时静默忽略，不影响播放
+  }
+  return jsonResp({ code: 200, msg: 'ok' })
+}
+
+/** 从最近播放移除 POST /api/playRecord/remove */export async function handleRemoveRecentPlay(request, env) {
   const { userId, errResp } = await requireActiveUser(request, env)
   if (errResp) return errResp
   const body = await request.json().catch(() => ({}))
@@ -778,6 +810,7 @@ export async function handleGetYearReport(request, env) {
     DB.prepare(
       `
       SELECT COALESCE(SUM(plays), 0) AS total_plays,
+             COALESCE(SUM(COALESCE(seconds, 0)), 0) AS total_seconds,
              COUNT(DISTINCT song_id) AS song_count,
              COUNT(DISTINCT play_date) AS active_days
       FROM user_play_daily
@@ -798,7 +831,8 @@ export async function handleGetYearReport(request, env) {
     ).bind(userId, from, to).all(),
     DB.prepare(
       `
-      SELECT SUBSTR(play_date, 6, 2) AS month, SUM(plays) AS plays
+      SELECT SUBSTR(play_date, 6, 2) AS month, SUM(plays) AS plays,
+             COALESCE(SUM(COALESCE(seconds, 0)), 0) AS seconds
       FROM user_play_daily
       WHERE user_id = ? AND play_date BETWEEN ? AND ?
       GROUP BY month
@@ -827,13 +861,20 @@ export async function handleGetYearReport(request, env) {
   const genreTotal = [...genreScore.values()].reduce((sum, value) => sum + value, 0)
 
   // 月度分布补零：前端直接按 12 根柱子画图
-  const monthMap = new Map(
+  const monthPlays = new Map(
     (monthRes.results || []).map(row => [String(row.month), Number(row.plays) || 0]),
   )
-  const months = Array.from({ length: 12 }, (_, index) => ({
-    month: index + 1,
-    plays: monthMap.get(String(index + 1).padStart(2, '0')) || 0,
-  }))
+  const monthSeconds = new Map(
+    (monthRes.results || []).map(row => [String(row.month), Number(row.seconds) || 0]),
+  )
+  const months = Array.from({ length: 12 }, (_, index) => {
+    const key = String(index + 1).padStart(2, '0')
+    return {
+      month: index + 1,
+      plays: monthPlays.get(key) || 0,
+      seconds: monthSeconds.get(key) || 0,
+    }
+  })
 
   return jsonResp({
     code: 200,
@@ -841,6 +882,7 @@ export async function handleGetYearReport(request, env) {
     data: {
       year,
       totalPlays: Number(sumRow?.total_plays) || 0,
+      totalSeconds: Number(sumRow?.total_seconds) || 0,
       songCount: Number(sumRow?.song_count) || 0,
       activeDays: Number(sumRow?.active_days) || 0,
       favoriteCount: Number(favRow?.total) || 0,

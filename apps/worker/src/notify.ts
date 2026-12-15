@@ -5,9 +5,10 @@ export async function pushNotification(DB, payload) {
         (user_id, type, sender_id, sender_name, content, target_id, target_title, ref_id, create_time)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, DATETIME('now'))`,
     ).bind(
-      String(payload.userId),
+      Number(payload.userId) || 0,
       payload.type,
-      String(payload.senderId || ''),
+      // sender_id 已统一为 INTEGER，0 表示系统通知
+      Number(payload.senderId) || 0,
       payload.senderName || '',
       payload.content || '',
       Number(payload.targetId) || 0,

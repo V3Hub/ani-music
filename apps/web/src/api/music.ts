@@ -123,6 +123,8 @@ export interface YearReport {
   year: number
   /** 全年总播放次数 */
   totalPlays: number
+  /** 全年累计收听时长（秒） */
+  totalSeconds: number
   /** 听过的不同歌曲数 */
   songCount: number
   /** 有播放的天数 */
@@ -132,14 +134,19 @@ export interface YearReport {
   topSongs: Array<{ id: string, title: string, artist: string, cover: string, plays: number }>
   topArtists: Array<{ name: string, plays: number }>
   topGenres: Array<{ name: string, plays: number, percent: number }>
-  /** 12 个月的播放次数，索引 0 为 1 月 */
-  months: Array<{ month: number, plays: number }>
+  /** 12 个月的播放次数与时长，索引 0 为 1 月 */
+  months: Array<{ month: number, plays: number, seconds: number }>
 }
 
 export async function getYearReport(year?: number): Promise<YearReport> {
   return request.get<YearReport>('/api/user/year-report', {
     params: year ? { year } : undefined,
   })
+}
+
+/** 上报收听时长：播放页按片段累计后批量提交，用于年度报告统计 */
+export async function reportPlayDuration(songId: string, seconds: number) {
+  await request.post('/api/playRecord/duration', { songId, seconds })
 }
 
 // ==================== 收藏 ====================

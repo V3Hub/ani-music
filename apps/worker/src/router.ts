@@ -5,7 +5,7 @@ import { handleAdminStats } from './admin-stats'
 import { handleBlockUser, handleUnblockUser } from './blacklist'
 import { handleAddComment, handleDeleteComment, handleGetCommentCount, handleGetComments, handleToggleCommentLike } from './comment'
 import { handleAdminClearErrorLogs, handleAdminDeleteErrorLog, handleAdminListErrorLogs, handleAdminUpdateErrorLogStatus, handleReportErrorLog } from './error-log'
-import { handleAddRecentPlay, handleGetDailyRecommend, handleGetHotList, handleGetListenReport, handleGetRankList, handleGetRecentPlay, handleGetSimilarSongs, handleGetYearReport, handleRemoveRecentPlay } from './hot'
+import { handleAddPlayDuration, handleAddRecentPlay, handleGetDailyRecommend, handleGetHotList, handleGetListenReport, handleGetRankList, handleGetRecentPlay, handleGetSimilarSongs, handleGetYearReport, handleRemoveRecentPlay } from './hot'
 import { handleDeleteNotification, handleListNotifications, handleMarkNotificationsRead, handleNotificationUnreadCount } from './notification'
 import { handleAddFavorite, handleAddPlaylistSong, handleCreatePlaylist, handleDeletePlaylist, handleGetDiscoverPlaylists, handleGetFavorites, handleGetMyPlaylists, handleGetPlaylistDetail, handleGetPlaylistInfo, handleImportNeteasePlaylist, handleRemoveFavorite, handleRemovePlaylistSong, handleSearchPlaylists, handleSortPlaylistSongs, handleSubscribePlaylist, handleUnsubscribePlaylist, handleUpdatePlaylist } from './playlist'
 import { handleGetHotKeywords, handleSearchMusic, handleSongDirectUrl } from './search'
@@ -43,6 +43,7 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/user/report': { POST: handleReportUser },
   '/api/user/listen-report': { GET: handleGetListenReport },
   '/api/user/year-report': { GET: handleGetYearReport },
+  '/api/playRecord/duration': { POST: handleAddPlayDuration },
   '/api/admin/user-reports': { GET: handleAdminListUserReports },
   '/api/admin/user-report/status': { POST: handleAdminUpdateUserReport },
   '/api/admin/user-report/delete': { POST: handleAdminDeleteUserReport },

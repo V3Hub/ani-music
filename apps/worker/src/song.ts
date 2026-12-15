@@ -1,5 +1,5 @@
 import { requireActiveUser } from './auth'
-import { mapSongRow } from './db'
+import { mapSongRow, normalizeGenre } from './db'
 import { jsonResp } from './http'
 import { decodeId, ID_KIND } from './id'
 import { getSourceName, isSourceEnabled } from './source'
@@ -162,7 +162,7 @@ export async function handleUpsertSong(request, env) {
       fetchLrc,
       duration,
       fetchAlbum,
-      genre,
+      normalizeGenre(genre),
       releaseTime,
       String(id),
       String(source),

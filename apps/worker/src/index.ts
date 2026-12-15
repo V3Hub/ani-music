@@ -103,17 +103,17 @@ export default {
         )
         AND NOT EXISTS (
           SELECT 1 FROM song_comment c
-          WHERE c.user_id IN (u.id, CAST(u.id AS TEXT))
+          WHERE c.user_id = u.id
             AND c.create_time >= DATETIME(DATE('now', '-30 day'))
         )
         AND NOT EXISTS (
           SELECT 1 FROM wish w
-          WHERE w.user_id IN (u.id, CAST(u.id AS TEXT))
+          WHERE w.user_id = u.id
             AND w.create_time >= DATETIME(DATE('now', '-30 day'))
         )
         AND NOT EXISTS (
           SELECT 1 FROM wish_message m
-          WHERE m.user_id IN (u.id, CAST(u.id AS TEXT))
+          WHERE m.user_id = u.id
             AND m.create_time >= DATETIME(DATE('now', '-30 day'))
         )
         AND NOT EXISTS (SELECT 1 FROM user_favorite f WHERE f.user_id = u.id)
@@ -128,6 +128,32 @@ export default {
         await deleteUserCascade(DB, user.id)
     } catch (err) {
       console.error('【定时任务异常】', err.message, err.stack)
+    }
+
+    // 数据保留策略：历史数据定期清理，避免 D1 无限增长
+    const cleanups = [
+      // 年度统计只保留 24 个月
+      `DELETE FROM user_play_daily WHERE play_date < DATE('now', '+8 hours', '-24 months')`,
+      // 错误日志保留 30 天
+      `DELETE FROM error_log WHERE create_time < DATETIME('now', '-30 day')`,
+      // 通知：已读保留 30 天，未读保留 90 天
+      `DELETE FROM user_notification
+       WHERE (is_read = 1 AND create_time < DATETIME('now', '-30 day'))
+          OR create_time < DATETIME('now', '-90 day')`,
+      // 搜索词：只被搜过一次且 90 天没有再出现的长尾
+      `DELETE FROM search_log WHERE count <= 1 AND last_time < DATETIME('now', '-90 day')`,
+      // 已审批的付款截图保留 90 天后清空，缩小行体
+      `UPDATE registration_request SET payment_screenshot = NULL
+       WHERE status <> 'pending' AND payment_screenshot IS NOT NULL
+         AND create_time < DATETIME('now', '-90 day')`,
+    ]
+    for (const sql of cleanups) {
+      try {
+        await DB.prepare(sql).run()
+      } catch (err) {
+        // 表未建或列未加时跳过，不影响其他清理
+        console.warn('【定时清理跳过】', err.message)
+      }
     }
   },
 }

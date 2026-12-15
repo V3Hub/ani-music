@@ -28,7 +28,7 @@ export function mapNotificationRow(row) {
   return {
     id: encodeId(ID_KIND.notification, row.id),
     type: row.type,
-    senderId: encodeId(ID_KIND.user, row.sender_id),
+    senderId: row.sender_id ? encodeId(ID_KIND.user, row.sender_id) : '',
     senderName: row.sender_nickname || row.sender_name || '',
     senderAvatar: row.sender_avatar || '',
     content: row.content || '',

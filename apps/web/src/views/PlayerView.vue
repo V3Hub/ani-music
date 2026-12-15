@@ -218,7 +218,7 @@
 import type { PlaylistItem, Song } from '@/types/music'
 import type { SongTagItem } from '@/types/songTag'
 import type { RankType } from '@/api/music'
-import { addSongToFavorite, fetchSongs, getDailyRecommend, getFavoriteList, getPlaylistInfo, getRankList, getRecommendList, getSimilarSongs, getSongCommentCount, getSongDetail, getSongShareCount, removeSongFromFavorite, resolveShareToken } from '@/api/music'
+import { addSongToFavorite, fetchSongs, getDailyRecommend, getFavoriteList, getPlaylistInfo, getRankList, getRecommendList, getSimilarSongs, getSongCommentCount, getSongDetail, getSongShareCount, removeSongFromFavorite, reportPlayDuration, resolveShareToken } from '@/api/music'
 import { getSongTags } from '@/api/song-tag'
 import { ensureAutoToken } from '@/api/user'
 import { PlaylistSource } from '@/constants/playlist'
@@ -1193,8 +1193,49 @@ onMounted(async () => {
   window.addEventListener('keydown', onKeydown)
 })
 
+// ========== 收听时长统计 ==========
+/** 每 15 秒累计一次；累计满一分钟或离开页面时上报，异常关闭最多丢一分钟 */
+const LISTEN_TICK_SECONDS = 15
+const pendingListen = new Map<string, number>()
+
+/** 把累计时长批量提交给后端（年度报告统计用） */
+function flushListenSeconds() {
+  if (!pendingListen.size)
+    return
+  const entries = [...pendingListen.entries()]
+  pendingListen.clear()
+  for (const [songId, seconds] of entries) {
+    if (seconds < LISTEN_TICK_SECONDS)
+      continue
+    void reportPlayDuration(songId, seconds).catch(() => {})
+  }
+}
+
+const listenTimer = window.setInterval(() => {
+  if (!player.isPlaying)
+    return
+  const song = player.currentSong
+  if (!song?.id)
+    return
+  const songId = String(song.id)
+  pendingListen.set(songId, (pendingListen.get(songId) || 0) + LISTEN_TICK_SECONDS)
+  const total = [...pendingListen.values()].reduce((sum, value) => sum + value, 0)
+  if (total >= 60)
+    flushListenSeconds()
+}, LISTEN_TICK_SECONDS * 1000)
+
+/** 切到后台时先落一次，减少丢失 */
+function onListenVisibilityChange() {
+  if (document.visibilityState === 'hidden')
+    flushListenSeconds()
+}
+document.addEventListener('visibilitychange', onListenVisibilityChange)
+
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown)
+  document.removeEventListener('visibilitychange', onListenVisibilityChange)
+  clearInterval(listenTimer)
+  flushListenSeconds()
 })
 
 /** 处理分享链接：/song/<token> 播放单曲；/playlist/<token> 打开歌单（可收藏） */

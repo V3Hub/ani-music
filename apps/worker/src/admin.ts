@@ -3,7 +3,7 @@ import { APP_CONFIG } from './config'
 import { deleteUserCascade } from './db'
 import { jsonResp } from './http'
 import { decodeId, encodeId, ID_KIND } from './id'
-import { sha256Hex } from './user'
+import { hashPassword } from './security'
 
 export async function handleAdminListUsers(request, env) {
   const adminId = await requireAdmin(request, env)
@@ -227,7 +227,7 @@ export async function handleAdminResetPassword(request, env) {
   const raw = String(body.password || '123456')
   if (raw.length < 6 || raw.length > 64)
     return jsonResp({ code: 400, msg: '密码长度需 6-64 位' })
-  const hashed = await sha256Hex(raw + APP_CONFIG.secretKey)
+  const hashed = await hashPassword(raw)
   await env.DB.prepare('UPDATE users SET password = ? WHERE id = ?').bind(hashed, id).run()
   return jsonResp({ code: 200, msg: '密码已重置', data: { password: raw } })
 }
@@ -324,7 +324,8 @@ export async function handleAdminReviewRegistration(request, env) {
   if (action === 'reject') {
     await DB.prepare(
       `UPDATE registration_request
-       SET status = 'rejected', reject_reason = ?, review_time = DATETIME('now')
+       SET status = 'rejected', reject_reason = ?, review_time = DATETIME('now'),
+           payment_screenshot = NULL
        WHERE id = ?`,
     ).bind(rejectReason || '未通过审核', id).run()
     return jsonResp({ code: 200, msg: '已拒绝该申请' })
@@ -360,7 +361,7 @@ export async function handleAdminReviewRegistration(request, env) {
   ).bind(targetUserId, fromLevel, adminId).run()
   await DB.prepare(
     `UPDATE registration_request
-     SET status = 'approved', review_time = DATETIME('now') WHERE id = ?`,
+     SET status = 'approved', review_time = DATETIME('now'), payment_screenshot = NULL WHERE id = ?`,
   ).bind(id).run()
   return jsonResp({ code: 200, msg: '已通过，账号已生效（永久 VIP）' })
 }

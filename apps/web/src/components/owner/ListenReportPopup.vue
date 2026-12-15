@@ -125,6 +125,7 @@
               </p>
               <div class="year-meta">
                 <span>{{ yearReport.songCount }} 首歌</span>
+                <span>{{ listenHours }} 小时</span>
                 <span>{{ yearReport.activeDays }} 天</span>
                 <span>{{ yearReport.favoriteCount }} 次收藏</span>
               </div>
@@ -240,6 +241,11 @@ const headerSub = computed(() =>
 const maxArtist = computed(() => Math.max(1, ...(report.value?.topArtists.map(item => item.count) || [])))
 const maxYearArtist = computed(() => Math.max(1, ...(yearReport.value?.topArtists.map(item => item.plays) || [])))
 const maxMonth = computed(() => Math.max(1, ...(yearReport.value?.months.map(item => item.plays) || [])))
+/** 累计时长换算成小时，保留一位小数 */
+const listenHours = computed(() => {
+  const seconds = yearReport.value?.totalSeconds || 0
+  return (seconds / 3600).toFixed(1)
+})
 
 function barWidth(value: number, max: number) {
   return Math.max(6, Math.round((value / max) * 100))

@@ -46,8 +46,22 @@ export async function trimOldestIfFull(DB, table, userId, total, limit = MAX_PLA
   await DB.prepare(`DELETE FROM ${table} WHERE user_id = ? ORDER BY sort ASC LIMIT 1`).bind(userId).run()
 }
 
-/** VIP 等级缓存：isolate 内存 60 秒，避免收藏 / 历史每次写入都查一次 users */
-const vipLevelCache = new Map<number, { level: number, expireAt: number }>()
+/**
+ * 曲风归一化：统一小写、拆分多值、去重后逗号拼接。
+ * 上游曲风写法不统一（Pop/Rock、pop, rock…），归一后榜单与画像统计口径一致。
+ */
+export function normalizeGenre(raw: unknown) {
+  const text = String(raw ?? '').trim()
+  if (!text)
+    return null
+  const parts = text
+    .split(/[,/|;、，]+/)
+    .map(item => item.trim().toLowerCase())
+    .filter(Boolean)
+  return parts.length ? [...new Set(parts)].join(',') : null
+}
+
+/** VIP 等级缓存：isolate 内存 60 秒，避免收藏 / 历史每次写入都查一次 users */const vipLevelCache = new Map<number, { level: number, expireAt: number }>()
 const VIP_LEVEL_CACHE_TTL = 60 * 1000
 
 /** 读取用户 VIP 等级：用于容量与推荐条数分层，查不到按普通用户处理 */
