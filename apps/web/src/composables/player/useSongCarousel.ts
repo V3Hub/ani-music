@@ -45,7 +45,24 @@ export function useSongCarousel() {
     return ((index % total) + total) % total
   }
 
-  /** 三页窗口；单曲队列只保留中间页，避免同一首出现三次 */
+  /**
+   * 从某页出发按 direction 找下一首可播放的歌（跳过禁用播放源的歌曲）。
+   * 整圈只有自己可播时返回 -1，避免「滑到自己」造成重复播放
+   */
+  function findPlayableFrom(from: number, direction: 1 | -1): number {
+    const total = player.playList.length
+    if (total <= 0)
+      return -1
+    const start = wrapIndex(from)
+    for (let step = 1; step <= total; step++) {
+      const idx = wrapIndex(start + direction * step)
+      if (!player.playList[idx]?.unavailable)
+        return idx
+    }
+    return -1
+  }
+
+  /** 三页窗口；单曲队列只保留中间页，前后页也跳过禁用播放源的歌曲 */
   const slots = computed<CarouselSlot[]>(() => {
     const total = player.playList.length
     const center = wrapIndex(displayIndex.value)
@@ -54,10 +71,13 @@ export function useSongCarousel() {
     const list = player.playList
     if (total === 1)
       return [{ key: 'center', song: list[center] }]
+    const prevIndex = findPlayableFrom(center, -1)
+    const nextIndex = findPlayableFrom(center, 1)
+    // 找不到其它可播歌曲时，前后页复用当前歌（滑动不生效，不会进入禁用歌曲）
     return [
-      { key: 'prev', song: list[wrapIndex(center - 1)] },
+      { key: 'prev', song: list[prevIndex >= 0 ? prevIndex : center] },
       { key: 'center', song: list[center] },
-      { key: 'next', song: list[wrapIndex(center + 1)] },
+      { key: 'next', song: list[nextIndex >= 0 ? nextIndex : center] },
     ]
   })
 
@@ -143,8 +163,13 @@ export function useSongCarousel() {
     if (!swiperReady.value || switching || player.playList.length <= 1)
       return
 
+    // 目标只能是可播放的歌：禁用播放源的歌曲不会被滑入
+    const target = findPlayableFrom(displayIndex.value, active === 2 ? 1 : -1)
+    // 没有其它可播歌曲（或目标就是当前歌）：只复位，不重复播放
+    if (target < 0 || target === wrapIndex(displayIndex.value))
+      return
+
     switching = true
-    const target = wrapIndex(displayIndex.value + (active === 2 ? 1 : -1))
     // 先更新窗口内容再切歌，两者同帧完成
     displayIndex.value = target
     void playByIndex(target)
@@ -171,8 +196,8 @@ export function useSongCarousel() {
       displayIndex.value = target
       return
     }
-    const forward = wrapIndex(displayIndex.value + 1) === target
-    const backward = wrapIndex(displayIndex.value - 1) === target
+    const forward = findPlayableFrom(displayIndex.value, 1) === target
+    const backward = findPlayableFrom(displayIndex.value, -1) === target
     // 非相邻（换歌单、队列跳播）：直接换页，不做滑动
     if (!forward && !backward) {
       displayIndex.value = target
@@ -181,6 +206,9 @@ export function useSongCarousel() {
     }
     programmatic = true
     programmaticTarget = target
+    // 先确保停在中间页再动画：若已停在目标页，Swiper 不会触发过渡结束，
+    // animating 会一直为 true，导致之后手势全部失效
+    swiper.slideTo(1, 0, false)
     swiper.slideTo(backward ? 0 : 2, SLIDE_DURATION, false)
     // 兜底：动画事件没触发（例如 slide 尺寸异常）时也把索引追上去
     programmaticTimer = setTimeout(finishProgrammatic, PROGRAMMATIC_TIMEOUT)
