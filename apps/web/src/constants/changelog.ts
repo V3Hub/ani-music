@@ -24,6 +24,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       { type: 'fix', text: '修复后台标签页自动切歌后轮播错乱与手势失效' },
       { type: 'fix', text: '主色背景上的文字按主色亮度取对比色，修复消息页选中标签白底白字' },
       { type: 'feat', text: '播放体验与发现页增强，新增歌单导入、相似电台与听歌画像' },
+      { type: 'feat', text: '会员权益落地，新增年度报告与全屏听歌报告' },
     ],
   },
   {
