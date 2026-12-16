@@ -27,9 +27,18 @@
 
       <div class="card-actions">
         <button
+          v-if="canShare"
           type="button"
           class="card-btn card-btn-primary"
           :class="{ 'is-disabled': !result || loading }"
+          @click="onShare"
+        >
+          分享图片
+        </button>
+        <button
+          type="button"
+          class="card-btn"
+          :class="{ 'card-btn-primary': !canShare, 'is-disabled': !result || loading }"
           @click="onSave"
         >
           保存图片
@@ -45,7 +54,7 @@
 <script setup lang="ts">
 import type { Song } from '@/types/music'
 import type { LyricCardResult } from '@/utils/lyric-card'
-import { buildLyricCard, saveLyricCard } from '@/utils/lyric-card'
+import { buildLyricCard, canShareLyricCardImage, saveLyricCard, shareLyricCardImage } from '@/utils/lyric-card'
 import { getShareLink } from '@/utils/share'
 import { ref, watch } from 'vue'
 import { showToast } from 'vant'
@@ -65,6 +74,8 @@ const loading = ref(false)
 const result = ref<LyricCardResult | null>(null)
 /** 歌曲分享链接：二维码复用同一个，避免重复生成 token */
 const shareUrl = ref('')
+/** 仅支持系统分享图片的浏览器展示「分享图片」按钮 */
+const canShare = canShareLyricCardImage()
 
 /** 每次打开都按当前歌曲与进度重新生成，关闭后清空避免展示上一首的旧图 */
 watch(() => props.visible, async (visible) => {
@@ -96,6 +107,16 @@ watch(() => props.visible, async (visible) => {
 function onSave() {
   if (result.value)
     saveLyricCard(result.value)
+}
+
+/** 调起系统分享面板；失败时回退为保存图片，保证操作有结果 */
+async function onShare() {
+  if (!result.value || !props.song)
+    return
+  const done = await shareLyricCardImage(result.value, props.song)
+  if (!done) {
+    saveLyricCard(result.value)
+  }
 }
 </script>
 

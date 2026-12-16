@@ -226,15 +226,15 @@ async function renderCard(song: Song, currentTime: number, qrDataUrl = ''): Prom
   const footerY = 1344
   const qrImg = qrDataUrl ? await loadImage(qrDataUrl) : null
   if (qrImg) {
-    const qrSize = 120
-    // 留足静区（含二维码自带 margin），保证缩这么小也能扫出来
-    const pad = 12
-    const gap = 20
+    const qrSize = 96
+    // 只留极窄白边：二维码自带 1 格静区 + 5px 白边，小尺寸也能扫
+    const pad = 5
+    const gap = 16
     const label = '扫码试听这首歌'
 
-    ctx.font = `600 28px ${FONT_FAMILY}`
+    ctx.font = `600 26px ${FONT_FAMILY}`
     const labelW = ctx.measureText(label).width
-    ctx.font = `400 22px ${FONT_FAMILY}`
+    ctx.font = `400 20px ${FONT_FAMILY}`
     const siteW = ctx.measureText(SITE).width
     const textW = Math.max(labelW, siteW)
     const groupW = qrSize + gap + textW
@@ -243,12 +243,12 @@ async function renderCard(song: Song, currentTime: number, qrDataUrl = ''): Prom
 
     // 白色底板保证深色背景上可扫
     ctx.save()
-    roundedRectPath(ctx, startX, boxY, qrSize, qrSize, 14)
+    roundedRectPath(ctx, startX, boxY, qrSize, qrSize, 10)
     ctx.fillStyle = '#ffffff'
     ctx.fill()
     ctx.restore()
     ctx.save()
-    roundedRectPath(ctx, startX + pad, boxY + pad, qrSize - pad * 2, qrSize - pad * 2, 6)
+    roundedRectPath(ctx, startX + pad, boxY + pad, qrSize - pad * 2, qrSize - pad * 2, 3)
     ctx.clip()
     drawCover(ctx, qrImg, startX + pad, boxY + pad, qrSize - pad * 2, qrSize - pad * 2)
     ctx.restore()
@@ -258,11 +258,11 @@ async function renderCard(song: Song, currentTime: number, qrDataUrl = ''): Prom
     ctx.textAlign = 'left'
     ctx.fillStyle = ink
     ctx.globalAlpha = 0.92
-    ctx.font = `600 28px ${FONT_FAMILY}`
-    ctx.fillText(label, textX, footerY - 4)
+    ctx.font = `600 26px ${FONT_FAMILY}`
+    ctx.fillText(label, textX, footerY - 2)
     ctx.globalAlpha = 0.5
-    ctx.font = `400 22px ${FONT_FAMILY}`
-    ctx.fillText(SITE, textX, footerY + 30)
+    ctx.font = `400 20px ${FONT_FAMILY}`
+    ctx.fillText(SITE, textX, footerY + 26)
     ctx.globalAlpha = 1
   }
   else {
@@ -308,8 +308,64 @@ export async function buildLyricCard(song: Song, currentTime = 0, shareUrl?: str
   return { dataUrl: canvas.toDataURL('image/png'), filename: fileNameOf(song) }
 }
 
+/** dataURL 转 Blob：系统分享需要 File/Blob */
+function dataUrlToBlob(dataUrl: string): Blob {
+  const [meta, base64] = dataUrl.split(',')
+  const mime = /:(.*?);/.exec(meta)?.[1] || 'image/png'
+  const binary = atob(base64)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++)
+    bytes[i] = binary.charCodeAt(i)
+  return new Blob([bytes], { type: mime })
+}
+
+/** 系统分享能力探测：部分浏览器有 navigator.share 但不支持分享文件 */
+export function canShareLyricCardImage(): boolean {
+  const nav = navigator as Navigator & { canShare?: (data: ShareData) => boolean }
+  if (typeof nav.share !== 'function' || typeof nav.canShare !== 'function')
+    return false
+  try {
+    return nav.canShare({ files: [new File([new Blob([])], 'probe.png', { type: 'image/png' })] })
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 调起系统分享面板分享卡片图片。
+ * @returns true 表示已分享或用户主动取消（无需再提示失败）
+ */
+export async function shareLyricCardImage(result: LyricCardResult, song: Song): Promise<boolean> {
+  const nav = navigator as Navigator & { share?: (data: ShareData) => Promise<void> }
+  if (typeof nav.share !== 'function')
+    return false
+  const file = new File([dataUrlToBlob(result.dataUrl)], result.filename, { type: 'image/png' })
+  try {
+    await nav.share({ files: [file], title: song.title, text: song.title })
+    return true
+  } catch (err) {
+    // 用户主动取消视为已完成，避免再弹一次失败提示
+    return err instanceof Error && err.name === 'AbortError'
+  }
+}
+
+/**
+ * 是否支持 a[download] 直接下载。
+ * 微信 / QQ / 微博等内置浏览器会忽略 download 属性，此时只能引导用户长按图片保存。
+ */
+function canDirectDownload() {
+  if (!('download' in document.createElement('a')))
+    return false
+  return !/MicroMessenger|QQ\/|Weibo|AlipayClient|DingTalk|UCBrowser|Quark|baiduboxapp/i.test(navigator.userAgent)
+}
+
 /** 保存到本地：用 dataURL 直接触发下载，不依赖 blob URL 生命周期 */
 export function saveLyricCard(result: LyricCardResult) {
+  // 内置浏览器拦截下载，直接提示长按保存，避免点了没反应
+  if (!canDirectDownload()) {
+    showToast('请长按图片保存')
+    return
+  }
   const link = document.createElement('a')
   link.href = result.dataUrl
   link.download = result.filename

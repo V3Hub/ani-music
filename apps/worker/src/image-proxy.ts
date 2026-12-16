@@ -45,25 +45,37 @@ export async function handleImageProxy(request: Request, _env: Env) {
   } catch {
     return textResp('invalid url', 400)
   }
-  // 只代理 https，且拒绝内网主机
-  if (target.protocol !== 'https:' || isBlockedHost(target.hostname))
+  // 只代理 http(s)，且拒绝内网主机
+  if (!/^https?:$/.test(target.protocol) || isBlockedHost(target.hostname))
     return textResp('forbidden', 403)
 
-  let upstream: Response
-  try {
-    upstream = await fetch(target.href, {
-      headers: { Accept: 'image/avif,image/webp,image/*,*/*;q=0.8' },
-      // 让 Cloudflare 边缘缓存图片，避免每次绘制卡片都回源
-      cf: { cacheEverything: true, cacheTtl: CACHE_TTL },
-    } as RequestInit)
-  } catch {
-    return textResp('upstream error', 502)
+  // 库里大量封面仍是 http://（如 p4.music.126.net），优先升级 https，失败再回退原协议
+  const candidates: string[] = []
+  if (target.protocol === 'http:') {
+    const secure = new URL(target.href)
+    secure.protocol = 'https:'
+    candidates.push(secure.href)
   }
+  candidates.push(target.href)
 
-  const type = upstream.headers.get('content-type') || ''
-  if (!upstream.ok || !type.startsWith('image/'))
-    return textResp('not an image', 404)
+  let upstream: Response | null = null
+  for (const candidate of candidates) {
+    try {
+      const res = await fetch(candidate, {
+        headers: { Accept: 'image/avif,image/webp,image/*,*/*;q=0.8' },
+        // 让 Cloudflare 边缘缓存图片，避免每次绘制卡片都回源
+        cf: { cacheEverything: true, cacheTtl: CACHE_TTL },
+      } as RequestInit)
+      if (res.ok && (res.headers.get('content-type') || '').startsWith('image/')) {
+        upstream = res
+        break
+      }
+    } catch {}
+  }
+  if (!upstream)
+    return textResp('upstream error', 502)
 
+  const contentType = upstream.headers.get('content-type') || 'image/jpeg'
   const declared = Number(upstream.headers.get('content-length') || 0)
   if (declared > MAX_BYTES)
     return textResp('image too large', 413)
@@ -74,7 +86,7 @@ export async function handleImageProxy(request: Request, _env: Env) {
 
   return new Response(buffer, {
     headers: {
-      'Content-Type': type,
+      'Content-Type': contentType,
       'Access-Control-Allow-Origin': '*',
       'Cache-Control': `public, max-age=${CACHE_TTL}, immutable`,
     },
