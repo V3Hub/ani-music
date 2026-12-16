@@ -17,7 +17,7 @@ import { loadSavedPlayback, savePlayback } from './playback-persist'
  * src 切到下一首并立即 play。媒体会话自始至终绑定同一个元素，
  * 因此锁屏的播放状态、进度条与拖动都能保持同步，不会出现会话错乱。
  */
-import { addSongToPlayRecord, getRecommendList, getSimilarSongs, reportPlayFail } from '@/api/music'
+import { addSongToPlayRecord, getRecommendList, getSimilarSongs, getSongDirectUrl, reportPlayFail } from '@/api/music'
 import { reportSongDuration } from '@/services/song-meta-reporter'
 import { usePlayerStore } from '@/stores/player'
 import { useUserStore } from '@/stores/user'
@@ -115,7 +115,6 @@ const directUrlCache = new Map<string, { url: string, at: number }>()
 const DIRECT_URL_TTL = 5 * 60 * 1000
 /** 直链播放失败后已重新解析过的歌曲，避免失效地址反复重试 */
 const directUrlRetried = new Set<string>()
-const API_BASE = import.meta.env.VITE_API_BASE_URL || ''
 
 interface PendingDirectUrl {
   controller: AbortController
@@ -126,7 +125,8 @@ interface PendingDirectUrl {
 const pendingDirectUrls = new Map<string, PendingDirectUrl>()
 
 function isAbortError(err: unknown) {
-  return err instanceof Error && err.name === 'AbortError'
+  // fetch 的 AbortError 与 axios 的 ERR_CANCELED 都视为主动取消（切歌）
+  return err instanceof Error && (err.name === 'AbortError' || (err as any).code === 'ERR_CANCELED')
 }
 
 /** 连续切歌时只保留当前目标歌曲的请求，其余预取立即取消 */
@@ -154,17 +154,11 @@ function ensureDirectUrl(song: Song): Promise<string> {
 
   const controller = new AbortController()
   const promise = (async () => {
-    const token = useUserStore().getToken()
-    const res = await fetch(`${API_BASE}/api/song/direct-url?id=${encodeURIComponent(key)}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      signal: controller.signal,
-    })
-    if (!res.ok)
-      throw new Error(`获取播放地址失败：HTTP ${res.status}`)
-    const body = await res.json()
-    const url = body?.code === 200 ? String(body?.data?.url || '') : ''
+    // 走统一 request 实例：自动带设备头 / 鉴权，401 无感续期；
+    // _silent 跳过错误上报与 toast（播放源解析失败很常见），失败仍抛出由播放逻辑兜底
+    const { url } = await getSongDirectUrl(key, { signal: controller.signal, _silent: true } as any)
     if (!url)
-      throw new Error(String(body?.msg || '获取播放地址失败'))
+      throw new Error('获取播放地址失败')
     directUrlCache.set(key, { url, at: Date.now() })
     return url
   })().finally(() => {

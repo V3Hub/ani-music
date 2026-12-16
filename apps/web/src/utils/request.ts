@@ -123,14 +123,16 @@ http.interceptors.response.use(
     const message = error.response?.data?.msg || error.response?.data?.message
     const userStore = useUserStore()
     const cfg = error.config as any
+    // 静默请求（如播放源解析）：跳过错误上报与 toast，但仍走 401 续期，保证播放不中断
+    const silent = !!cfg?._silent
     // 有 refresh token 的 401 会被无感续期消化，不计入错误日志，避免每 2 小时刷一条
     const silentRefreshable = status === 401
       && !userStore.loggedOut
       && !!userStore.getRefreshToken()
       && !cfg?._retried
 
-    // 只上报服务端明确返回的错误；断网 / 超时 / 主动取消等自身网络问题不上报
-    if (!isNetworkError(error) && !silentRefreshable) {
+    // 只上报服务端明确返回的错误；断网 / 超时 / 主动取消 / 静默请求不上报
+    if (!isNetworkError(error) && !silentRefreshable && !silent) {
       reportApiError({
         url: error.config?.url || '',
         method: error.config?.method || 'GET',
@@ -142,12 +144,8 @@ http.interceptors.response.use(
       })
     }
 
-    if (error.code === 'ECONNABORTED') {
-      showToast('请求超时，请检查网络')
-    } else if (!status) {
-      showToast('网络异常，请稍后重试')
-    } else if (status === 401) {
-      // 尝试用 refresh token 续期并重试原请求（只重试一次，_retried 防递归）
+    if (status === 401) {
+      // 尝试用 refresh token 续期并重试原请求（只重试一次，_retried 防递归）；静默请求同样保留
       if (!userStore.loggedOut && !cfg?._retried) {
         const newToken = await refreshSession()
         if (newToken && cfg) {
@@ -168,15 +166,22 @@ http.interceptors.response.use(
       } else {
         relogin()
       }
-    } else if (status === 403) {
-      // 优先展示后端 msg（"账号已被封禁" / "无管理员权限" 等），没有再兜底
-      showToast(message || '没有访问权限')
-    } else if (status === 404) {
-      showToast('请求的资源不存在')
-    } else if (status >= 500) {
-      showToast('服务器开小差了，请稍后再试')
-    } else {
-      showToast(message || '请求失败')
+    } else if (!silent && error.code !== 'ERR_CANCELED') {
+      // 非静默、非主动取消才弹 toast；切歌主动取消（ERR_CANCELED）不打扰用户
+      if (error.code === 'ECONNABORTED') {
+        showToast('请求超时，请检查网络')
+      } else if (!status) {
+        showToast('网络异常，请稍后重试')
+      } else if (status === 403) {
+        // 优先展示后端 msg（"账号已被封禁" / "无管理员权限" 等），没有再兜底
+        showToast(message || '没有访问权限')
+      } else if (status === 404) {
+        showToast('请求的资源不存在')
+      } else if (status >= 500) {
+        showToast('服务器开小差了，请稍后再试')
+      } else {
+        showToast(message || '请求失败')
+      }
     }
 
     return Promise.reject(error)
@@ -188,6 +193,8 @@ interface RequestMeta {
   url: string
   method: string
   payload?: unknown
+  /** 静默：跳过错误上报与 toast，但仍抛出异常、仍走 401 续期（用于播放源解析等高频失败场景） */
+  silent?: boolean
 }
 
 /** 解包后端统一响应结构，业务错误（code !== 成功码）上报后再抛出 */
@@ -195,17 +202,19 @@ async function unwrap<T>(pending: Promise<{ data: ApiResponse<T> }>, meta: Reque
   const { data } = await pending
   if (data.code !== SUCCESS_CODE) {
     const message = data.msg || data.message || '请求失败'
-    // HTTP 状态正常但业务 code 失败，同样属于接口出错，需要上报
-    reportApiError({
-      url: meta.url,
-      method: meta.method,
-      httpStatus: 200,
-      bizCode: data.code,
-      message,
-      requestPayload: meta.payload,
-      responseBody: data,
-    })
-    showToast(message)
+    // 静默请求不上报、不弹窗（如播放源解析失败很常见），但仍抛出由调用方处理
+    if (!meta.silent) {
+      reportApiError({
+        url: meta.url,
+        method: meta.method,
+        httpStatus: 200,
+        bizCode: data.code,
+        message,
+        requestPayload: meta.payload,
+        responseBody: data,
+      })
+      showToast(message)
+    }
     throw new Error(message)
   }
   return data.data
@@ -213,13 +222,13 @@ async function unwrap<T>(pending: Promise<{ data: ApiResponse<T> }>, meta: Reque
 
 export const request = {
   get: <T>(url: string, config?: AxiosRequestConfig) =>
-    unwrap<T>(http.get<ApiResponse<T>>(url, config), { url, method: 'GET', payload: config?.params }),
+    unwrap<T>(http.get<ApiResponse<T>>(url, config), { url, method: 'GET', payload: config?.params, silent: !!(config as any)?._silent }),
   post: <T>(url: string, payload?: unknown, config?: AxiosRequestConfig) =>
-    unwrap<T>(http.post<ApiResponse<T>>(url, payload, config), { url, method: 'POST', payload }),
+    unwrap<T>(http.post<ApiResponse<T>>(url, payload, config), { url, method: 'POST', payload, silent: !!(config as any)?._silent }),
   put: <T>(url: string, payload?: unknown, config?: AxiosRequestConfig) =>
-    unwrap<T>(http.put<ApiResponse<T>>(url, payload, config), { url, method: 'PUT', payload }),
+    unwrap<T>(http.put<ApiResponse<T>>(url, payload, config), { url, method: 'PUT', payload, silent: !!(config as any)?._silent }),
   delete: <T>(url: string, config?: AxiosRequestConfig) =>
-    unwrap<T>(http.delete<ApiResponse<T>>(url, config), { url, method: 'DELETE', payload: config?.params }),
+    unwrap<T>(http.delete<ApiResponse<T>>(url, config), { url, method: 'DELETE', payload: config?.params, silent: !!(config as any)?._silent }),
 }
 
 export default http

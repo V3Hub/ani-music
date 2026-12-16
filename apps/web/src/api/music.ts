@@ -6,6 +6,7 @@
  *   - 自动携带 Bearer Token（来自 stores/user）
  *   - 响应 { code: 200, data } 由 unwrap 自动解包
  */
+import type { AxiosRequestConfig } from 'axios'
 import type { PlaybackSource } from '@/constants/player-ui'
 import type { LyricLine, PlaylistItem, Song, SongComment } from '@/types/music'
 import { request } from '@/utils/request'
@@ -377,9 +378,9 @@ export async function getSongDetail(id: number | string): Promise<Song> {
   return request.get<Song>('/api/song/detail', { params: { id } })
 }
 
-/** 获取需登录态解析的上游音频直连地址 */
-export async function getSongDirectUrl(id: number | string): Promise<{ url: string }> {
-  return request.get<{ url: string }>('/api/song/direct-url', { params: { id } })
+/** 获取需登录态解析的上游音频直连地址；config 可透传 signal（取消）/ _silent（静默）等 */
+export async function getSongDirectUrl(id: number | string, config?: AxiosRequestConfig): Promise<{ url: string }> {
+  return request.get<{ url: string }>('/api/song/direct-url', { params: { id }, ...config })
 }
 
 /** 后端解析出的封面主题色（worker 内自行解码图片，无第三方依赖） */
