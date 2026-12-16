@@ -221,8 +221,23 @@ CREATE TABLE IF NOT EXISTS users (
   status TEXT DEFAULT 'active' CHECK (status IN ('active', 'banned')),
   ban_reason TEXT DEFAULT '',
   ban_until TEXT DEFAULT NULL,               -- 统一 19 位 UTC 字符串比较
-  token TEXT                                 -- 存 sha256$摘要
-, id_card TEXT);
+  token TEXT,                                -- 兼容保留：历史 access token 摘要（新会话已迁移至 user_sessions）
+  id_card TEXT
+);
+
+-- 多设备会话：access token 2 小时 + refresh token 30 天滑动续期；
+-- 同账号按设备类型互斥（user_id + device_type 唯一），同类型后登录踢前登录
+CREATE TABLE IF NOT EXISTS user_sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  device_type TEXT NOT NULL,                 -- phone / tablet / desktop / tv
+  token TEXT NOT NULL,                       -- access token，存 sha256$摘要
+  token_expires_at TEXT NOT NULL,            -- access token 过期时间（UTC 19 位字符串）
+  refresh_token TEXT NOT NULL,               -- 存 sha256$摘要
+  refresh_expires_at TEXT NOT NULL,          -- refresh token 过期时间（滑动续期）
+  created_at DATETIME NOT NULL DEFAULT (DATETIME('now')),
+  UNIQUE (user_id, device_type)
+);
 
 CREATE TABLE IF NOT EXISTS "vip_record" (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -341,6 +356,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_users_finger_id ON users(finger_id);
 CREATE INDEX IF NOT EXISTS idx_users_id_card ON users(id_card) WHERE id_card IS NOT NULL AND id_card <> '';
 
 CREATE INDEX IF NOT EXISTS idx_users_token ON users(token);
+
+CREATE INDEX IF NOT EXISTS idx_user_sessions_token ON user_sessions(token);
+
+CREATE INDEX IF NOT EXISTS idx_user_sessions_refresh_token ON user_sessions(refresh_token);
 
 CREATE INDEX IF NOT EXISTS idx_uss_last_play ON user_song_state(last_play_time);
 

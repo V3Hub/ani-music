@@ -14,36 +14,127 @@ export function generateRandomToken() {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
+/** access token 有效期：2 小时 */
+export const ACCESS_TOKEN_TTL_MS = 2 * 60 * 60 * 1000
+/** refresh token 有效期：30 天，续期时滑动延长（活跃用户持续在线） */
+export const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000
+
+/** 设备类型：同账号按类型互斥（手机 / 平板 / 电脑 / 电视各限一台），不同类型可同时在线 */
+export type DeviceType = 'phone' | 'tablet' | 'desktop' | 'tv'
+const DEVICE_TYPES: readonly DeviceType[] = ['phone', 'tablet', 'desktop', 'tv']
+
+/** 归一化设备类型：非法值兜底为 desktop，避免脏数据破坏唯一约束 */
+export function normalizeDeviceType(raw: unknown): DeviceType {
+  const v = String(raw ?? '').trim().toLowerCase()
+  return (DEVICE_TYPES as readonly string[]).includes(v) ? (v as DeviceType) : 'desktop'
+}
+
+/** 从请求中读取设备类型：优先 body.deviceType，其次 X-Device-Type 请求头 */
+export function getDeviceTypeFromRequest(request, body?): DeviceType {
+  const fromBody = body?.deviceType
+  const fromHeader = request?.headers?.get?.('x-device-type')
+  return normalizeDeviceType(fromBody || fromHeader)
+}
+
+/** 未来某个时刻的 UTC 19 位字符串，与 DATETIME('now') 格式一致，可直接字符串比较 */
+function utcStringAfter(ms: number) {
+  return new Date(Date.now() + ms).toISOString().slice(0, 19).replace('T', ' ')
+}
+
 /** token → userId 解析缓存：Worker 实例内存级，避免每个请求都查一次 D1 */
 const TOKEN_USER_TTL = 60 * 1000
 const TOKEN_USER_MAX = 5000
-const tokenUserCache = new Map<string, { userId: number, expireAt: number }>()
+const tokenUserCache = new Map<string, { userId: number, expireAt: number, tokenExpireAt: string | null }>()
 
 /** 写入 token 解析缓存，超上限时整体清空，避免内存无限增长 */
-function rememberTokenUser(token: string, userId: number) {
+function rememberTokenUser(token: string, userId: number, tokenExpireAt?: string | null) {
   if (tokenUserCache.size >= TOKEN_USER_MAX) tokenUserCache.clear()
-  tokenUserCache.set(token, { userId, expireAt: Date.now() + TOKEN_USER_TTL })
+  tokenUserCache.set(token, { userId, expireAt: Date.now() + TOKEN_USER_TTL, tokenExpireAt: tokenExpireAt || null })
 }
 
 /**
- * 为指定用户签发新 token 并落库（单账号单 token，旧 token 立即失效）
- * 同时更新本实例缓存：清掉该账号旧 token，写入新 token，后续请求无需再查库
+ * 为指定用户在指定设备上签发 access token + refresh token，落库到 user_sessions。
+ * 同账号同设备类型只保留一条：后登录覆盖前登录（踢掉同类型旧设备），不同设备类型互不影响。
+ * access token 2 小时有效；refresh token 30 天有效（续期时滑动延长）。
+ * 同时更新本实例缓存：清掉该账号旧 token，写入新 access token，后续请求无需再查库。
  */
-export async function issueToken(DB, userId) {
-  const token = generateRandomToken()
-  // 库里只存摘要：数据库泄漏也无法直接冒用会话
-  await DB.prepare(`UPDATE users SET token = ? WHERE id = ?`).bind(await hashToken(token), userId).run()
+export async function issueTokens(DB, userId, deviceType: DeviceType) {
+  const dt = normalizeDeviceType(deviceType)
+  const accessToken = generateRandomToken()
+  const refreshToken = generateRandomToken()
+  const accessExpire = utcStringAfter(ACCESS_TOKEN_TTL_MS)
+  const refreshExpire = utcStringAfter(REFRESH_TOKEN_TTL_MS)
+  // 库里只存摘要：数据库泄漏也无法直接冒用会话；ON CONFLICT 实现同类型互斥踢线
+  await DB.prepare(
+    `INSERT INTO user_sessions (user_id, device_type, token, token_expires_at, refresh_token, refresh_expires_at)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(user_id, device_type) DO UPDATE SET
+       token = excluded.token,
+       token_expires_at = excluded.token_expires_at,
+       refresh_token = excluded.refresh_token,
+       refresh_expires_at = excluded.refresh_expires_at`,
+  ).bind(
+    userId,
+    dt,
+    await hashToken(accessToken),
+    accessExpire,
+    await hashToken(refreshToken),
+    refreshExpire,
+  ).run()
+  // 清掉该账号全部缓存：被踢掉的同类型旧 token 不能再命中，其它设备会因一次缓存未命中重新查库
   for (const [key, value] of tokenUserCache) {
     if (value.userId === userId) tokenUserCache.delete(key)
   }
-  rememberTokenUser(token, userId)
-  return token
+  rememberTokenUser(accessToken, userId, accessExpire)
+  return { accessToken, refreshToken, expiresIn: ACCESS_TOKEN_TTL_MS / 1000 }
 }
 
 /**
- * 从 Authorization: Bearer <token> 中解析用户
- * 命中内存缓存直接返回；未命中才查库（60 秒有效期，尽量少的 D1 读取）
- * @returns {Promise<number|null>} 格式非法 / 查不到用户时返回 null
+ * 用 refresh token 换取新的 access token。
+ * refresh token 未过期且用户未封禁时：签发新 access token，并把该 session 的 refresh 过期时间滑动延长。
+ * 不旋转 refresh token 本身（并发安全、实现简单），返回原值供前端复用。
+ * @returns {Promise<{userId, accessToken, refreshToken, expiresIn}|null>}
+ */
+export async function refreshAccessToken(env, refreshToken) {
+  if (!refreshToken) return null
+  const row = await env.DB.prepare(
+    `SELECT s.user_id, s.refresh_expires_at,
+            COALESCE(u.status, 'active') AS status, u.ban_until
+     FROM user_sessions s
+     JOIN users u ON u.id = s.user_id
+     WHERE s.refresh_token = ? LIMIT 1`,
+  ).bind(await hashToken(refreshToken)).first()
+  if (!row?.user_id) return null
+  // refresh token 过期 → 不续期
+  if (!row.refresh_expires_at || String(row.refresh_expires_at) <= nowUtcString()) return null
+  // 被封禁用户不允许续期
+  if (row.status === 'banned' && isBanActive(row.ban_until)) return null
+  const accessToken = generateRandomToken()
+  const accessExpire = utcStringAfter(ACCESS_TOKEN_TTL_MS)
+  const refreshExpire = utcStringAfter(REFRESH_TOKEN_TTL_MS)
+  // 只更新命中的这条 session，不影响同账号其它设备
+  await env.DB.prepare(
+    `UPDATE user_sessions SET token = ?, token_expires_at = ?, refresh_expires_at = ?
+     WHERE user_id = ? AND refresh_token = ?`,
+  ).bind(
+    await hashToken(accessToken),
+    accessExpire,
+    refreshExpire,
+    row.user_id,
+    await hashToken(refreshToken),
+  ).run()
+  for (const [key, value] of tokenUserCache) {
+    if (value.userId === row.user_id) tokenUserCache.delete(key)
+  }
+  rememberTokenUser(accessToken, row.user_id, accessExpire)
+  return { userId: row.user_id, accessToken, refreshToken, expiresIn: ACCESS_TOKEN_TTL_MS / 1000 }
+}
+
+/**
+ * 从 Authorization: Bearer <token> 中解析用户（查 user_sessions）。
+ * 命中内存缓存直接返回；未命中才查库（60 秒有效期，尽量少的 D1 读取）。
+ * 同类型被踢下线的旧 token 查不到 session → 返回 null → 前端走 refresh / 重登。
+ * @returns {Promise<number|null>} 格式非法 / 查不到会话时返回 null
  */
 export async function getUserIdFromToken(request, env) {
   const authHeader = request.headers.get('Authorization')
@@ -51,19 +142,25 @@ export async function getUserIdFromToken(request, env) {
   const token = authHeader.replace('Bearer ', '').trim()
   if (!token) return null
 
+  const nowStr = nowUtcString()
   const cached = tokenUserCache.get(token)
   if (cached) {
-    if (cached.expireAt > Date.now()) return cached.userId
-    tokenUserCache.delete(token)
+    if (cached.expireAt > Date.now()) {
+      // 缓存期内 access token 已过期：清掉缓存走查库（查库同样会判过期返回 null）
+      if (cached.tokenExpireAt && cached.tokenExpireAt > nowStr) return cached.userId
+      tokenUserCache.delete(token)
+    } else {
+      tokenUserCache.delete(token)
+    }
   }
 
-  // 新 token 存摘要，历史明文 token 继续兼容，避免老会话一次性失效
-  const row = await env.DB.prepare(`SELECT id FROM users WHERE token = ? OR token = ?`)
-    .bind(await hashToken(token), token)
-    .first()
-  if (!row?.id) return null
-  rememberTokenUser(token, row.id)
-  return row.id
+  const row = await env.DB.prepare(
+    `SELECT user_id, token_expires_at FROM user_sessions WHERE token = ? LIMIT 1`,
+  ).bind(await hashToken(token)).first()
+  if (!row?.user_id) return null
+  if (!row.token_expires_at || String(row.token_expires_at) <= nowStr) return null
+  rememberTokenUser(token, row.user_id, row.token_expires_at)
+  return row.user_id
 }
 /** 判定是否为正常浏览器请求：UA 为空或命中爬虫关键字时返回 false */
 export function isHumanRequest(request) {

@@ -22,6 +22,11 @@ export async function getEnabledSourceKeys(DB) {
   return keys
 }
 
+/** 仅保留启用播放源的歌曲行，用于后台计算的热歌 / 推荐 / 榜单等列表 */
+export function filterEnabledSourceRows(rows, enabledSources: Set<string>) {
+  return (rows || []).filter(row => enabledSources.has(String(row?.source || '')))
+}
+
 /** 判断播放源是否启用（未配置过的音源按禁用处理） */
 export async function isSourceEnabled(DB, source) {
   const keys = await getEnabledSourceKeys(DB)

@@ -14,7 +14,12 @@ export interface UserProfile {
 
 /** 登录成功返回：token + 用户资料 */
 export interface LoginResult {
+  /** access token，30 分钟有效 */
   token: string
+  /** refresh token，用于 access token 过期后无感续期 */
+  refreshToken: string
+  /** access token 有效期（秒） */
+  expiresIn: number
   user: UserProfile
 }
 

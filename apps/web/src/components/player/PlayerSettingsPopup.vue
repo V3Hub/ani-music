@@ -97,6 +97,12 @@
                 <AppIcon name="caret-right" size="14" class="item-arrow" />
               </span>
             </li>
+            <li class="section-item" @click="emit('adminUsage')">
+              <span class="item-label">服务用量</span>
+              <span class="item-value">
+                <AppIcon name="caret-right" size="14" class="item-arrow" />
+              </span>
+            </li>
             <li class="section-item" @click="emit('adminUserReports')">
               <span class="item-label">举报管理</span>
               <span class="item-value">
@@ -307,6 +313,7 @@ const emit = defineEmits<{
   (e: 'adminMessages'): void
   (e: 'adminUsers'): void
   (e: 'adminUserAnalysis'): void
+  (e: 'adminUsage'): void
   (e: 'adminUserReports'): void
   (e: 'adminIpBlacklist'): void
   (e: 'adminSongSources'): void

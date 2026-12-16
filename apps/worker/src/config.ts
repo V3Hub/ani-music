@@ -12,6 +12,11 @@ export interface Env {
   HOT_CACHE_TTL?: string
   /** 全局限流绑定（wrangler.toml 的 [[ratelimits]]） */
   RATE_LIMITER?: RateLimit
+  /** Cloudflare 官方用量：账号 ID 与 Analytics / D1 只读 token（可选） */
+  CF_ACCOUNT_ID?: string
+  CF_API_TOKEN?: string
+  D1_DATABASE_ID?: string
+  KV_NAMESPACE_ID?: string
 }
 
 /** 统一响应头（CORS + JSON） */

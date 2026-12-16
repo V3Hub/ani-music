@@ -1,4 +1,4 @@
-import { formatBanUntil, getClientIp, getUserIdFromToken, isBanActive, issueToken, requireActiveUser } from './auth'
+import { formatBanUntil, getClientIp, getDeviceTypeFromRequest, getUserIdFromToken, isBanActive, issueTokens, refreshAccessToken, requireActiveUser } from './auth'
 import { APP_CONFIG } from './config'
 import { jsonResp } from './http'
 import { decodeId, encodeId, ID_KIND } from './id'
@@ -30,6 +30,8 @@ export async function handleAutoLogin(request, env) {
 
   // 2. 没有有效 token：按 IP + 指纹匹配已有用户
   const body = await request.json().catch(() => ({}))
+  // 设备类型：同账号同类型互斥（后登录踢前登录），不同类型可同时在线
+  const deviceType = getDeviceTypeFromRequest(request, body)
   let fingerprint = body.fingerprint
   fingerprint = fingerprint?.trim() || null
   const clientIP = request.headers.get('cf-connecting-ip') || 'unknown_ip'
@@ -60,14 +62,15 @@ export async function handleAutoLogin(request, env) {
     )
     if (guestRow?.id) {
       // token 库里只存摘要，无法回读，命中游客时直接签发新的
-      const token = await issueToken(DB, guestRow.id)
-      return { token, isNew: false }
+      const issued = await issueTokens(DB, guestRow.id, deviceType)
+      return { token: issued.accessToken, refreshToken: issued.refreshToken, expiresIn: issued.expiresIn, isNew: false }
     }
     const used = new Set(rows.map(row => row.finger_id))
     const freeSlot = slots.find(slot => !used.has(slot)) || `${baseGuestId}~${Date.now()}`
     await DB.prepare(`INSERT INTO users (finger_id) VALUES (?)`).bind(freeSlot).run()
     const created = await DB.prepare(`SELECT last_insert_rowid() AS id`).first()
-    return { token: await issueToken(DB, created.id), isNew: true }
+    const issued = await issueTokens(DB, created.id, deviceType)
+    return { token: issued.accessToken, refreshToken: issued.refreshToken, expiresIn: issued.expiresIn, isNew: true }
   }
 
   // 3. 游客入口：VIP 退出登录后仍可用游客身份浏览，不会复用账号 token
@@ -86,15 +89,35 @@ export async function handleAutoLogin(request, env) {
       // 已绑定 VIP / 注册账号：不自动登录账号，直接分配游客身份
       if (!isGuest)
         return jsonResp({ code: 200, data: await resolveGuest() })
-      const token = await issueToken(DB, row.id)
-      return jsonResp({ code: 200, data: { token, isNew: false } })
+      const issued = await issueTokens(DB, row.id, deviceType)
+      return jsonResp({ code: 200, data: { token: issued.accessToken, refreshToken: issued.refreshToken, expiresIn: issued.expiresIn, isNew: false } })
     }
   }
 
   // 5. 新建游客并签发 token（isNew 用于前端首次进入播放页的欢迎提示）
   await DB.prepare(`INSERT INTO users (finger_id) VALUES (?)`).bind(fingerId).run()
   const row = await DB.prepare(`SELECT last_insert_rowid() AS id`).first()
-  return jsonResp({ code: 200, data: { token: await issueToken(DB, row.id), isNew: true } })
+  const issued = await issueTokens(DB, row.id, deviceType)
+  return jsonResp({ code: 200, data: { token: issued.accessToken, refreshToken: issued.refreshToken, expiresIn: issued.expiresIn, isNew: true } })
+}
+
+/**
+ * 用 refresh token 换取新的 access token POST /api/user/refresh
+ * 免登录接口（PUBLIC_PATHS），refresh token 无效 / 过期 / 用户被封禁时返回 401
+ */
+export async function handleRefreshToken(request, env) {
+  const body = await request.json().catch(() => ({}))
+  const rt = String(body.refreshToken || '').trim()
+  if (!rt)
+    return jsonResp({ code: 401, msg: '登录状态已失效，请重新登录' }, 401)
+  const issued = await refreshAccessToken(env, rt)
+  if (!issued)
+    return jsonResp({ code: 401, msg: '登录状态已失效，请重新登录' }, 401)
+  return jsonResp({
+    code: 200,
+    msg: '续期成功',
+    data: { token: issued.accessToken, refreshToken: issued.refreshToken, expiresIn: issued.expiresIn },
+  })
 }
 
 /** users 行 → 前端用户信息（头像以 base64 / data URL 形式原样下发） */
@@ -137,6 +160,8 @@ export async function touchLastLogin(env, userId) {
  */
 export async function handleUserLogin(request, env) {
   const body = await request.json().catch(() => ({}))
+  // 设备类型：同账号同类型互斥（后登录踢前登录），不同类型可同时在线
+  const deviceType = getDeviceTypeFromRequest(request, body)
   const account = String(body.account || body.username || '').trim()
   const password = String(body.password || '')
   if (!account || !password) {
@@ -216,10 +241,11 @@ export async function handleUserLogin(request, env) {
     if (ip && env.HOT_KV)
       env.HOT_KV.put(`user_ip:${row.id}`, ip, { expirationTtl: 2_592_000 })
   } catch {}
+  const issued = await issueTokens(env.DB, row.id, deviceType)
   return jsonResp({
     code: 200,
     msg: '登录成功',
-    data: { token: await issueToken(env.DB, row.id), user: mapUserProfile(row) },
+    data: { token: issued.accessToken, refreshToken: issued.refreshToken, expiresIn: issued.expiresIn, user: mapUserProfile(row) },
   })
 }
 

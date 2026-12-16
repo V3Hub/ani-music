@@ -153,6 +153,7 @@
       @admin-messages="openAdminMessages"
       @admin-users="openAdminUsers"
       @admin-user-analysis="openAdminUserAnalysis"
+      @admin-usage="openAdminUsage"
       @admin-user-reports="openAdminUserReports"
       @admin-ip-blacklist="openAdminIpBlacklist"
       @admin-song-sources="openAdminSongSources"
@@ -582,6 +583,11 @@ function openAdminUsers() {
 /** 打开用户分析页 */
 function openAdminUserAnalysis() {
   leaveSettingsFor('/admin/user-analysis')
+}
+
+/** 打开服务用量与接口调用统计页 */
+function openAdminUsage() {
+  leaveSettingsFor('/admin/usage')
 }
 
 /** 打开 IP 黑名单页 */

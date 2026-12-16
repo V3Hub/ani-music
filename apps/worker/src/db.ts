@@ -108,6 +108,8 @@ export async function deleteUserCascade(DB, userId) {
     // VIP 记录、注册申请
     DB.prepare('DELETE FROM vip_record WHERE user_id = ?').bind(id),
     DB.prepare('DELETE FROM registration_request WHERE user_id = ?').bind(id),
+    // 多设备登录会话
+    DB.prepare('DELETE FROM user_sessions WHERE user_id = ?').bind(id),
     // 最后删除用户本体
     DB.prepare('DELETE FROM users WHERE id = ?').bind(id),
   ])

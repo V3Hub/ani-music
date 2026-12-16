@@ -2,6 +2,11 @@ import { jsonResp } from './http'
 import { invalidateSourceCache } from './source'
 import { buildSongApiUrl } from './upstream'
 
+/** 最轻量健康检查 GET /api/health：业务处理不查库、不探测上游，专用于接口测速 */
+export async function handleHealthCheck() {
+  return jsonResp({ code: 200, msg: 'ok', data: { status: 'ok', time: new Date().toISOString() } })
+}
+
 /**
  * 服务状态 GET /api/status
  *

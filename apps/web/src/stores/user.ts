@@ -11,6 +11,8 @@ import { computed, ref } from 'vue'
 import type { SavedAccount, UserProfile } from '@/types/user'
 
 const TOKEN_KEY = 'AIN_MUSIC_TOKEN'
+const REFRESH_TOKEN_KEY = 'AIN_MUSIC_REFRESH_TOKEN'
+const TOKEN_EXPIRES_AT_KEY = 'AIN_MUSIC_TOKEN_EXPIRES_AT'
 const ACCOUNTS_KEY = 'AIN_MUSIC_ACCOUNTS'
 const LOGGED_OUT_KEY = 'AIN_MUSIC_LOGGED_OUT'
 
@@ -29,6 +31,41 @@ function tryWriteLocal(token: string | null) {
     else
       localStorage.setItem(TOKEN_KEY, token)
   } catch { /* 隐私模式下可能写入失败，忽略 */ }
+}
+
+function tryReadRefreshLocal(): string | null {
+  try {
+    return localStorage.getItem(REFRESH_TOKEN_KEY)
+  } catch {
+    return null
+  }
+}
+
+function tryWriteRefreshLocal(token: string | null) {
+  try {
+    if (token === null)
+      localStorage.removeItem(REFRESH_TOKEN_KEY)
+    else
+      localStorage.setItem(REFRESH_TOKEN_KEY, token)
+  } catch { /* 忽略写入失败 */ }
+}
+
+function readTokenExpiresAt(): number | null {
+  try {
+    const v = localStorage.getItem(TOKEN_EXPIRES_AT_KEY)
+    return v ? Number(v) || null : null
+  } catch {
+    return null
+  }
+}
+
+function writeTokenExpiresAt(value: number | null) {
+  try {
+    if (value === null)
+      localStorage.removeItem(TOKEN_EXPIRES_AT_KEY)
+    else
+      localStorage.setItem(TOKEN_EXPIRES_AT_KEY, String(value))
+  } catch { /* 忽略写入失败 */ }
 }
 
 /** 读取本地保存的可切换账号列表 */
@@ -69,6 +106,10 @@ function writeLoggedOut(value: boolean) {
 export const useUserStore = defineStore('user', () => {
   // ------- state -------
   const token = ref<string | null>(tryReadLocal())
+  /** refresh token：access token 过期后用于无感续期 */
+  const refreshToken = ref<string | null>(tryReadRefreshLocal())
+  /** access token 过期时间戳（ms），用于前端主动续期判断 */
+  const tokenExpiresAt = ref<number | null>(readTokenExpiresAt())
   /** 历史登录账号：用于登录页多用户一键切换 */
   const savedAccounts = ref<SavedAccount[]>(readAccounts())
   /** 本次自动登录是否新建了用户：仅内存标记，用于播放页的首次欢迎提示 */
@@ -81,21 +122,51 @@ export const useUserStore = defineStore('user', () => {
 
   // ------- actions -------
 
-  /** 写入 token（内存 + localStorage） */
+  /** 写入 access token（内存 + localStorage）；refresh token 保持不变（兼容旧调用） */
   function setToken(value: string) {
     token.value = value
     tryWriteLocal(value)
   }
 
-  /** 清除 token（内存 + localStorage） */
-  function clearToken() {
-    token.value = null
-    tryWriteLocal(null)
+  /** 写入 access + refresh token，并记录 access token 过期时间 */
+  function setTokens(access: string, refresh: string, expiresIn: number) {
+    token.value = access
+    refreshToken.value = refresh
+    const expiresAt = Date.now() + Math.max(0, Math.floor(Number(expiresIn) || 0)) * 1000
+    tokenExpiresAt.value = expiresAt
+    tryWriteLocal(access)
+    tryWriteRefreshLocal(refresh)
+    writeTokenExpiresAt(expiresAt)
   }
 
-  /** 读取当前 token，便于 axios 拦截器等同步场景调用 */
+  /** 清除全部登录态（access / refresh / 过期时间） */
+  function clearToken() {
+    token.value = null
+    refreshToken.value = null
+    tokenExpiresAt.value = null
+    tryWriteLocal(null)
+    tryWriteRefreshLocal(null)
+    writeTokenExpiresAt(null)
+  }
+
+  /** 读取当前 access token，便于 axios 拦截器等同步场景调用 */
   function getToken(): string | null {
     return token.value
+  }
+
+  /** 读取当前 refresh token */
+  function getRefreshToken(): string | null {
+    return refreshToken.value
+  }
+
+  /** access token 是否已过期（未记录过期时间时视为未过期，交由服务端 401 兜底） */
+  function isAccessTokenExpired(): boolean {
+    return !!tokenExpiresAt.value && Date.now() >= tokenExpiresAt.value
+  }
+
+  /** access token 是否临近过期（默认剩余 5 分钟内），用于提前无感续期，避免请求被阻塞 */
+  function isAccessTokenNearExpiry(marginMs = 5 * 60 * 1000): boolean {
+    return !!tokenExpiresAt.value && (tokenExpiresAt.value - Date.now()) <= marginMs
   }
 
   /** 登录成功后保存账号到历史列表（同 userId 覆盖，最多保留 5 个） */
@@ -131,6 +202,8 @@ export const useUserStore = defineStore('user', () => {
   return {
     // state
     token,
+    refreshToken,
+    tokenExpiresAt,
     savedAccounts,
     newUserWelcome,
     loggedOut,
@@ -138,8 +211,12 @@ export const useUserStore = defineStore('user', () => {
     isLoggedIn,
     // actions
     setToken,
+    setTokens,
     clearToken,
     getToken,
+    getRefreshToken,
+    isAccessTokenExpired,
+    isAccessTokenNearExpiry,
     saveAccount,
     removeAccount,
     setNewUserWelcome,

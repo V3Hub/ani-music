@@ -9,7 +9,7 @@
 import { getThumbmark } from '@thumbmarkjs/thumbmarkjs'
 import { useUserStore } from '@/stores/user'
 import type { LoginResponse, RegisterPayload, RegistrationItem, RegistrationProgress, UserProfile } from '@/types/user'
-import { request } from '@/utils/request'
+import { refreshSession, request } from '@/utils/request'
 
 let pendingBootstrap: Promise<string | null> | null = null
 
@@ -170,18 +170,27 @@ export function deleteUserMessage(id: string) {
  * - 默认：指纹命中游客则复用；命中 VIP / 注册账号时由后端改发游客 token，不强制登录
  * - asGuest：从登录页主动进入游客模式，分配 / 复用游客专属身份
  */
-export function ensureAutoToken(options: { asGuest?: boolean } = {}): Promise<string | null> {
+export async function ensureAutoToken(options: { asGuest?: boolean } = {}): Promise<string | null> {
   const userStore = useUserStore()
   const asGuest = !!options.asGuest
 
   // 主动退出登录后不再自动登录账号；游客入口除外
   if (!asGuest && userStore.loggedOut)
-    return Promise.resolve(null)
+    return null
 
-  // 已有 token —— 直接跳过
+  // 已有有效 token —— 直接跳过
   const existing = userStore.getToken()
-  if (existing)
-    return Promise.resolve(existing)
+  if (existing && !userStore.isAccessTokenExpired())
+    return existing
+
+  // access token 已过期但有 refresh token —— 优先无感续期，成功就不再走指纹登录
+  if (existing && userStore.getRefreshToken()) {
+    const refreshed = await refreshSession().catch(() => null)
+    if (refreshed)
+      return refreshed
+    // 续期失败：清掉过期登录态，走下面的指纹自动登录
+    userStore.clearToken()
+  }
 
   // 并发复用 —— 避免重复打接口
   if (pendingBootstrap)
@@ -190,13 +199,16 @@ export function ensureAutoToken(options: { asGuest?: boolean } = {}): Promise<st
   pendingBootstrap = (async () => {
     try {
       const { thumbmark } = await getThumbmark()
-      const res = await request.post<{ token: string | null, isNew: boolean }>(
+      const res = await request.post<{ token: string | null, refreshToken?: string, expiresIn?: number, isNew: boolean }>(
         '/api/user/auto',
         asGuest ? { fingerprint: thumbmark, guest: true } : { fingerprint: thumbmark },
       )
       if (!res?.token)
         return null
-      userStore.setToken(res.token)
+      if (res.refreshToken)
+        userStore.setTokens(res.token, res.refreshToken, res.expiresIn || 7200)
+      else
+        userStore.setToken(res.token)
       userStore.setLoggedOut(false)
       // 新建游客：进入播放页后弹一次欢迎提示
       if (res.isNew)

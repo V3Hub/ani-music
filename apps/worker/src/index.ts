@@ -9,6 +9,7 @@ import {
   isRateLimited,
   requestUserIds,
 } from './auth'
+import { recordApiRequest } from './admin-usage'
 import { deleteUserCascade } from './db'
 import { jsonResp } from './http'
 import { isPublicPath, matchRoute } from './router'
@@ -17,11 +18,11 @@ import { isPublicPath, matchRoute } from './router'
 const lastUserIpWrite = new Map<string, { ip: string, ts: number }>()
 const USER_IP_WRITE_INTERVAL = 24 * 3600 * 1000
 
-export default {
-  /**
-   * Worker 入口：先做爬虫与来源校验、token 校验，再按 path + method 分发到各业务方法
-   */
-  async fetch(request: Request, env: Env) {
+/**
+ * 先做爬虫与来源校验、token 校验，再按 path + method 分发到各业务方法。
+ * 独立出来便于最外层统一记录响应状态与耗时。
+ */
+async function dispatchRequest(request: Request, env: Env) {
     // 允许用环境变量覆盖敏感常量（未配置时使用内置默认值）
     applyEnvOverrides(env)
     if (request.method === 'OPTIONS') {
@@ -86,7 +87,25 @@ export default {
       console.error('【全局500异常】', e.message, '\n堆栈：', e.stack)
       return jsonResp({ code: 500, msg: '服务器内部错误' }, 500)
     }
+}
+
+export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+    const startedAt = Date.now()
+    const path = new URL(request.url).pathname
+    let response: Response
+    try {
+      response = await dispatchRequest(request, env)
+    } catch (e: any) {
+      console.error('【入口异常】', e?.message, e?.stack)
+      response = jsonResp({ code: 500, msg: '服务器内部错误' }, 500)
+    }
+    // 未匹配路径合并统计，避免随机 404 路径产生无限表行与内存键
+    const statPath = matchRoute(path, request.method) ? path : '/__not_found__'
+    recordApiRequest(statPath, request.method, response.status, Date.now() - startedAt, env, ctx)
+    return response
   },
+
   /** 定时任务：清理 30 天内无任何活动的非 VIP 用户（热度在推荐接口实时统计） */
   async scheduled(event: ScheduledEvent, env: Env) {
     const DB = env.DB
@@ -135,6 +154,8 @@ export default {
     const cleanups = [
       // 年度统计只保留 24 个月
       `DELETE FROM user_play_daily WHERE play_date < DATE('now', '+8 hours', '-24 months')`,
+      // 接口聚合统计只保留 31 天
+      `DELETE FROM api_request_stat WHERE day < DATE('now', '+8 hours', '-31 day')`,
       // 错误日志保留 30 天
       `DELETE FROM error_log WHERE create_time < DATETIME('now', '-30 day')`,
       // 通知：已读保留 30 天，未读保留 90 天

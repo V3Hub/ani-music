@@ -5,8 +5,11 @@
  * 封面按 CORS 方式加载，加载失败时只用主题色渐变，避免画布被污染。
  */
 import type { Song } from '@/types/music'
+import { reportSongShare } from '@/api/music'
 import { fetchLyric } from '@/services/lyric-cache'
 import { deriveBackgroundColor } from '@/services/theme-color'
+import { copyText, getShareLink } from '@/utils/share'
+import QRCode from 'qrcode'
 import { showToast } from 'vant'
 
 const CARD_WIDTH = 1080
@@ -62,6 +65,19 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   })
 }
 
+/** 生成二维码 dataURL，失败返回空串（不影响卡片主体生成） */
+async function generateQrDataUrl(text: string): Promise<string> {
+  try {
+    return await QRCode.toDataURL(text, {
+      margin: 1,
+      width: 400,
+      color: { dark: '#000000', light: '#ffffff' },
+    })
+  } catch {
+    return ''
+  }
+}
+
 /** 等比例裁切铺满指定矩形，保持封面不变形 */
 function drawCover(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number) {
   const scale = Math.max(w / img.width, h / img.height)
@@ -111,8 +127,8 @@ function textColor(hex: string) {
   return luminance > 0.62 ? '#1a1a2e' : '#ffffff'
 }
 
-/** 绘制整张卡片 */
-async function renderCard(song: Song, currentTime: number): Promise<HTMLCanvasElement> {
+/** 绘制整张卡片；qrDataUrl 非空时在底部绘制扫码直达二维码 */
+async function renderCard(song: Song, currentTime: number, qrDataUrl = ''): Promise<HTMLCanvasElement> {
   const canvas = document.createElement('canvas')
   canvas.width = CARD_WIDTH
   canvas.height = CARD_HEIGHT
@@ -192,11 +208,33 @@ async function renderCard(song: Song, currentTime: number): Promise<HTMLCanvasEl
   })
   ctx.globalAlpha = 1
 
-  // 6. 底部站点标识
-  ctx.globalAlpha = 0.55
-  ctx.font = `400 28px ${FONT_FAMILY}`
+  // 6. 底部二维码：扫码直达歌曲试听
+  if (qrDataUrl) {
+    const qrImg = await loadImage(qrDataUrl)
+    if (qrImg) {
+      const box = 230
+      const boxX = (CARD_WIDTH - box) / 2
+      const boxY = 1120
+      ctx.save()
+      roundedRectPath(ctx, boxX, boxY, box, box, 24)
+      ctx.fillStyle = '#ffffff'
+      ctx.fill()
+      ctx.restore()
+      ctx.save()
+      roundedRectPath(ctx, boxX + 14, boxY + 14, box - 28, box - 28, 12)
+      ctx.clip()
+      drawCover(ctx, qrImg, boxX + 14, boxY + 14, box - 28, box - 28)
+      ctx.restore()
+    }
+  }
+  ctx.textAlign = 'center'
+  ctx.globalAlpha = 0.9
   ctx.fillStyle = ink
-  ctx.fillText(`♪ ${SITE}`, CARD_WIDTH / 2, 1296)
+  ctx.font = `600 30px ${FONT_FAMILY}`
+  ctx.fillText('扫码试听这首歌', CARD_WIDTH / 2, 1382)
+  ctx.globalAlpha = 0.5
+  ctx.font = `400 24px ${FONT_FAMILY}`
+  ctx.fillText(`♪ ${SITE}`, CARD_WIDTH / 2, 1414)
   ctx.globalAlpha = 1
 
   return canvas
@@ -226,12 +264,20 @@ function dataUrlToBlob(dataUrl: string): Blob {
 
 /**
  * 生成歌词卡片图片。
- * 列表接口不带歌词，这里先补全歌词再绘制，返回可直接预览的 dataURL。
+ * 列表接口不带歌词，这里先补全歌词再绘制；同时生成歌曲分享二维码烧入卡片，
+ * 扫码可直达歌曲试听。shareUrl 已存在时直接复用，避免重复请求 token。
  */
-export async function buildLyricCard(song: Song, currentTime = 0): Promise<LyricCardResult> {
+export async function buildLyricCard(song: Song, currentTime = 0, shareUrl?: string): Promise<LyricCardResult> {
   if (!song.lyricList?.length)
     await fetchLyric(song).catch(() => [])
-  const canvas = await renderCard(song, currentTime)
+  let qrDataUrl = ''
+  if (shareUrl) {
+    qrDataUrl = await generateQrDataUrl(shareUrl)
+  }
+  else if (song.id) {
+    qrDataUrl = await generateQrDataUrl(await getShareLink('song', song.id).catch(() => ''))
+  }
+  const canvas = await renderCard(song, currentTime, qrDataUrl)
   return { dataUrl: canvas.toDataURL('image/png'), filename: fileNameOf(song) }
 }
 
@@ -246,8 +292,28 @@ export function saveLyricCard(result: LyricCardResult) {
   showToast('歌词卡片已保存')
 }
 
-/** 调起系统分享；不支持或失败返回 false，由调用方决定是否改为保存 */
-export async function shareLyricCardFile(result: LyricCardResult, song: Song): Promise<boolean> {
+/** 复制歌词卡片对应的歌曲分享链接，成功后上报分享人数；shareUrl 已存在时直接复用 */
+export async function copyLyricCardLink(song: Song, shareUrl?: string): Promise<boolean> {
+  if (!song.id) {
+    showToast('暂无可分享歌曲')
+    return false
+  }
+  try {
+    const url = shareUrl || await getShareLink('song', song.id)
+    const text = `${song.title}${song.singer ? ` - ${song.singer}` : ''}\n${url}`
+    const copied = await copyText(text)
+    showToast(copied ? '分享链接已复制' : url)
+    if (copied)
+      reportSongShare(song.id).catch(() => {})
+    return copied
+  } catch {
+    showToast('获取分享链接失败')
+    return false
+  }
+}
+
+/** 图文分享：图片 + 文案（含链接）一起调起系统分享；不支持或失败返回 false，由调用方回退保存；shareUrl 已存在时直接复用 */
+export async function shareLyricCardImageText(result: LyricCardResult, song: Song, shareUrl?: string): Promise<boolean> {
   const nav = navigator as Navigator & {
     canShare?: (data: { files: File[] }) => boolean
     share?: (data: { files: File[], title?: string, text?: string }) => Promise<void>
@@ -257,8 +323,12 @@ export async function shareLyricCardFile(result: LyricCardResult, song: Song): P
   const file = new File([dataUrlToBlob(result.dataUrl)], result.filename, { type: 'image/png' })
   if (nav.canShare && !nav.canShare({ files: [file] }))
     return false
+  const url = shareUrl || (song.id ? await getShareLink('song', song.id).catch(() => '') : '')
+  const text = `${song.title}${song.singer ? ` - ${song.singer}` : ''}${url ? `\n${url}` : ''}`
   try {
-    await nav.share({ files: [file], title: song.title, text: `${song.title}${song.singer ? ` - ${song.singer}` : ''}` })
+    await nav.share({ files: [file], title: song.title, text })
+    if (song.id)
+      reportSongShare(song.id).catch(() => {})
     return true
   } catch (err) {
     // 用户主动取消视为已完成，其他失败交给调用方回退

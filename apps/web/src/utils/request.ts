@@ -13,6 +13,7 @@ import axios from 'axios'
 import { showToast } from 'vant'
 import { useUserStore } from '@/stores/user'
 import type { ApiResponse } from '@/types/api'
+import { getDeviceType } from '@/utils/device'
 import { isNetworkError, reportApiError } from '@/utils/error-reporter'
 
 const SUCCESS_CODE = 200
@@ -48,9 +49,62 @@ const http: AxiosInstance = axios.create({
   headers: { 'Content-Type': 'application/json' },
 })
 
-http.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+/** refresh 接口返回的双 token */
+interface RefreshResult {
+  token: string
+  refreshToken: string
+  expiresIn: number
+}
+
+/** 并发中的续期请求：多个同时过期的请求共享同一次 refresh，避免并发刷接口 */
+let refreshPromise: Promise<string | null> | null = null
+
+/**
+ * 用 refresh token 无感续期。成功返回新 access token（已写入 store），失败返回 null。
+ * 并发复用同一个 Promise；续期请求自身标记 _skipAuthRefresh，避免被 401 拦截器递归处理。
+ */
+export async function refreshSession(): Promise<string | null> {
+  if (refreshPromise)
+    return refreshPromise
+  refreshPromise = (async () => {
+    try {
+      const userStore = useUserStore()
+      const rt = userStore.getRefreshToken()
+      if (!rt)
+        return null
+      const res = await http.post<ApiResponse<RefreshResult>>(
+        '/api/user/refresh',
+        { refreshToken: rt },
+        { _skipAuthRefresh: true } as any,
+      )
+      const data = res.data?.data
+      if (!data?.token)
+        return null
+      userStore.setTokens(data.token, data.refreshToken, data.expiresIn)
+      return data.token
+    } catch {
+      return null
+    } finally {
+      refreshPromise = null
+    }
+  })()
+  return refreshPromise
+}
+
+http.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
+  const userStore = useUserStore()
+  // 每个请求都带上设备类型，后端据此做同类型互斥登录（手机 / 平板 / 电脑 / 电视各限一台）
+  config.headers.set('X-Device-Type', getDeviceType())
+  // access token 已过期或临近过期（剩余 5 分钟内）：先无感续期再发请求，避免先吃一个 401
+  // refresh 请求自身标记 _skipAuthRefresh，跳过此处避免递归
+  if (!(config as any)._skipAuthRefresh
+    && userStore.getToken()
+    && (userStore.isAccessTokenExpired() || userStore.isAccessTokenNearExpiry())
+    && !userStore.loggedOut) {
+    await refreshSession().catch(() => null)
+  }
   // 拦截器回调是懒执行的，此时 Pinia 已就绪
-  const token = useUserStore().getToken()
+  const token = userStore.getToken()
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
@@ -59,13 +113,24 @@ http.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 
 http.interceptors.response.use(
   response => response,
-  (error: AxiosError<ApiResponse>) => {
+  async (error: AxiosError<ApiResponse>) => {
+    // 续期请求自身出错：静默，由调用方（refreshSession）兜底，不上报不弹窗
+    if ((error.config as any)?._skipAuthRefresh) {
+      return Promise.reject(error)
+    }
+
     const status = error.response?.status
     const message = error.response?.data?.msg || error.response?.data?.message
+    const userStore = useUserStore()
+    const cfg = error.config as any
+    // 有 refresh token 的 401 会被无感续期消化，不计入错误日志，避免每 2 小时刷一条
+    const silentRefreshable = status === 401
+      && !userStore.loggedOut
+      && !!userStore.getRefreshToken()
+      && !cfg?._retried
 
     // 只上报服务端明确返回的错误；断网 / 超时 / 主动取消等自身网络问题不上报
-    // 放在清 token 之前调用，401 时仍能带上当前 token 关联用户
-    if (!isNetworkError(error)) {
+    if (!isNetworkError(error) && !silentRefreshable) {
       reportApiError({
         url: error.config?.url || '',
         method: error.config?.method || 'GET',
@@ -82,9 +147,22 @@ http.interceptors.response.use(
     } else if (!status) {
       showToast('网络异常，请稍后重试')
     } else if (status === 401) {
-      const userStore = useUserStore()
+      // 尝试用 refresh token 续期并重试原请求（只重试一次，_retried 防递归）
+      if (!userStore.loggedOut && !cfg?._retried) {
+        const newToken = await refreshSession()
+        if (newToken && cfg) {
+          cfg.headers = cfg.headers || {}
+          cfg.headers.Authorization = `Bearer ${newToken}`
+          cfg._retried = true
+          try {
+            return await http(cfg)
+          } catch (retryErr) {
+            return Promise.reject(retryErr)
+          }
+        }
+      }
+      // 续期不可用 / 失败：清登录态，主动退出回登录页，否则走自动重登
       userStore.clearToken()
-      // 主动退出 / 切换账号校验失败时不再自动重登，直接回到登录页
       if (userStore.loggedOut) {
         window.location.replace('/login')
       } else {

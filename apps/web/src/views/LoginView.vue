@@ -178,7 +178,7 @@ async function doLogin(userId?: string) {
       chooseVisible.value = true
       return
     }
-    userStore.setToken(result.token)
+    userStore.setTokens(result.token, result.refreshToken, result.expiresIn)
     // 手动登录成功：解除主动退出标记
     userStore.setLoggedOut(false)
     profileStore.applyProfile(result.user)

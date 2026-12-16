@@ -3,7 +3,7 @@ import { getHotCacheTtl, getVipTier } from './config'
 import { getUserVipLevel, mapSongRow } from './db'
 import { jsonResp } from './http'
 import { decodeId, decodeIdList, encodeId, ID_KIND } from './id'
-import { getEnabledSourceKeys } from './source'
+import { filterEnabledSourceRows, getEnabledSourceKeys } from './source'
 
 /**
  * 艺人字符串拆成数组：上游常把合作曲写成「A / B」「A、B」「A feat. B」，
@@ -51,9 +51,13 @@ export async function handleGetHotList(request, env) {
   const modeSeed = [...seedText].reduce((sum, char) => sum + char.charCodeAt(0), 0)
   const excludeIds = new Set(decodeIdList(ID_KIND.song, url.searchParams.get('exclude')))
 
-  // 候选池：全部歌曲带上近 7 天实时热度，最多取 300 首参与排序
-  // KV 缓存 5 分钟：热度是全局数据，与用户无关，缓存可大幅减少 user_song_state 的 GROUP BY 扫描
-  const cacheKey = `hot:candidates:v2:${tagFilter || 'all'}`
+  // 候选池：只取当前启用播放源的歌曲，带上近 7 天实时热度，最多取 300 首参与排序。
+  // 缓存 key 带启用源版本，管理员禁用某个源后立即命中新缓存，不再返回旧源歌曲。
+  const enabledSourceKeys = await getEnabledSourceKeys(DB)
+  const enabledSources = new Set<string>(enabledSourceKeys)
+  if (!enabledSources.size)
+    return jsonResp({ code: 200, msg: '请求成功', data: [] })
+  const cacheKey = `hot:candidates:v3:${enabledSourceKeys.join(',')}:${tagFilter || 'all'}`
   let results = null
   if (env.HOT_KV) {
     const cached = await env.HOT_KV.get(cacheKey, { type: 'json' })
@@ -78,23 +82,24 @@ export async function handleGetHotList(request, env) {
         WHERE play_sort > 0 AND last_play_time >= DATETIME(DATE('now', '-6 day'))
         GROUP BY song_id
       ) h ON h.song_id = s.id
-      WHERE (? = '' OR EXISTS (
-        SELECT 1 FROM song_tag t WHERE t.song_id = s.id AND t.tag = ?
-      ))
+      WHERE s.source IN (${enabledSourceKeys.map(() => '?').join(', ')})
+        AND (? = '' OR EXISTS (
+          SELECT 1 FROM song_tag t WHERE t.song_id = s.id AND t.tag = ?
+        ))
       ORDER BY (COALESCE(h.day_plays, 0) * 3 + COALESCE(h.week_plays, 0)) DESC,
                s.id DESC
       LIMIT 300
     `,
-    ).bind(tagFilter, tagFilter).all()
+    ).bind(...enabledSourceKeys, tagFilter, tagFilter).all()
     results = query.results || []
     if (env.HOT_KV) {
       // 异步写入缓存，不阻塞响应
       env.HOT_KV.put(cacheKey, JSON.stringify(results), { expirationTtl: getHotCacheTtl(env) }).catch(() => {})
     }
   }
-  // 换批次：排除已播放过的歌曲；禁用播放源的歌曲保留返回，由前端置灰并在播放时跳过
-  const enabledSources = new Set(await getEnabledSourceKeys(DB))
-  const rows = (results || []).filter(row => !excludeIds.has(Number(row.id)))
+  // 换批次：排除已播放过的歌曲，并再次过滤禁用源，兼容缓存命中期间源状态变化
+  const rows = filterEnabledSourceRows(results, enabledSources)
+    .filter(row => !excludeIds.has(Number(row.id)))
   if (!rows.length)
     return jsonResp({ code: 200, msg: '请求成功', data: [] })
 
@@ -168,7 +173,7 @@ export async function handleGetHotList(request, env) {
       if (used >= 2) continue
       artistCount.set(artist, used + 1)
     }
-    data.push(mapSongRow(row, { unavailable: !enabledSources.has(String(row.source || '')) }))
+    data.push(mapSongRow(row))
     if (data.length >= 30) break
   }
 
@@ -208,7 +213,11 @@ export async function handleGetDailyRecommend(request, env) {
     ? Math.min(Math.max(rawLimit, 10), tier.dailyLimit)
     : tier.dailyLimit
 
-  // 候选池：按近 7 天热度取前 600 首，冷启动时也有内容
+  // 候选池：按近 7 天热度取前 600 首，只使用当前启用播放源，冷启动时也有内容
+  const enabledSourceKeys = await getEnabledSourceKeys(DB)
+  const enabledSources = new Set<string>(enabledSourceKeys)
+  if (!enabledSources.size)
+    return jsonResp({ code: 200, msg: '请求成功', data: [] })
   const { results } = await DB.prepare(
     `
     SELECT s.id, s.title, s.artist, s.cover_url, s.duration,
@@ -221,11 +230,12 @@ export async function handleGetDailyRecommend(request, env) {
       WHERE play_sort > 0 AND last_play_time >= DATETIME(DATE('now', '-6 day'))
       GROUP BY song_id
     ) h ON h.song_id = s.id
+    WHERE s.source IN (${enabledSourceKeys.map(() => '?').join(', ')})
     ORDER BY COALESCE(h.week_plays, 0) DESC, s.id DESC
     LIMIT 600
   `,
-  ).all()
-  const rows = results || []
+  ).bind(...enabledSourceKeys).all()
+  const rows = filterEnabledSourceRows(results, enabledSources)
   if (!rows.length)
     return jsonResp({ code: 200, msg: '请求成功', data: [] })
 
@@ -346,12 +356,11 @@ export async function handleGetDailyRecommend(request, env) {
   scored.sort((a, b) => b.score - a.score)
 
   // 同一歌手最多两首；主循环取不满时再放宽补足
-  const enabledSources = new Set(await getEnabledSourceKeys(DB))
   const picked = []
   const pickedIds = new Set()
   const artistCount = new Map()
   const push = (row) => {
-    picked.push(mapSongRow(row, { unavailable: !enabledSources.has(String(row.source || '')) }))
+    picked.push(mapSongRow(row))
     pickedIds.add(Number(row.id))
   }
   for (const { row } of scored) {
@@ -448,7 +457,12 @@ export async function handleGetRankList(request, env) {
   const rawLimit = Number(url.searchParams.get('limit'))
   const limit = Math.min(Math.max(Number.isFinite(rawLimit) ? rawLimit : 30, 1), 50)
 
-  const cacheKey = `rank:v1:${type}:${limit}`
+  const enabledSourceKeys = await getEnabledSourceKeys(DB)
+  const enabledSources = new Set<string>(enabledSourceKeys)
+  if (!enabledSources.size)
+    return jsonResp({ code: 200, msg: '请求成功', data: [] })
+  const fetchLimit = limit * 5 + 50
+  const cacheKey = `rank:v2:${enabledSourceKeys.join(',')}:${type}:${limit}`
   let rows = null
   if (env.HOT_KV) {
     const cached = await env.HOT_KV.get(cacheKey, { type: 'json' })
@@ -456,16 +470,15 @@ export async function handleGetRankList(request, env) {
   }
   if (!rows) {
     const sql = RANK_SQL[type as keyof typeof RANK_SQL]
-    const query = await DB.prepare(sql).bind(limit).all()
+    const query = await DB.prepare(sql).bind(fetchLimit).all()
     rows = query.results || []
     if (env.HOT_KV)
       env.HOT_KV.put(cacheKey, JSON.stringify(rows), { expirationTtl: getHotCacheTtl(env) }).catch(() => {})
   }
 
-  const enabledSources = new Set(await getEnabledSourceKeys(DB))
-  const data = rows.map((row: any) =>
-    mapSongRow(row, { unavailable: !enabledSources.has(String(row.source || '')) }),
-  )
+  const data = filterEnabledSourceRows(rows, enabledSources)
+    .slice(0, limit)
+    .map((row: any) => mapSongRow(row))
   return jsonResp({ code: 200, msg: '请求成功', data })
 }
 
@@ -758,6 +771,11 @@ export async function handleGetSimilarSongs(request, env) {
     return jsonResp({ code: 403, msg: '相似电台为会员功能' }, 403)
   const rawLimit = Number(url.searchParams.get('limit'))
   const limit = Math.min(Math.max(Number.isFinite(rawLimit) ? rawLimit : 20, 5), 50)
+  const enabledSourceKeys = await getEnabledSourceKeys(DB)
+  const enabledSources = new Set<string>(enabledSourceKeys)
+  if (!enabledSources.size)
+    return jsonResp({ code: 200, msg: '请求成功', data: [] })
+  const candidateLimit = limit * 3 + 30
 
   const base = await DB.prepare('SELECT id, artist, genre FROM songs WHERE id = ?').bind(songId).first()
   if (!base)
@@ -798,13 +816,12 @@ export async function handleGetSimilarSongs(request, env) {
     LIMIT ?
   `,
   )
-    .bind(...tags, songId, artist, artist, genreText, genreText, limit)
+    .bind(...tags, songId, artist, artist, genreText, genreText, candidateLimit)
     .all()
 
-  const enabledSources = new Set(await getEnabledSourceKeys(DB))
-  const data = (results || []).map(row =>
-    mapSongRow(row, { unavailable: !enabledSources.has(String(row.source || '')) }),
-  )
+  const data = filterEnabledSourceRows(results, enabledSources)
+    .slice(0, limit)
+    .map(row => mapSongRow(row))
   return jsonResp({ code: 200, msg: '请求成功', data })
 }
 

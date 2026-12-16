@@ -2,6 +2,7 @@ import type { Env } from './config'
 import { handleAddAdminMessage, handleAdminInboxList, handleAdminMessageDetail, handleAdminReplyMessage, handleDeleteAdminMessage, handleGetAdminMessages } from './admin-message'
 import { handleAdminAddIpBlacklist, handleAdminBanUser, handleAdminDeleteUser, handleAdminListIpBlacklist, handleAdminListRegistrations, handleAdminListUsers, handleAdminRemoveIpBlacklist, handleAdminResetPassword, handleAdminReviewRegistration, handleAdminSetVipLevel, handleAdminUnbanUser, handleAdminVipRecords } from './admin'
 import { handleAdminStats } from './admin-stats'
+import { handleAdminUsage } from './admin-usage'
 import { handleBlockUser, handleUnblockUser } from './blacklist'
 import { handleAddComment, handleDeleteComment, handleGetCommentCount, handleGetComments, handleToggleCommentLike } from './comment'
 import { handleAdminClearErrorLogs, handleAdminDeleteErrorLog, handleAdminListErrorLogs, handleAdminUpdateErrorLogStatus, handleReportErrorLog } from './error-log'
@@ -15,10 +16,10 @@ import { handleGetSongDetail, handleGetSongLyric, handleGetSongStats, handleUpse
 import { handleAdminListSongSources, handleAdminToggleSongSource, handleGetSongSources } from './source'
 import { handleAddSongTag, handleAdminDeleteSongTag, handleAdminDeleteSongTagByName, handleAdminListSongTags, handleDeleteSongTag, handleGetHotSongTags, handleGetSongTags } from './tag'
 import { handleGetSongThemeColor, handleUpdateSongMeta } from './theme-color'
-import { handleServerStatus } from './status'
+import { handleHealthCheck, handleServerStatus } from './status'
 import { handleDeleteUserMessage, handleGetUserMessages, handleReplyUserMessage, handleSendUserMessage } from './user-message'
 import { handleAdminDeleteUserReport, handleAdminListUserReports, handleAdminUpdateUserReport, handleReportUser } from './user-report'
-import { handleAutoLogin, handleChangePassword, handleGetPublicUserProfile, handleGetUserProfile, handleRegister, handleRegisterStatus, handleUpdateUserProfile, handleUserLogin } from './user'
+import { handleAutoLogin, handleChangePassword, handleGetPublicUserProfile, handleGetUserProfile, handleRefreshToken, handleRegister, handleRegisterStatus, handleUpdateUserProfile, handleUserLogin } from './user'
 import { handleAddWish, handleAddWishMessage, handleDeleteWish, handleGetWishMessages, handleGetWishes, handleToggleWishLike } from './wish'
 
 /** 路由处理函数签名 */
@@ -27,6 +28,7 @@ export type RouteHandler = (request: Request, env: Env) => Promise<Response>
 export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>>> = {
   '/api/user/auto': { POST: handleAutoLogin },
   '/api/user/login': { POST: handleUserLogin },
+  '/api/user/refresh': { POST: handleRefreshToken },
   '/api/user/profile': { GET: handleGetUserProfile, POST: handleUpdateUserProfile },
   '/api/user/public-profile': { GET: handleGetPublicUserProfile },
   '/api/user/message': { POST: handleSendUserMessage },
@@ -65,6 +67,7 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/admin/song-tag/delete-tag': { POST: handleAdminDeleteSongTagByName },
   '/api/admin/users': { GET: handleAdminListUsers },
   '/api/admin/stats': { GET: handleAdminStats },
+  '/api/admin/usage': { GET: handleAdminUsage },
   '/api/admin/user/ban': { POST: handleAdminBanUser },
   '/api/admin/user/unban': { POST: handleAdminUnbanUser },
   '/api/admin/user/reset-password': { POST: handleAdminResetPassword },
@@ -131,16 +134,20 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/song/direct-url': { GET: handleSongDirectUrl },
   '/api/song/meta': { POST: handleUpdateSongMeta },
   '/api/status': { GET: handleServerStatus },
+  '/api/health': { GET: handleHealthCheck },
 }
 
 /** 免 token 白名单：登录注册、服务状态与错误上报；歌曲直连地址必须携带有效用户 token */
 export const PUBLIC_PATHS = new Set([
   '/api/user/auto',
   '/api/user/login',
+  '/api/user/refresh',
   '/api/user/register',
   '/api/user/register/status',
   // 服务状态页：公开可查，不含任何用户数据
   '/api/status',
+  // 健康检查：业务处理不查库、不请求上游，用于接口测速
+  '/api/health',
   // 错误上报：登录失效（401）时也要能记录，token 有则关联用户、无则匿名
   '/api/error-log/report',
 ])

@@ -29,19 +29,27 @@
         <button
           type="button"
           class="card-btn"
-          :class="{ 'is-disabled': !result }"
+          :class="{ 'is-disabled': !result || loading }"
           @click="onSave"
         >
           保存图片
         </button>
         <button
+          type="button"
+          class="card-btn"
+          :class="{ 'is-disabled': !result || loading }"
+          @click="onCopyLink"
+        >
+          复制链接
+        </button>
+        <button
           v-if="canShare"
           type="button"
           class="card-btn card-btn-primary"
-          :class="{ 'is-disabled': !result }"
+          :class="{ 'is-disabled': !result || loading }"
           @click="onShare"
         >
-          分享
+          图文分享
         </button>
       </div>
       <p class="card-hint">
@@ -54,7 +62,8 @@
 <script setup lang="ts">
 import type { Song } from '@/types/music'
 import type { LyricCardResult } from '@/utils/lyric-card'
-import { buildLyricCard, saveLyricCard, shareLyricCardFile } from '@/utils/lyric-card'
+import { buildLyricCard, copyLyricCardLink, saveLyricCard, shareLyricCardImageText } from '@/utils/lyric-card'
+import { getShareLink } from '@/utils/share'
 import { computed, ref, watch } from 'vue'
 import { showToast } from 'vant'
 
@@ -71,7 +80,9 @@ const emit = defineEmits<{
 
 const loading = ref(false)
 const result = ref<LyricCardResult | null>(null)
-/** 系统分享只在支持的设备上展示按钮 */
+/** 歌曲分享链接：二维码、复制链接、图文分享复用同一个，避免重复生成 token */
+const shareUrl = ref('')
+/** 系统分享只在支持的设备上展示「图文分享」按钮 */
 const canShare = computed(() => {
   const nav = navigator as Navigator & { share?: unknown }
   return typeof nav.share === 'function'
@@ -81,6 +92,7 @@ const canShare = computed(() => {
 watch(() => props.visible, async (visible) => {
   if (!visible) {
     result.value = null
+    shareUrl.value = ''
     return
   }
   const song = props.song
@@ -88,8 +100,13 @@ watch(() => props.visible, async (visible) => {
     return
   loading.value = true
   result.value = null
+  shareUrl.value = ''
   try {
-    result.value = await buildLyricCard(song, props.currentTime)
+    let link = ''
+    if (song.id)
+      link = await getShareLink('song', song.id).catch(() => '')
+    shareUrl.value = link
+    result.value = await buildLyricCard(song, props.currentTime, link || undefined)
   } catch (err) {
     console.warn('[lyric-card] 生成失败', err)
     showToast('歌词卡片生成失败，请重试')
@@ -103,11 +120,16 @@ function onSave() {
     saveLyricCard(result.value)
 }
 
-/** 分享失败（浏览器不支持或用户拒绝）时退回保存，保证有结果 */
+function onCopyLink() {
+  if (props.song)
+    copyLyricCardLink(props.song, shareUrl.value || undefined)
+}
+
+/** 图文分享失败（浏览器不支持或用户拒绝）时退回保存图片，保证有结果 */
 async function onShare() {
   if (!result.value || !props.song)
     return
-  const shared = await shareLyricCardFile(result.value, props.song)
+  const shared = await shareLyricCardImageText(result.value, props.song, shareUrl.value || undefined)
   if (!shared)
     saveLyricCard(result.value)
 }
