@@ -227,7 +227,8 @@ async function renderCard(song: Song, currentTime: number, qrDataUrl = ''): Prom
   const qrImg = qrDataUrl ? await loadImage(qrDataUrl) : null
   if (qrImg) {
     const qrSize = 120
-    const pad = 8
+    // 留足静区（含二维码自带 margin），保证缩这么小也能扫出来
+    const pad = 12
     const gap = 20
     const label = '扫码试听这首歌'
 
