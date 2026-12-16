@@ -11,30 +11,16 @@ export interface PlayerSkin {
   name: string
   /** 是否会员专属 */
   vip: boolean
-  /** 氛围层背景（CSS 渐变），空串表示不加氛围层 */
+  /** 氛围层背景（纯色，铺满整屏），空串表示不加氛围层 */
   ambient: string
 }
 
 export const PLAYER_SKINS: PlayerSkin[] = [
   { id: 'default', name: '跟随封面', vip: false, ambient: '' },
-  {
-    id: 'aurora',
-    name: '极光',
-    vip: true,
-    ambient: 'radial-gradient(circle at 18% 12%, rgba(96, 165, 250, 0.5), transparent 60%), radial-gradient(circle at 82% 88%, rgba(167, 139, 250, 0.42), transparent 62%)',
-  },
-  {
-    id: 'sunset',
-    name: '日落',
-    vip: true,
-    ambient: 'radial-gradient(circle at 20% 18%, rgba(251, 146, 60, 0.45), transparent 60%), radial-gradient(circle at 80% 88%, rgba(244, 114, 182, 0.38), transparent 62%)',
-  },
-  {
-    id: 'forest',
-    name: '深林',
-    vip: true,
-    ambient: 'radial-gradient(circle at 22% 16%, rgba(52, 211, 153, 0.42), transparent 60%), radial-gradient(circle at 80% 86%, rgba(45, 212, 191, 0.34), transparent 62%)',
-  },
+  // 必须用纯色：渐变带透明边缘，四周会露出底色，看起来铺不满全屏
+  { id: 'aurora', name: '极光', vip: true, ambient: 'rgba(96, 165, 250, 0.5)' },
+  { id: 'sunset', name: '日落', vip: true, ambient: 'rgba(251, 146, 60, 0.45)' },
+  { id: 'forest', name: '深林', vip: true, ambient: 'rgba(52, 211, 153, 0.42)' },
 ]
 
 const STORAGE_KEY = 'ani-music:player-skin'
