@@ -12,6 +12,20 @@ import { getSongThemeColor } from '@/api/music'
 
 const DEFAULT_COLOR = '#000000'
 
+/** 当前已应用的主题色，皮肤覆盖变化时需要重算 */
+let lastApplied = DEFAULT_COLOR
+/** 皮肤覆盖（如黑金：固定黑底 + 金色高亮），置空则恢复跟随封面取色 */
+let skinOverride: { background: string, primary: string } | null = null
+
+/**
+ * 设置皮肤覆盖色：非空时固定页面底色与高亮主色，忽略封面取色。
+ * 传入 null 恢复跟随封面。
+ */
+export function setThemeOverride(next: { background: string, primary: string } | null) {
+  skinOverride = next
+  applyThemeColor(lastApplied)
+}
+
 /**
  * 由主题色派生背景色（同色系压暗），与 applyThemeColor 使用同一规则。
  * 用于详情页等处直观展示「主题色 + 背景色」的搭配效果。
@@ -31,17 +45,23 @@ export function applyThemeColor(hex: string) {
   const rgb = hexToRgb(hex)
   if (!rgb)
     return
+  lastApplied = hex
 
-  const { r, g, b } = rgb
+  // 皮肤覆盖优先：黑金等皮肤固定底色与主色，不跟随封面
+  const primary = skinOverride?.primary || hex
+  const primaryRgb = skinOverride ? hexToRgb(skinOverride.primary) : rgb
+  if (!primaryRgb)
+    return
+  const { r, g, b } = primaryRgb
   // 背景只用纯色：主题色同色系压暗，保证白色文字可读
-  const darker = deriveBackgroundColor(hex)
+  const background = skinOverride?.background || deriveBackgroundColor(primary)
 
   const root = document.documentElement
-  root.style.setProperty('--theme-primary', hex)
-  root.style.setProperty('--theme-background', darker)
+  root.style.setProperty('--theme-primary', primary)
+  root.style.setProperty('--theme-background', background)
   root.style.setProperty('--theme-rgb', `${r}, ${g}, ${b}`)
   // 文字色按「实际背景色」的亮度决定黑白，保证与背景对比度足够
-  const bgRgb = hexToRgb(darker)
+  const bgRgb = hexToRgb(background)
   const bgLuminance = bgRgb
     ? (0.299 * bgRgb.r + 0.587 * bgRgb.g + 0.114 * bgRgb.b) / 255
     : 0

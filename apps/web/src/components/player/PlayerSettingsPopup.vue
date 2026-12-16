@@ -258,7 +258,7 @@
             :class="{ 'is-active': opt.id === skin.id }"
             @click="onPickSkin(opt)"
           >
-            <span class="skin-dot" :style="opt.ambient ? { background: opt.ambient } : undefined" />
+            <span class="skin-dot" :style="(opt.ambient || opt.primary) ? { background: opt.ambient || opt.primary } : undefined" />
             <span class="skin-name">{{ opt.name }}</span>
             <span v-if="opt.vip" class="skin-vip">VIP</span>
           </button>

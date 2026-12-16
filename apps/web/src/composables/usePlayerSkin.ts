@@ -13,6 +13,10 @@ export interface PlayerSkin {
   vip: boolean
   /** 氛围层背景（纯色，铺满整屏），空串表示不加氛围层 */
   ambient: string
+  /** 固定页面底色（覆盖封面取色），如黑金皮肤的纯黑底 */
+  background?: string
+  /** 固定高亮主色（覆盖封面取色），如黑金皮肤的金色 */
+  primary?: string
 }
 
 export const PLAYER_SKINS: PlayerSkin[] = [
@@ -21,6 +25,8 @@ export const PLAYER_SKINS: PlayerSkin[] = [
   { id: 'aurora', name: '极光', vip: true, ambient: 'rgba(96, 165, 250, 0.5)' },
   { id: 'sunset', name: '日落', vip: true, ambient: 'rgba(251, 146, 60, 0.45)' },
   { id: 'forest', name: '深林', vip: true, ambient: 'rgba(52, 211, 153, 0.42)' },
+  // 黑金：纯黑底 + 金色高亮，底色与主色都固定，不跟随封面取色
+  { id: 'noir', name: '黑金', vip: true, ambient: '', background: '#000000', primary: '#d4af37' },
 ]
 
 const STORAGE_KEY = 'ani-music:player-skin'

@@ -235,6 +235,7 @@ import { isPendingSearchSong, resolveSearchSong } from '@/composables/player/use
 import { usePlaybackSource } from '@/composables/player/usePlaybackSource'
 import { useListenTimeStat } from '@/composables/useListenTimeStat'
 import { usePlayerSkin } from '@/composables/usePlayerSkin'
+import { setThemeOverride } from '@/services/theme-color'
 import { usePlayerStore } from '@/stores/player'
 import { useUserStore } from '@/stores/user'
 import { useUserProfileStore } from '@/stores/userProfile'
@@ -272,6 +273,20 @@ import WelcomeVipDialog from '@/components/common/WelcomeVipDialog.vue'
 const player = usePlayerStore()
 /** 播放页皮肤：仅影响背景氛围层 */
 const { skin } = usePlayerSkin()
+// 皮肤可固定底色与高亮色（如黑金：纯黑底 + 金色），未配置时继续跟随封面取色
+watch(
+  () => skin.value,
+  (current) => {
+    setThemeOverride(
+      current.background && current.primary
+        ? { background: current.background, primary: current.primary }
+        : null,
+    )
+  },
+  { immediate: true },
+)
+// 离开播放页恢复正常跟随封面的取色，避免皮肤覆盖色带到其它页面
+onUnmounted(() => setThemeOverride(null))
 const router = useRouter()
 const userStore = useUserStore()
 const profileStore = useUserProfileStore()
