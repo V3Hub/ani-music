@@ -23,7 +23,7 @@ export interface Env {
 export const headers = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type,Authorization',
+  'Access-Control-Allow-Headers': 'Content-Type,Authorization,X-Device-Type',
   // 预检结果缓存 2 小时：弱网下每个 POST 都多一趟 OPTIONS 往返，失败概率翻倍
   'Access-Control-Max-Age': '7200',
   'Content-Type': 'application/json',
