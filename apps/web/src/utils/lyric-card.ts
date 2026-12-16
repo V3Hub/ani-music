@@ -2,13 +2,12 @@
  * 歌词卡片 —— 把当前播放的封面、歌名与歌词画成一张图片分享出去。
  *
  * 画布固定 1080×1440（3:4，适合聊天与朋友圈），配色沿用歌曲主题色；
- * 封面按 CORS 方式加载，加载失败时只用主题色渐变，避免画布被污染。
+ * 封面走 Worker 图片代理（补 CORS 头），避免上游无 CORS 头污染画布导致导出失败。
  */
 import type { Song } from '@/types/music'
-import { reportSongShare } from '@/api/music'
 import { fetchLyric } from '@/services/lyric-cache'
 import { deriveBackgroundColor } from '@/services/theme-color'
-import { copyText, getShareLink } from '@/utils/share'
+import { getShareLink } from '@/utils/share'
 import QRCode from 'qrcode'
 import { showToast } from 'vant'
 
@@ -18,6 +17,7 @@ const FONT_FAMILY = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-
 const SITE = 'music.ani.l.cd'
 /** 歌词区展示的行数 */
 const LYRIC_ROWS = 3
+const API_BASE = import.meta.env.VITE_API_BASE_URL || ''
 
 interface CardText {
   lines: string[]
@@ -54,7 +54,21 @@ function toAbsolute(url: string) {
   }
 }
 
-/** 加载封面；跨域图片没有 CORS 头时返回 null，卡片改用纯色背景 */
+/**
+ * 远程图片统一走 Worker 图片代理。
+ * 上游封面大多不带 Access-Control-Allow-Origin，直接绘制会污染画布，
+ * 导致 toDataURL 抛 SecurityError；代理后同源且带 CORS 头，可正常导出。
+ * data: / blob: 本地图无需代理。
+ */
+function toProxyUrl(url: string) {
+  if (!url)
+    return ''
+  if (/^(data|blob):/i.test(url))
+    return url
+  return `${API_BASE}/api/img/proxy?url=${encodeURIComponent(toAbsolute(url))}`
+}
+
+/** 加载图片；失败（含跨域被拒）返回 null，卡片改用纯色背景 */
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image()
@@ -149,7 +163,7 @@ async function renderCard(song: Song, currentTime: number, qrDataUrl = ''): Prom
   ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT)
 
   // 2. 封面拉伸铺满 + 深色蒙版，做成有画面的底纹
-  const cover = song.pic ? await loadImage(toAbsolute(song.pic)) : null
+  const cover = song.pic ? await loadImage(toProxyUrl(song.pic)) : null
   if (cover) {
     ctx.save()
     ctx.globalAlpha = 0.22
@@ -208,34 +222,57 @@ async function renderCard(song: Song, currentTime: number, qrDataUrl = ''): Prom
   })
   ctx.globalAlpha = 1
 
-  // 6. 底部二维码：扫码直达歌曲试听
-  if (qrDataUrl) {
-    const qrImg = await loadImage(qrDataUrl)
-    if (qrImg) {
-      const box = 230
-      const boxX = (CARD_WIDTH - box) / 2
-      const boxY = 1120
-      ctx.save()
-      roundedRectPath(ctx, boxX, boxY, box, box, 24)
-      ctx.fillStyle = '#ffffff'
-      ctx.fill()
-      ctx.restore()
-      ctx.save()
-      roundedRectPath(ctx, boxX + 14, boxY + 14, box - 28, box - 28, 12)
-      ctx.clip()
-      drawCover(ctx, qrImg, boxX + 14, boxY + 14, box - 28, box - 28)
-      ctx.restore()
-    }
+  // 6. 底部：小二维码 + 网址文案横向并排，整体居中
+  const footerY = 1344
+  const qrImg = qrDataUrl ? await loadImage(qrDataUrl) : null
+  if (qrImg) {
+    const qrSize = 120
+    const pad = 8
+    const gap = 20
+    const label = '扫码试听这首歌'
+
+    ctx.font = `600 28px ${FONT_FAMILY}`
+    const labelW = ctx.measureText(label).width
+    ctx.font = `400 22px ${FONT_FAMILY}`
+    const siteW = ctx.measureText(SITE).width
+    const textW = Math.max(labelW, siteW)
+    const groupW = qrSize + gap + textW
+    const startX = (CARD_WIDTH - groupW) / 2
+    const boxY = footerY - qrSize / 2
+
+    // 白色底板保证深色背景上可扫
+    ctx.save()
+    roundedRectPath(ctx, startX, boxY, qrSize, qrSize, 14)
+    ctx.fillStyle = '#ffffff'
+    ctx.fill()
+    ctx.restore()
+    ctx.save()
+    roundedRectPath(ctx, startX + pad, boxY + pad, qrSize - pad * 2, qrSize - pad * 2, 6)
+    ctx.clip()
+    drawCover(ctx, qrImg, startX + pad, boxY + pad, qrSize - pad * 2, qrSize - pad * 2)
+    ctx.restore()
+
+    // 右侧文案：说明 + 网址
+    const textX = startX + qrSize + gap
+    ctx.textAlign = 'left'
+    ctx.fillStyle = ink
+    ctx.globalAlpha = 0.92
+    ctx.font = `600 28px ${FONT_FAMILY}`
+    ctx.fillText(label, textX, footerY - 4)
+    ctx.globalAlpha = 0.5
+    ctx.font = `400 22px ${FONT_FAMILY}`
+    ctx.fillText(SITE, textX, footerY + 30)
+    ctx.globalAlpha = 1
   }
-  ctx.textAlign = 'center'
-  ctx.globalAlpha = 0.9
-  ctx.fillStyle = ink
-  ctx.font = `600 30px ${FONT_FAMILY}`
-  ctx.fillText('扫码试听这首歌', CARD_WIDTH / 2, 1382)
-  ctx.globalAlpha = 0.5
-  ctx.font = `400 24px ${FONT_FAMILY}`
-  ctx.fillText(`♪ ${SITE}`, CARD_WIDTH / 2, 1414)
-  ctx.globalAlpha = 1
+  else {
+    // 二维码生成失败时只保留网址
+    ctx.textAlign = 'center'
+    ctx.globalAlpha = 0.5
+    ctx.fillStyle = ink
+    ctx.font = `400 24px ${FONT_FAMILY}`
+    ctx.fillText(`♪ ${SITE}`, CARD_WIDTH / 2, footerY)
+    ctx.globalAlpha = 1
+  }
 
   return canvas
 }
@@ -249,17 +286,6 @@ function fileNameOf(song: Song) {
 export interface LyricCardResult {
   dataUrl: string
   filename: string
-}
-
-/** dataURL 转 Blob：系统分享需要 File/Blob */
-function dataUrlToBlob(dataUrl: string): Blob {
-  const [meta, base64] = dataUrl.split(',')
-  const mime = /:(.*?);/.exec(meta)?.[1] || 'image/png'
-  const binary = atob(base64)
-  const bytes = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i++)
-    bytes[i] = binary.charCodeAt(i)
-  return new Blob([bytes], { type: mime })
 }
 
 /**
@@ -290,48 +316,4 @@ export function saveLyricCard(result: LyricCardResult) {
   link.click()
   link.remove()
   showToast('歌词卡片已保存')
-}
-
-/** 复制歌词卡片对应的歌曲分享链接，成功后上报分享人数；shareUrl 已存在时直接复用 */
-export async function copyLyricCardLink(song: Song, shareUrl?: string): Promise<boolean> {
-  if (!song.id) {
-    showToast('暂无可分享歌曲')
-    return false
-  }
-  try {
-    const url = shareUrl || await getShareLink('song', song.id)
-    const text = `${song.title}${song.singer ? ` - ${song.singer}` : ''}\n${url}`
-    const copied = await copyText(text)
-    showToast(copied ? '分享链接已复制' : url)
-    if (copied)
-      reportSongShare(song.id).catch(() => {})
-    return copied
-  } catch {
-    showToast('获取分享链接失败')
-    return false
-  }
-}
-
-/** 图文分享：图片 + 文案（含链接）一起调起系统分享；不支持或失败返回 false，由调用方回退保存；shareUrl 已存在时直接复用 */
-export async function shareLyricCardImageText(result: LyricCardResult, song: Song, shareUrl?: string): Promise<boolean> {
-  const nav = navigator as Navigator & {
-    canShare?: (data: { files: File[] }) => boolean
-    share?: (data: { files: File[], title?: string, text?: string }) => Promise<void>
-  }
-  if (typeof nav.share !== 'function')
-    return false
-  const file = new File([dataUrlToBlob(result.dataUrl)], result.filename, { type: 'image/png' })
-  if (nav.canShare && !nav.canShare({ files: [file] }))
-    return false
-  const url = shareUrl || (song.id ? await getShareLink('song', song.id).catch(() => '') : '')
-  const text = `${song.title}${song.singer ? ` - ${song.singer}` : ''}${url ? `\n${url}` : ''}`
-  try {
-    await nav.share({ files: [file], title: song.title, text })
-    if (song.id)
-      reportSongShare(song.id).catch(() => {})
-    return true
-  } catch (err) {
-    // 用户主动取消视为已完成，其他失败交给调用方回退
-    return err instanceof Error && err.name === 'AbortError'
-  }
 }

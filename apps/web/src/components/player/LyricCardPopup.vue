@@ -28,28 +28,11 @@
       <div class="card-actions">
         <button
           type="button"
-          class="card-btn"
+          class="card-btn card-btn-primary"
           :class="{ 'is-disabled': !result || loading }"
           @click="onSave"
         >
           保存图片
-        </button>
-        <button
-          type="button"
-          class="card-btn"
-          :class="{ 'is-disabled': !result || loading }"
-          @click="onCopyLink"
-        >
-          复制链接
-        </button>
-        <button
-          v-if="canShare"
-          type="button"
-          class="card-btn card-btn-primary"
-          :class="{ 'is-disabled': !result || loading }"
-          @click="onShare"
-        >
-          图文分享
         </button>
       </div>
       <p class="card-hint">
@@ -62,9 +45,9 @@
 <script setup lang="ts">
 import type { Song } from '@/types/music'
 import type { LyricCardResult } from '@/utils/lyric-card'
-import { buildLyricCard, copyLyricCardLink, saveLyricCard, shareLyricCardImageText } from '@/utils/lyric-card'
+import { buildLyricCard, saveLyricCard } from '@/utils/lyric-card'
 import { getShareLink } from '@/utils/share'
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { showToast } from 'vant'
 
 const props = defineProps<{
@@ -80,13 +63,8 @@ const emit = defineEmits<{
 
 const loading = ref(false)
 const result = ref<LyricCardResult | null>(null)
-/** 歌曲分享链接：二维码、复制链接、图文分享复用同一个，避免重复生成 token */
+/** 歌曲分享链接：二维码复用同一个，避免重复生成 token */
 const shareUrl = ref('')
-/** 系统分享只在支持的设备上展示「图文分享」按钮 */
-const canShare = computed(() => {
-  const nav = navigator as Navigator & { share?: unknown }
-  return typeof nav.share === 'function'
-})
 
 /** 每次打开都按当前歌曲与进度重新生成，关闭后清空避免展示上一首的旧图 */
 watch(() => props.visible, async (visible) => {
@@ -117,20 +95,6 @@ watch(() => props.visible, async (visible) => {
 
 function onSave() {
   if (result.value)
-    saveLyricCard(result.value)
-}
-
-function onCopyLink() {
-  if (props.song)
-    copyLyricCardLink(props.song, shareUrl.value || undefined)
-}
-
-/** 图文分享失败（浏览器不支持或用户拒绝）时退回保存图片，保证有结果 */
-async function onShare() {
-  if (!result.value || !props.song)
-    return
-  const shared = await shareLyricCardImageText(result.value, props.song, shareUrl.value || undefined)
-  if (!shared)
     saveLyricCard(result.value)
 }
 </script>

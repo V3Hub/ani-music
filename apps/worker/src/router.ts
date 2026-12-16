@@ -6,6 +6,7 @@ import { handleAdminUsage } from './admin-usage'
 import { handleBlockUser, handleUnblockUser } from './blacklist'
 import { handleAddComment, handleDeleteComment, handleGetCommentCount, handleGetComments, handleToggleCommentLike } from './comment'
 import { handleAdminClearErrorLogs, handleAdminDeleteErrorLog, handleAdminListErrorLogs, handleAdminUpdateErrorLogStatus, handleReportErrorLog } from './error-log'
+import { handleImageProxy } from './image-proxy'
 import { handleAddPlayDuration, handleAddRecentPlay, handleGetDailyRecommend, handleGetHotList, handleGetListenReport, handleGetRankList, handleGetRecentPlay, handleGetSimilarSongs, handleGetYearReport, handleRemoveRecentPlay } from './hot'
 import { handleDeleteNotification, handleListNotifications, handleMarkNotificationsRead, handleNotificationUnreadCount } from './notification'
 import { handleAddFavorite, handleAddPlaylistSong, handleCreatePlaylist, handleDeletePlaylist, handleGetDiscoverPlaylists, handleGetFavorites, handleGetMyPlaylists, handleGetPlaylistDetail, handleGetPlaylistInfo, handleImportNeteasePlaylist, handleRemoveFavorite, handleRemovePlaylistSong, handleSearchPlaylists, handleSortPlaylistSongs, handleSubscribePlaylist, handleUnsubscribePlaylist, handleUpdatePlaylist } from './playlist'
@@ -132,6 +133,8 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/playlist/share': { GET: handleGetPlaylistShareCount, POST: handleReportPlaylistShare },
   '/api/song/theme-color': { GET: handleGetSongThemeColor },
   '/api/song/direct-url': { GET: handleSongDirectUrl },
+  // 图片代理：<img> 无法自定义请求头，必须免 token，仅转发 https 图片
+  '/api/img/proxy': { GET: handleImageProxy },
   '/api/song/meta': { POST: handleUpdateSongMeta },
   '/api/status': { GET: handleServerStatus },
   '/api/health': { GET: handleHealthCheck },
@@ -150,6 +153,8 @@ export const PUBLIC_PATHS = new Set([
   '/api/health',
   // 错误上报：登录失效（401）时也要能记录，token 有则关联用户、无则匿名
   '/api/error-log/report',
+  // 图片代理：浏览器 <img> / canvas 加载无法携带自定义头，只能免 token
+  '/api/img/proxy',
 ])
 
 export function isPublicPath(path: string) {
