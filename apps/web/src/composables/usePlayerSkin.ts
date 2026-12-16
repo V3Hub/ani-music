@@ -1,8 +1,8 @@
 /**
  * 播放页皮肤 —— 纯前端氛围层
  *
- * 只改变播放页背景的氛围光晕，不参与封面取色，
- * 因此不会影响文字对比度与弹层配色。偏好存 localStorage，跨会话保留。
+ * 会员皮肤固定「底色 + 高亮主色」，不参与封面取色（由 theme-color 的皮肤覆盖生效），
+ * 因此不会叠加半透明氛围层，也就不会干扰封面与滑动动画。偏好存 localStorage，跨会话保留。
  */
 import { ref } from 'vue'
 
@@ -11,22 +11,20 @@ export interface PlayerSkin {
   name: string
   /** 是否会员专属 */
   vip: boolean
-  /** 氛围层背景（纯色，铺满整屏），空串表示不加氛围层 */
-  ambient: string
-  /** 固定页面底色（覆盖封面取色），如黑金皮肤的纯黑底 */
+  /** 固定页面底色（覆盖封面取色），整屏纯色铺满 */
   background?: string
-  /** 固定高亮主色（覆盖封面取色），如黑金皮肤的金色 */
+  /** 固定高亮主色（覆盖封面取色），用于标签、主按钮等强调元素 */
   primary?: string
 }
 
 export const PLAYER_SKINS: PlayerSkin[] = [
-  { id: 'default', name: '跟随封面', vip: false, ambient: '' },
-  // 必须用纯色：渐变带透明边缘，四周会露出底色，看起来铺不满全屏
-  { id: 'aurora', name: '极光', vip: true, ambient: 'rgba(96, 165, 250, 0.5)' },
-  { id: 'sunset', name: '日落', vip: true, ambient: 'rgba(251, 146, 60, 0.45)' },
-  { id: 'forest', name: '深林', vip: true, ambient: 'rgba(52, 211, 153, 0.42)' },
-  // 黑金：纯黑底 + 金色高亮，底色与主色都固定，不跟随封面取色
-  { id: 'noir', name: '黑金', vip: true, ambient: '', background: '#000000', primary: '#d4af37' },
+  { id: 'default', name: '跟随封面', vip: false },
+  // 各皮肤统一「纯色底 + 高亮主色」：底色整屏铺满，不再用氛围渐变层
+  { id: 'aurora', name: '极光', vip: true, background: '#050b18', primary: '#60a5fa' },
+  { id: 'sunset', name: '日落', vip: true, background: '#160905', primary: '#fb923c' },
+  { id: 'forest', name: '深林', vip: true, background: '#03110c', primary: '#34d399' },
+  // 黑金：纯黑底 + 金色高亮
+  { id: 'noir', name: '黑金', vip: true, background: '#000000', primary: '#d4af37' },
 ]
 
 const STORAGE_KEY = 'ani-music:player-skin'

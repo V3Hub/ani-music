@@ -1,7 +1,5 @@
 <template>
   <div class="player-layout" v-on="layoutSwipeHandlers">
-    <!-- 会员皮肤氛围层：舞台之上、前景工具栏之下，不吃点击 -->
-    <div v-if="skin.ambient" class="skin-ambient" :style="{ background: skin.ambient }" />
     <!-- 背景层：PlayerStage 独立一层，absolute 铺满整个屏幕含安全区 -->
     <ListeningModeSidebar
       :current-mode="currentMode"
@@ -1336,16 +1334,6 @@ async function handleShareLink() {
     position: absolute;
     inset: 0;
     z-index: 100;
-  }
-
-  // 会员皮肤氛围层：盖在舞台上方、前景下方，混合模式让封面透出来
-  .skin-ambient {
-    position: absolute;
-    inset: 0;
-    z-index: 150;
-    pointer-events: none;
-    opacity: 0.55;
-    mix-blend-mode: screen;
   }
 
   // 前景层：工具栏 / 底栏 / panel 浮在 PlayerStage 之上

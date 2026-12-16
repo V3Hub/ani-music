@@ -13,7 +13,9 @@
       <SwiperSlide v-for="{ key, song } in slots" :key="key">
         <div class="slide-content">
           <div class="cover-box">
-            <van-image width="100%" height="100%" :src="song.pic ?? ''" fit="cover" />
+            <!-- 原生 img：切歌只换 src，浏览器会保留旧画面直到新图解码完成；
+                 用 van-image 会先切到 loading 占位，表现为切歌时封面闪一下 -->
+            <img class="cover-img" :src="song.pic ?? ''" alt="" draggable="false">
           </div>
 
           <div
@@ -251,6 +253,15 @@ function onSliderDragEnd() {
     overflow: hidden;
     box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
     margin-bottom: 4px;
+
+    .cover-img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      // 封面未加载完时露出主题底色，避免白闪
+      background-color: var(--theme-background, #0a0b16);
+    }
   }
 
   .lyric-scroll {

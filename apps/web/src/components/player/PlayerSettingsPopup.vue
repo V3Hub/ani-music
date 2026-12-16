@@ -258,7 +258,7 @@
             :class="{ 'is-active': opt.id === skin.id }"
             @click="onPickSkin(opt)"
           >
-            <span class="skin-dot" :style="(opt.ambient || opt.primary) ? { background: opt.ambient || opt.primary } : undefined" />
+            <span class="skin-dot" :style="skinDotStyle(opt)" />
             <span class="skin-name">{{ opt.name }}</span>
             <span v-if="opt.vip" class="skin-vip">VIP</span>
           </button>
@@ -337,6 +337,13 @@ function onPickSkin(opt: PlayerSkin) {
   }
   setSkin(opt.id)
   skinVisible.value = false
+}
+
+/** 皮肤色点：固定配色的皮肤画「底色 + 主色内描边」，黑金即黑底金边 */
+function skinDotStyle(opt: PlayerSkin) {
+  if (opt.background && opt.primary)
+    return { background: opt.background, boxShadow: `inset 0 0 0 2px ${opt.primary}` }
+  return opt.primary ? { background: opt.primary } : undefined
 }
 
 /** 设备平台：手机端才提供轻量版 App 入口 */
