@@ -47,12 +47,30 @@ export function invalidateSourceCache() {
   enabledCache = null
 }
 
+/**
+ * enabled → 状态语义：
+ *  - 1 启用
+ *  - 0 管理员手动禁用（不参与自动恢复）
+ *  - 2 自动禁用（播放失败熔断 / 探测失败，恢复后自动启用）
+ */
+function sourceStatus(enabled: number): 'enabled' | 'admin_disabled' | 'auto_disabled' {
+  if (enabled === 0)
+    return 'admin_disabled'
+  if (enabled === 2)
+    return 'auto_disabled'
+  return 'enabled'
+}
+
 /** 前台：全部播放源 GET /api/song/sources（含禁用的，前端置灰不可选） */
 export async function handleGetSongSources(_request, env) {
   const { results } = await env.DB.prepare(
     'SELECT source, name, enabled, sort FROM song_sources ORDER BY sort ASC, source ASC',
   ).all()
-  return jsonResp({ code: 200, data: results || [] })
+  const data = (results || []).map(row => ({
+    ...row,
+    status: sourceStatus(Number(row.enabled)),
+  }))
+  return jsonResp({ code: 200, data })
 }
 
 /** 管理员：全部播放源 GET /api/admin/song-sources */
@@ -63,7 +81,11 @@ export async function handleAdminListSongSources(request, env) {
   const { results } = await env.DB.prepare(
     'SELECT source, name, enabled, sort FROM song_sources ORDER BY sort ASC, source ASC',
   ).all()
-  return jsonResp({ code: 200, data: results || [] })
+  const data = (results || []).map(row => ({
+    ...row,
+    status: sourceStatus(Number(row.enabled)),
+  }))
+  return jsonResp({ code: 200, data })
 }
 
 /** 管理员：启用 / 禁用播放源 POST /api/admin/song-source/toggle body: { source, enabled } */

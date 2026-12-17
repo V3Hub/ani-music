@@ -40,6 +40,7 @@ export function loadPlaybackSources(force = false) {
         label: obfuscateSourceLabel(item.source),
         value: item.source,
         disabled: item.enabled !== 1,
+        status: item.status,
       }))
       remoteSources.value = options
       // 当前选中音源被禁用或已不存在时，自动切到第一个可用音源

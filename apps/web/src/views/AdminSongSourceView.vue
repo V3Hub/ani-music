@@ -26,6 +26,7 @@
           <span class="source-name">{{ item.name }}</span>
           <span class="source-key">{{ item.source }}</span>
           <span v-if="item.enabled === 2" class="source-auto-tip">自动禁用（恢复后自动启用）</span>
+          <span v-else-if="item.enabled === 0" class="source-admin-tip">管理员禁用（不自动恢复）</span>
         </div>
         <van-switch
           :model-value="item.enabled === 1"
@@ -70,6 +71,7 @@ async function onToggle(item: AdminSongSourceItem, value: boolean) {
   try {
     await toggleSongSource(item.source, value)
     item.enabled = value ? 1 : 0
+    item.status = value ? 'enabled' : 'admin_disabled'
     showToast(value ? `已启用「${item.name}」` : `已禁用「${item.name}」`)
   } catch {
     // request 层统一 Toast
@@ -195,6 +197,12 @@ loadList()
     margin-top: 2px;
     font-size: 11px;
     color: #fbbf24;
+  }
+
+  .source-admin-tip {
+    margin-top: 2px;
+    font-size: 11px;
+    color: #f87171;
   }
 }
 </style>

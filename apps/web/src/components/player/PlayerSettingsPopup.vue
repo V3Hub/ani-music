@@ -185,7 +185,7 @@
             @click="onPickSource(opt.value)"
           >
             {{ opt.label }}
-            <span v-if="opt.disabled" class="source-badge">不可用</span>
+            <span v-if="opt.disabled" class="source-badge">{{ opt.status === 'auto_disabled' ? '自动禁用' : '管理员禁用' }}</span>
           </button>
         </div>
         <div class="source-sheet-hint">切换播放源后，搜索将使用该音源</div>

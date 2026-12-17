@@ -12,6 +12,8 @@ export interface PlaybackSourceOption {
   icon?: string
   /** 已禁用（自动熔断或管理员关闭）：置灰、不可选择 */
   disabled?: boolean
+  /** 禁用原因：admin_disabled 管理员禁用（不自动恢复）/ auto_disabled 自动禁用（可自动恢复） */
+  status?: 'enabled' | 'admin_disabled' | 'auto_disabled'
 }
 
 /** 播放源标识 —— 字符串，后端动态下发 */

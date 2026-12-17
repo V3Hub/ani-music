@@ -3,11 +3,16 @@
  */
 import { request } from '@/utils/request'
 
+/** 播放源状态：enabled 启用 / admin_disabled 管理员禁用（不自动恢复）/ auto_disabled 自动禁用（可自动恢复） */
+export type SongSourceStatus = 'enabled' | 'admin_disabled' | 'auto_disabled'
+
 export interface SongSourceOption {
   source: string
   name: string
   /** 1 启用，0 管理员手动禁用，2 自动禁用；非 1 时前台置灰不可选 */
   enabled: number
+  /** 后端下发的状态语义，供前台区分「管理员禁用」与「自动禁用」 */
+  status: SongSourceStatus
 }
 
 export interface AdminSongSourceItem extends SongSourceOption {
