@@ -166,14 +166,14 @@ async function renderCard(song: Song, currentTime: number, qrDataUrl = ''): Prom
   const cover = song.pic ? await loadImage(toProxyUrl(song.pic)) : null
   if (cover) {
     ctx.save()
-    ctx.globalAlpha = 0.22
+    ctx.globalAlpha = 0.4
     drawCover(ctx, cover, 0, 0, CARD_WIDTH, CARD_HEIGHT)
     ctx.restore()
   }
   const veil = ctx.createLinearGradient(0, 0, 0, CARD_HEIGHT)
-  veil.addColorStop(0, 'rgba(0, 0, 0, 0.18)')
-  veil.addColorStop(0.5, 'rgba(0, 0, 0, 0.58)')
-  veil.addColorStop(1, 'rgba(0, 0, 0, 0.8)')
+  veil.addColorStop(0, 'rgba(0, 0, 0, 0.1)')
+  veil.addColorStop(0.5, 'rgba(0, 0, 0, 0.38)')
+  veil.addColorStop(1, 'rgba(0, 0, 0, 0.6)')
   ctx.fillStyle = veil
   ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT)
 
@@ -356,7 +356,17 @@ export async function shareLyricCardImage(result: LyricCardResult, song: Song): 
 function canDirectDownload() {
   if (!('download' in document.createElement('a')))
     return false
+  // iOS Safari（含 iPadOS 13+ 伪装成 Macintosh 的 iPad）不支持 a[download]，点保存无反应
+  if (isIOS())
+    return false
   return !/MicroMessenger|QQ\/|Weibo|AlipayClient|DingTalk|UCBrowser|Quark|baiduboxapp/i.test(navigator.userAgent)
+}
+
+/** 是否为 iOS 设备（iPhone / iPod / iPad，含 iPadOS 13+ 伪装成 Mac 的 UA） */
+function isIOS(): boolean {
+  const ua = navigator.userAgent
+  return /iPad|iPhone|iPod/i.test(ua)
+    || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)
 }
 
 /** 保存到本地：用 dataURL 直接触发下载，不依赖 blob URL 生命周期 */
