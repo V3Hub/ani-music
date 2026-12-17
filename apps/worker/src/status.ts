@@ -46,8 +46,8 @@ interface StatusPayload {
   region: string
   colo: string
   services: Array<{ key: string, name: string, ok: boolean, ms: number }>
-  /** 播放源只下发标识与探测结果，真实平台名称不在前台暴露 */
-  sources: Array<{ source: string, ok: boolean, ms: number, code: number, error: string }>
+  /** 播放源只下发标识与探测结果，真实平台名称不在前台暴露；enabled 用于区分禁用状态 */
+  sources: Array<{ source: string, enabled: number, ok: boolean, ms: number, code: number, error: string }>
   cached: boolean
 }
 
@@ -138,9 +138,10 @@ async function syncSourceEnabled(
 }
 
 async function buildStatus(request: Request, env: any): Promise<StatusPayload> {
-  // 自动禁用的源也要探测，才能在其恢复后自动重新启用；管理员手动禁用（0）不参与
+  // 全部播放源都探测：启用（1）用于整体状态，自动禁用（2）恢复后可自动启用，
+  // 管理员手动禁用（0）仅展示连通性，不参与整体状态与自动恢复
   const { results } = await env.DB.prepare(
-    'SELECT source, enabled FROM song_sources WHERE enabled IN (1, 2) ORDER BY sort ASC, source ASC',
+    'SELECT source, enabled FROM song_sources ORDER BY sort ASC, source ASC',
   ).all()
   const sources = (results || []).map((row: any) => ({
     source: String(row.source || ''),
@@ -158,6 +159,7 @@ async function buildStatus(request: Request, env: any): Promise<StatusPayload> {
     const result = probes[index]
     return {
       source: item.source,
+      enabled: item.enabled,
       ok: result?.ok ?? false,
       ms: result?.ms ?? 0,
       code: result?.code ?? 0,
@@ -165,11 +167,13 @@ async function buildStatus(request: Request, env: any): Promise<StatusPayload> {
     }
   })
 
-  const okSources = sourceRows.filter(item => item.ok).length
+  // 管理员手动禁用（0）不参与整体状态判定
+  const activeRows = sourceRows.filter(item => item.enabled !== 0)
+  const okSources = activeRows.filter(item => item.ok).length
   let status: StatusPayload['status'] = 'ok'
-  if (!db.ok || (sourceRows.length > 0 && okSources === 0))
+  if (!db.ok || (activeRows.length > 0 && okSources === 0))
     status = 'down'
-  else if (okSources < sourceRows.length)
+  else if (okSources < activeRows.length)
     status = 'degraded'
 
   const cf = (request as any).cf || {}

@@ -44,18 +44,22 @@
       <section class="status-card">
         <h2 class="card-title">
           播放源
-          <span class="card-sub">{{ okSourceCount }}/{{ data?.sources?.length || 0 }} 可用</span>
+          <span class="card-sub">{{ okSourceCount }}/{{ activeSourceCount }} 可用</span>
         </h2>
         <ul class="row-list">
           <li v-for="item in data?.sources || []" :key="item.source" class="status-row">
-            <span class="row-name">{{ obfuscateSourceLabel(item.source) }}</span>
+            <span class="row-name">
+              {{ obfuscateSourceLabel(item.source) }}
+              <span v-if="item.enabled === 0" class="source-disabled-tag">已禁用</span>
+              <span v-else-if="item.enabled === 2" class="source-disabled-tag">自动禁用</span>
+            </span>
             <span class="row-state" :class="stateOf(item.ok, item.ms)">
               {{ item.ok ? stateText(true, item.ms) : (item.error || '异常') }}
             </span>
             <span class="row-ms">{{ item.ok ? `${item.ms} ms` : '-' }}</span>
           </li>
           <li v-if="!data?.sources?.length" class="empty-tip">
-            暂无启用的播放源
+            暂无播放源
           </li>
         </ul>
       </section>
@@ -95,7 +99,10 @@ const overallText = computed(() => {
   return { ok: '服务运行正常', degraded: '部分播放源异常', down: '服务异常' }[data.value.status]
 })
 
-const okSourceCount = computed(() => (data.value?.sources || []).filter(item => item.ok).length)
+/** 启用中的播放源（管理员手动禁用 0 不参与可用性统计） */
+const activeSources = computed(() => (data.value?.sources || []).filter(item => item.enabled !== 0))
+const activeSourceCount = computed(() => activeSources.value.length)
+const okSourceCount = computed(() => activeSources.value.filter(item => item.ok).length)
 
 /** 本站接口响应时间：用最轻量健康检查接口单独探测（不查库、不请求上游） */
 const apiMs = ref(0)
@@ -321,6 +328,15 @@ onBeforeUnmount(() => {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+
+  .source-disabled-tag {
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 10px;
+    color: #a5b4fc;
+    background: rgba(129, 140, 248, 0.16);
   }
 
   .row-state {
