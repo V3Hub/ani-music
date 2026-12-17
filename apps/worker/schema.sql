@@ -104,7 +104,7 @@ CREATE TABLE IF NOT EXISTS song_source_fail (id INTEGER PRIMARY KEY AUTOINCREMEN
 CREATE TABLE IF NOT EXISTS "song_sources" (
   source TEXT PRIMARY KEY CHECK (source <> ''),
   name TEXT NOT NULL,
-  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1, 2)),
   sort INTEGER NOT NULL DEFAULT 0,
   create_time DATETIME DEFAULT CURRENT_TIMESTAMP
 );
@@ -390,6 +390,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS uniq_users_email ON users(email) WHERE email I
 CREATE UNIQUE INDEX IF NOT EXISTS uniq_users_phone ON users(phone) WHERE phone IS NOT NULL AND phone <> '';
 
 -- ============ 变更记录 ============
+-- 2026-12-17
+--   fix-song-sources-enabled
+--     * song_sources.enabled 约束从 (0, 1) 放开为 (0, 1, 2)，支持自动禁用状态
+--
 -- 2026-12-15
 --   unify-user-id / fix-remaining-tables / tighten-constraints
 --     * 评论、心愿、通知等 user_id 统一为 INTEGER，状态字段补 CHECK
