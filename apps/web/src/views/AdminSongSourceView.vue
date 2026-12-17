@@ -40,8 +40,8 @@
 </template>
 
 <script setup lang="ts">
-import type { AdminSongSourceItem } from '@/api/song-source'
-import { getAdminSongSources, toggleSongSource } from '@/api/song-source'
+import type { SongSourceOption } from '@/api/song-source'
+import { getSongSources, toggleSongSource } from '@/api/song-source'
 import { LOGIN_RETURN_OWNER_KEY } from '@/constants/auth'
 import { showToast } from 'vant'
 import { useRouter } from 'vue-router'
@@ -50,14 +50,14 @@ import { ref } from 'vue'
 const router = useRouter()
 
 const loading = ref(false)
-const list = ref<AdminSongSourceItem[]>([])
+const list = ref<SongSourceOption[]>([])
 /** 正在切换的音源标识，避免同一行重复点击 */
 const busySource = ref('')
 
 async function loadList() {
   loading.value = true
   try {
-    list.value = await getAdminSongSources()
+    list.value = await getSongSources()
   } catch {
     // request 层统一 Toast
   } finally {
@@ -65,7 +65,7 @@ async function loadList() {
   }
 }
 
-async function onToggle(item: AdminSongSourceItem, value: boolean) {
+async function onToggle(item: SongSourceOption, value: boolean) {
   if (busySource.value) return
   busySource.value = item.source
   try {
