@@ -35,3 +35,8 @@ export interface ServerStatus {
 export async function getServerStatus(): Promise<ServerStatus> {
   return request.get<ServerStatus>('/api/status')
 }
+
+/** 最轻量健康检查：不查库、不请求上游，专用于「本站接口」测速 */
+export function checkApiHealth() {
+  return request.get<{ status: string, time: string }>('/api/health')
+}

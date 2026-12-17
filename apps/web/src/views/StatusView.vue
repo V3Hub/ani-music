@@ -70,7 +70,7 @@
 
 <script setup lang="ts">
 import type { ServerStatus } from '@/api/status'
-import { getServerStatus } from '@/api/status'
+import { checkApiHealth, getServerStatus } from '@/api/status'
 import { LOGIN_RETURN_OWNER_KEY } from '@/constants/auth'
 import { obfuscateSourceLabel } from '@/constants/player-ui'
 import { loadPlaybackSources } from '@/composables/player/usePlaybackSource'
@@ -97,7 +97,7 @@ const overallText = computed(() => {
 
 const okSourceCount = computed(() => (data.value?.sources || []).filter(item => item.ok).length)
 
-/** 本站接口响应时间：浏览器侧测得的完整往返耗时（含网络与后端探测） */
+/** 本站接口响应时间：用最轻量健康检查接口单独探测（不查库、不请求上游） */
 const apiMs = ref(0)
 
 /** 服务组件列表：本站接口 + 后端下发的数据库 / 缓存 */
@@ -131,10 +131,13 @@ async function load() {
   if (loading.value)
     return
   loading.value = true
-  const startedAt = performance.now()
   try {
+    // 「本站接口」用最轻量健康检查接口单独探测，避免被 /api/status 的上下游探测耗时干扰
+    const probeStartedAt = performance.now()
+    await checkApiHealth().catch(() => null)
+    apiMs.value = Math.round(performance.now() - probeStartedAt)
+
     data.value = await getServerStatus()
-    apiMs.value = Math.round(performance.now() - startedAt)
     loadError.value = ''
     updatedAt.value = new Date().toLocaleTimeString('zh-CN', { hour12: false })
   } catch {
