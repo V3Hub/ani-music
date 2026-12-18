@@ -1,4 +1,5 @@
 import { getRequestUserId } from './auth'
+import { b2PutText } from './b2'
 import { jsonResp } from './http'
 import { decodeId, encodeId, ID_KIND } from './id'
 import { invalidateSongLyric, invalidateSongMeta } from './song'
@@ -134,10 +135,11 @@ export async function handleUpdateSongMeta(request, env) {
       updated = true
     }
     if (lyric && !String(song.lyric || '').trim()) {
+      const lyricKey = await b2PutText(env, 'lyric', lyric, '.lrc')
       await DB.prepare(
         `INSERT INTO song_lyric (song_id, lyric) VALUES (?, ?)
          ON CONFLICT(song_id) DO UPDATE SET lyric = excluded.lyric, updated_at = DATETIME('now')`,
-      ).bind(id, lyric).run()
+      ).bind(id, lyricKey || lyric).run()
       invalidateSongLyric(id)
       updated = true
     }

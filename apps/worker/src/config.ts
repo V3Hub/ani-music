@@ -17,6 +17,12 @@ export interface Env {
   CF_API_TOKEN?: string
   D1_DATABASE_ID?: string
   KV_NAMESPACE_ID?: string
+  /** Backblaze B2 对象存储（S3 兼容）：keyId / appKey 走 wrangler secret，其余放 [vars] */
+  B2_KEY_ID?: string
+  B2_APP_KEY?: string
+  B2_BUCKET?: string
+  B2_ENDPOINT?: string
+  B2_MAX_BYTES?: string
 }
 
 /** 统一响应头（CORS + JSON） */

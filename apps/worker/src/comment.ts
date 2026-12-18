@@ -1,4 +1,5 @@
 import { requireActiveUser, requireAdmin } from './auth'
+import { toFileUrl } from './b2'
 import { hasBlocked } from './blacklist'
 import { jsonResp } from './http'
 import { decodeId, encodeId, ID_KIND } from './id'
@@ -27,7 +28,7 @@ export function mapCommentRow(row, liked, currentUserId) {
     songId: encodeId(ID_KIND.song, row.song_id),
     userId: encodeId(ID_KIND.user, row.user_id),
     nickname: row.nickname || '',
-    avatar: row.avatar || '',
+    avatar: toFileUrl(row.avatar),
     vipLevel: Number(row.vip_level) || 0,
     content: row.content,
     parentId: row.parent_id ? encodeId(ID_KIND.comment, row.parent_id) : '',

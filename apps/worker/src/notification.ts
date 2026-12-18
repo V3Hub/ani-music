@@ -1,4 +1,5 @@
 import { requireActiveUser } from './auth'
+import { toFileUrl } from './b2'
 import { toEpochMs } from './comment'
 import { jsonResp } from './http'
 import { decodeId, encodeId, ID_KIND } from './id'
@@ -30,7 +31,7 @@ export function mapNotificationRow(row) {
     type: row.type,
     senderId: row.sender_id ? encodeId(ID_KIND.user, row.sender_id) : '',
     senderName: row.sender_nickname || row.sender_name || '',
-    senderAvatar: row.sender_avatar || '',
+    senderAvatar: toFileUrl(row.sender_avatar),
     content: row.content || '',
     targetId: target ? encodeId(target, row.target_id) : '',
     targetTitle: row.target_title || '',

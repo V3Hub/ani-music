@@ -1,0 +1,15 @@
+# 统一换行符为 LF
+* text=auto eol=lf
+
+# 二进制文件不转换换行符
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary
+*.pdf binary

@@ -1,5 +1,6 @@
 import type { Env } from './config'
 import { applyEnvOverrides, headers } from './config'
+import { b2Delete, isValidObjectKey } from './b2'
 import {
   findIpBan,
   getClientIp,
@@ -164,10 +165,6 @@ export default {
           OR create_time < DATETIME('now', '-90 day')`,
       // 搜索词：只被搜过一次且 90 天没有再出现的长尾
       `DELETE FROM search_log WHERE count <= 1 AND last_time < DATETIME('now', '-90 day')`,
-      // 已审批的付款截图保留 90 天后清空，缩小行体
-      `UPDATE registration_request SET payment_screenshot = NULL
-       WHERE status <> 'pending' AND payment_screenshot IS NOT NULL
-         AND create_time < DATETIME('now', '-90 day')`,
       // 收藏 / 播放合并表：既没收藏又不在最近播放里、且 90 天没动静的行清掉，
       // 否则每听一首新歌就会永久多一行
       `DELETE FROM user_song_state
@@ -181,6 +178,28 @@ export default {
         // 表未建或列未加时跳过，不影响其他清理
         console.warn('【定时清理跳过】', err.message)
       }
+    }
+
+    // 已审批的付款截图保留 90 天后删除 B2 对象并清空键，避免对象存储与 D1 双重增长
+    try {
+      const { results: oldShots } = await DB.prepare(
+        `SELECT id, payment_screenshot FROM registration_request
+         WHERE status <> 'pending' AND payment_screenshot IS NOT NULL
+           AND create_time < DATETIME('now', '-90 day')
+         LIMIT 500`,
+      ).all()
+      for (const row of (oldShots || [])) {
+        const key = String(row.payment_screenshot || '')
+        if (key && isValidObjectKey(key)) {
+          const del = await b2Delete(env, key)
+          if (!del.ok && del.status !== 404)
+            console.warn('【定时清理】截图删除失败', key, del.status)
+        }
+        await DB.prepare('UPDATE registration_request SET payment_screenshot = NULL WHERE id = ?')
+          .bind(row.id).run()
+      }
+    } catch (err) {
+      console.warn('【定时清理截图跳过】', err.message)
     }
   },
 }

@@ -1,4 +1,5 @@
 import { requireActiveUser, requireAdmin } from './auth'
+import { toFileUrl } from './b2'
 import { getVipTier, MAX_PLAYLIST_COUNT } from './config'
 import { getUserVipLevel, mapSongRow } from './db'
 import { jsonResp } from './http'
@@ -7,7 +8,7 @@ import { getEnabledSourceKeys } from './source'
 
 /** 歌单行统一编码：主键与作者 id 不对外暴露明文 */
 function encodePlaylistRow(row) {
-  return { ...row, id: encodeId(ID_KIND.playlist, row.id), user_id: encodeId(ID_KIND.user, row.user_id) }
+  return { ...row, id: encodeId(ID_KIND.playlist, row.id), user_id: encodeId(ID_KIND.user, row.user_id), avatar: toFileUrl(row.avatar) }
 }
 
 export async function handleGetFavorites(request, env) {

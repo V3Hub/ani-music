@@ -1,9 +1,19 @@
 import { isBanActive, requireAdmin } from './auth'
+import { b2Delete, isValidObjectKey, toFileUrl } from './b2'
 import { APP_CONFIG } from './config'
 import { deleteUserCascade } from './db'
 import { jsonResp } from './http'
 import { decodeId, encodeId, ID_KIND } from './id'
 import { hashPassword } from './security'
+
+/** 审批处理完成后删除 B2 中的付款截图对象（旧数据为 base64 时跳过） */
+async function cleanupPaymentScreenshot(env, key) {
+  if (!key || !isValidObjectKey(key))
+    return
+  const res = await b2Delete(env, key)
+  if (!res.ok && res.status !== 404)
+    console.warn('[b2] 截图删除失败', key, res.status)
+}
 
 export async function handleAdminListUsers(request, env) {
   const adminId = await requireAdmin(request, env)
@@ -70,7 +80,7 @@ export async function handleAdminListUsers(request, env) {
     id: encodeId(ID_KIND.user, row.id),
     username: row.username || '',
     nickname: row.nickname || '',
-    avatar_url: row.avatar_url || '',
+    avatar_url: toFileUrl(row.avatar_url),
     is_admin: !!row.is_admin,
     vip_level: Number(row.vip_level) || 0,
     status: row.status || 'active',
@@ -294,6 +304,12 @@ export async function handleAdminListRegistrations(request, env) {
       ...row,
       id: encodeId(ID_KIND.registration, row.id),
       user_id: encodeId(ID_KIND.user, row.user_id),
+      // 新数据为 B2 对象键，转成经 Worker 中转的代理地址；旧 base64 数据原样返回
+      payment_screenshot: row.payment_screenshot
+        ? (isValidObjectKey(row.payment_screenshot)
+            ? `/api/file?key=${encodeURIComponent(row.payment_screenshot)}`
+            : row.payment_screenshot)
+        : null
     })),
   })
 }
@@ -328,6 +344,8 @@ export async function handleAdminReviewRegistration(request, env) {
            payment_screenshot = NULL
        WHERE id = ?`,
     ).bind(rejectReason || '未通过审核', id).run()
+    // 删除 B2 中的付款截图对象，避免占用存储
+    await cleanupPaymentScreenshot(env, req.payment_screenshot)
     return jsonResp({ code: 200, msg: '已拒绝该申请' })
   }
 
@@ -377,6 +395,8 @@ export async function handleAdminReviewRegistration(request, env) {
     `UPDATE registration_request
      SET status = 'approved', review_time = DATETIME('now'), payment_screenshot = NULL WHERE id = ?`,
   ).bind(id).run()
+  // 删除 B2 中的付款截图对象，避免占用存储
+  await cleanupPaymentScreenshot(env, req.payment_screenshot)
   return jsonResp({ code: 200, msg: '已通过，账号已生效（永久 VIP）' })
 }
 

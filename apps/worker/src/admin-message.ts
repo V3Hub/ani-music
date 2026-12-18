@@ -1,4 +1,5 @@
 import { requireActiveUser, requireAdmin } from './auth'
+import { toFileUrl } from './b2'
 import { jsonResp } from './http'
 import { decodeId, encodeId, ID_KIND } from './id'
 import { pushNotification } from './notify'
@@ -155,7 +156,7 @@ export async function handleAdminInboxList(request, env) {
       reply_count: Number(reply?.cnt) || 0,
       last_reply_time: reply?.last_reply_time || '',
       nickname: userMap.get(uid)?.nickname || '',
-      avatar_url: userMap.get(uid)?.avatar_url || '',
+      avatar_url: toFileUrl(userMap.get(uid)?.avatar_url),
       username: userMap.get(uid)?.username || '',
     }
   })
@@ -209,7 +210,7 @@ export async function handleAdminMessageDetail(request, env) {
         content: message.content,
         create_time: message.create_time,
         nickname: user?.nickname || '',
-        avatar_url: user?.avatar_url || '',
+        avatar_url: toFileUrl(user?.avatar_url),
         username: user?.username || '',
       },
       replies: (replies || []).map(mapDirectMessageRow),

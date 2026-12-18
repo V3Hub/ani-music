@@ -1,4 +1,5 @@
 import { requireActiveUser } from './auth'
+import { b2GetText, b2PutText, isValidObjectKey } from './b2'
 import { mapSongRow, normalizeGenre } from './db'
 import { jsonResp } from './http'
 import { decodeId, ID_KIND } from './id'
@@ -185,12 +186,13 @@ export async function handleUpsertSong(request, env) {
     .run()
 
   const songId = Number(insertResult.meta.last_row_id)
-  // 歌词单独存表：歌曲列表 / 详情查询不再带大字段
+  // 歌词单独存表：上传 B2 只存对象键，避免大字段占库
   if (fetchLrc) {
+    const lyricKey = await b2PutText(env, 'lyric', fetchLrc, '.lrc')
     await DB.prepare(
       `INSERT INTO song_lyric (song_id, lyric) VALUES (?, ?)
        ON CONFLICT(song_id) DO UPDATE SET lyric = excluded.lyric, updated_at = DATETIME('now')`,
-    ).bind(songId, fetchLrc).run()
+    ).bind(songId, lyricKey || fetchLrc).run()
   }
   const inserted = {
     id: songId,
@@ -281,7 +283,12 @@ export async function handleGetSongLyric(request, env) {
   ).bind(id).first()
   if (!row)
     return jsonResp({ code: 404, msg: '歌曲不存在' }, 404)
-  const lyric = row.lyric || ''
+  let lyric = row.lyric || ''
+  if (isValidObjectKey(lyric)) {
+    const text = await b2GetText(env, lyric, SONG_LYRIC_TTL / 1000)
+    if (text != null)
+      lyric = text
+  }
   if (songLyricCache.size >= SONG_LYRIC_MAX)
     songLyricCache.clear()
   songLyricCache.set(id, { lyric, expireAt: Date.now() + SONG_LYRIC_TTL })

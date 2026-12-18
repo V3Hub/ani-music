@@ -7,6 +7,7 @@ import { handleBlockUser, handleUnblockUser } from './blacklist'
 import { handleAddComment, handleDeleteComment, handleGetCommentCount, handleGetComments, handleToggleCommentLike } from './comment'
 import { handleAdminClearErrorLogs, handleAdminDeleteErrorLog, handleAdminListErrorLogs, handleAdminUpdateErrorLogStatus, handleReportErrorLog } from './error-log'
 import { handleImageProxy } from './image-proxy'
+import { handleFileDelete, handleFileDownload, handleFileUpload } from './file'
 import { handleAddPlayDuration, handleAddRecentPlay, handleGetDailyRecommend, handleGetHotList, handleGetListenReport, handleGetRankList, handleGetRecentPlay, handleGetSimilarSongs, handleGetYearReport, handleRemoveRecentPlay } from './hot'
 import { handleDeleteNotification, handleListNotifications, handleMarkNotificationsRead, handleNotificationUnreadCount } from './notification'
 import { handleAddFavorite, handleAddPlaylistSong, handleCreatePlaylist, handleDeletePlaylist, handleGetDiscoverPlaylists, handleGetFavorites, handleGetMyPlaylists, handleGetPlaylistDetail, handleGetPlaylistInfo, handleImportNeteasePlaylist, handleRemoveFavorite, handleRemovePlaylistSong, handleSearchPlaylists, handleSortPlaylistSongs, handleSubscribePlaylist, handleUnsubscribePlaylist, handleUpdatePlaylist } from './playlist'
@@ -134,6 +135,10 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/song/direct-url': { GET: handleSongDirectUrl },
   // 图片代理：<img> 无法自定义请求头，必须免 token，仅转发 https 图片
   '/api/img/proxy': { GET: handleImageProxy },
+  // 通用文件服务：上传到 Backblaze B2，下载经 Worker 中转（带 CORS 与边缘缓存）
+  '/api/file/upload': { POST: handleFileUpload },
+  '/api/file/delete': { POST: handleFileDelete },
+  '/api/file': { GET: handleFileDownload },
   '/api/song/meta': { POST: handleUpdateSongMeta },
   '/api/status': { GET: handleServerStatus },
   '/api/health': { GET: handleHealthCheck },
@@ -154,6 +159,8 @@ export const PUBLIC_PATHS = new Set([
   '/api/error-log/report',
   // 图片代理：浏览器 <img> / canvas 加载无法携带自定义头，只能免 token
   '/api/img/proxy',
+  // 文件下载：浏览器 <img> / 下载无法携带自定义头，只能免 token
+  '/api/file',
 ])
 
 export function isPublicPath(path: string) {

@@ -11,6 +11,10 @@ HOT_CACHE_TTL = "300"
 CF_ACCOUNT_ID = "fd6200464e59e8a9ba01ba5198a4404e"
 D1_DATABASE_ID = "b8968ed6-0a25-4b99-b0bc-b033fa13e401"
 KV_NAMESPACE_ID = "82e3cd16981c4858aee7dadb3b52af34"
+# Backblaze B2 对象存储（密钥 B2_KEY_ID / B2_APP_KEY 请用 wrangler secret put 配置）
+B2_BUCKET = "ani-music"
+B2_ENDPOINT = "s3.us-east-005.backblazeb2.com"
+B2_MAX_BYTES = "5242880"
 
 # —— D1 数据库 ——
 [[d1_databases]]

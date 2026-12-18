@@ -1,4 +1,5 @@
 import { requireActiveUser, requireAdmin } from './auth'
+import { toFileUrl } from './b2'
 import { hasBlocked } from './blacklist'
 import { toEpochMs } from './comment'
 import { jsonResp } from './http'
@@ -19,7 +20,7 @@ export async function getUserIdentity(env, userId) {
   const row = await env.DB.prepare('SELECT nickname, avatar_url, vip_level FROM users WHERE id = ?')
     .bind(userId)
     .first()
-  return { nickname: row?.nickname || '', avatar: row?.avatar_url || '', vipLevel: Number(row?.vip_level) || 0 }
+  return { nickname: row?.nickname || '', avatar: toFileUrl(row?.avatar_url), vipLevel: Number(row?.vip_level) || 0 }
 }
 
 /** 心愿行 → 前端结构 */
@@ -28,7 +29,7 @@ export function mapWishRow(row, userId) {
     id: encodeId(ID_KIND.wish, row.id),
     userId: encodeId(ID_KIND.user, row.user_id),
     nickname: row.nickname || '',
-    avatar: row.avatar || '',
+    avatar: toFileUrl(row.avatar),
     vipLevel: Number(row.vip_level) || 0,
     content: row.content,
     likeCount: Number(row.like_count) || 0,
@@ -46,7 +47,7 @@ export function mapWishMessageRow(row, userId) {
     wishId: encodeId(ID_KIND.wish, row.wish_id),
     userId: encodeId(ID_KIND.user, row.user_id),
     nickname: row.nickname || '',
-    avatar: row.avatar || '',
+    avatar: toFileUrl(row.avatar),
     vipLevel: Number(row.vip_level) || 0,
     content: row.content,
     mine: String(row.user_id) === String(userId || ''),

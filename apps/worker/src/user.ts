@@ -1,5 +1,7 @@
 import { formatBanUntil, getClientIp, getDeviceTypeFromRequest, getUserIdFromToken, isBanActive, issueTokens, refreshAccessToken, requireActiveUser } from './auth'
+import { b2Delete, b2Put, buildObjectKey, getMaxFileBytes, isValidObjectKey, toFileUrl } from './b2'
 import { APP_CONFIG } from './config'
+import { parseFileData } from './file'
 import { jsonResp } from './http'
 import { decodeId, encodeId, ID_KIND } from './id'
 import { hashPassword, isLegacyPasswordHash, sha256Hex, verifyPassword } from './security'
@@ -120,13 +122,13 @@ export async function handleRefreshToken(request, env) {
   })
 }
 
-/** users 行 → 前端用户信息（头像以 base64 / data URL 形式原样下发） */
+/** users 行 → 前端用户信息（头像为 B2 对象键时转代理地址，旧 base64 / data URL 原样下发） */
 export function mapUserProfile(row) {
   return {
     id: encodeId(ID_KIND.user, row.id),
     username: row.username || '',
     nickname: row.nickname || '',
-    avatar: row.avatar_url || '',
+    avatar: toFileUrl(row.avatar_url),
     isAdmin: !!row.is_admin,
     /** VIP 等级：0 非会员，1+ 永久 VIP 等级 */
     vipLevel: Number(row.vip_level) || 0,
@@ -213,7 +215,7 @@ export async function handleUserLogin(request, env) {
           id: encodeId(ID_KIND.user, row.id),
           username: row.username || '',
           nickname: row.nickname || '',
-          avatar: row.avatar_url || '',
+          avatar: toFileUrl(row.avatar_url),
           vipLevel: Number(row.vip_level) || 0,
           banned: row.status === 'banned' && isBanActive(row.ban_until),
         })),
@@ -294,7 +296,7 @@ export async function handleUpdateUserProfile(request, env) {
     return jsonResp({ code: 400, msg: '昵称不能为空' })
   if (nickname.length > 20)
     return jsonResp({ code: 400, msg: '昵称最多 20 个字符' })
-  if (avatar && avatar.length > 300 * 1024)
+  if (avatar && !isValidObjectKey(avatar) && avatar.length > 300 * 1024)
     return jsonResp({ code: 400, msg: '头像图片过大，请重新选择' })
   // 身份证号仅用于登录匹配，允许重复，这里只校验格式
   if (idCard && !/^\d{17}[\dX]$/.test(idCard))
@@ -308,14 +310,32 @@ export async function handleUpdateUserProfile(request, env) {
       return jsonResp({ code: 400, msg: '该用户名已被占用' })
   }
 
+  let newAvatar = avatar
+  if (avatar && !isValidObjectKey(avatar)) {
+    try {
+      const { bytes, contentType, ext } = parseFileData(avatar)
+      const key = buildObjectKey('avatar', ext)
+      const up = await b2Put(env, key, bytes, contentType)
+      if (up.ok) {
+        newAvatar = key
+        if (isValidObjectKey(row.avatar_url))
+          await b2Delete(env, row.avatar_url)
+      }
+    } catch (_e) {
+      return jsonResp({ code: 400, msg: '头像格式不正确' }, 400)
+    }
+  } else if (!newAvatar && isValidObjectKey(row.avatar_url)) {
+    await b2Delete(env, row.avatar_url)
+  }
+
   await env.DB.prepare(
     'UPDATE users SET username = ?, nickname = ?, avatar_url = ?, id_card = ? WHERE id = ?',
-  ).bind(username, nickname, avatar, idCard || null, userId).run()
+  ).bind(username, nickname, newAvatar, idCard || null, userId).run()
 
   return jsonResp({
     code: 200,
     msg: '已保存',
-    data: mapUserProfile({ ...row, username, nickname, avatar_url: avatar, id_card: idCard }),
+    data: mapUserProfile({ ...row, username, nickname, avatar_url: newAvatar, id_card: idCard }),
   })
 }
 
@@ -360,7 +380,7 @@ export async function handleGetPublicUserProfile(request, env) {
     data: {
       id: encodeId(ID_KIND.user, row.id),
       nickname: row.nickname || '',
-      avatar: row.avatar_url || '',
+      avatar: toFileUrl(row.avatar_url),
       vipLevel: targetVip,
       isAdmin: !!row.is_admin,
       status: row.status || 'active',
@@ -416,7 +436,7 @@ export async function handleRegister(request, env) {
   const password = String(body.password || '')
   const phone = String(body.phone || '').trim()
   const email = String(body.email || '').trim()
-  const screenshot = String(body.paymentScreenshot || '')
+  const screenshot = String(body.paymentScreenshot || '').trim()
 
   if (!username || !nickname || !password) {
     return jsonResp({ code: 400, msg: '用户名、昵称、密码为必填项' })
@@ -438,10 +458,6 @@ export async function handleRegister(request, env) {
   }
   if (!screenshot) {
     return jsonResp({ code: 400, msg: '请上传付款截图' })
-  }
-  // base64 截图限制约 600KB，避免 D1 单行过大
-  if (screenshot.length > 600 * 1024) {
-    return jsonResp({ code: 400, msg: '截图过大，请压缩后再上传' })
   }
 
   const DB = env.DB
@@ -474,11 +490,31 @@ export async function handleRegister(request, env) {
     return jsonResp({ code: 400, msg: '该用户名已有待审批申请，请耐心等待' })
 
   const hashed = await hashPassword(password)
+
+  // 付款截图上传到 Backblaze B2（对象键按 分类/年/月/随机id.扩展名 组织），D1 只存对象键
+  let screenshotKey = ''
+  try {
+    const { bytes, contentType, ext } = parseFileData(screenshot)
+    const maxBytes = getMaxFileBytes(env)
+    if (bytes.byteLength > maxBytes) {
+      return jsonResp({ code: 413, msg: `截图超过大小限制（${Math.floor(maxBytes / 1024 / 1024)}MB），请压缩后重试` }, 413)
+    }
+    screenshotKey = buildObjectKey('payment', ext)
+    const up = await b2Put(env, screenshotKey, bytes, contentType)
+    if (!up.ok) {
+      console.error('[b2] 截图上传失败', up.status, await up.text().catch(() => ''))
+      return jsonResp({ code: 502, msg: '文件服务器不可用，请稍后重试' }, 502)
+    }
+  } catch (err) {
+    console.error('[b2] 截图解析失败', err)
+    return jsonResp({ code: 400, msg: '付款截图格式不正确' })
+  }
+
   await DB.prepare(
     `INSERT INTO registration_request
        (user_id, username, nickname, password, phone, email, payment_screenshot, status, create_time)
      VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', DATETIME('now'))`,
-  ).bind(submitterId, username, nickname, hashed, phone, email, screenshot).run()
+  ).bind(submitterId, username, nickname, hashed, phone, email, screenshotKey).run()
   return jsonResp({ code: 200, msg: '注册申请已提交，请等待管理员审批' })
 }
 
