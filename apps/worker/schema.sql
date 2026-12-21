@@ -397,6 +397,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS uniq_users_phone ON users(phone) WHERE phone I
 --     * 删除 users.token 兼容列及其索引 idx_users_token（新会话已迁移至 user_sessions）
 --   lyric-by-artist-title
 --     * song_lyric 由 song_id 1:1 改为 (artist, title) 唯一，同名同歌手跨播放源共享一份歌词
+--   trim-artist-title
+--     * songs / song_lyric 的 artist、title 统一 trim，修复历史数据前后空格导致歌词匹配失败
 --
 -- 2026-12-17
 --   fix-song-sources-enabled

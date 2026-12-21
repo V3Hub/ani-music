@@ -3,8 +3,8 @@ import { b2GetText, b2PutText, isValidObjectKey } from './b2'
 import { mapSongRow, normalizeGenre } from './db'
 import { jsonResp } from './http'
 import { decodeId, ID_KIND } from './id'
-import { getSourceName, isSourceEnabled } from './source'
-import { buildNeteaseSongFallbackUrl, buildSongApiUrl } from './upstream'
+import { isSourceEnabled } from './source'
+import { buildNeteaseSongFallbackUrl, buildSongApiUrl, fetchUpstreamLyric } from './upstream'
 
 /** 歌曲元信息缓存：Worker 实例级，按 songId 存，TTL 10 分钟（歌曲入库后元信息几乎不变） */
 const SONG_META_TTL = 10 * 60 * 1000
@@ -264,7 +264,6 @@ export async function handleGetSongDetail(request, env) {
   const data = mapSongRow(results, { withFavorite: true, unavailable })
   // 详情页额外展示的元信息：播放源、曲风、发行时间、入库时间
   data.source = meta.source || ''
-  data.sourceName = await getSourceName(DB, meta.source)
   data.genre = meta.genre || ''
   data.releaseTime = meta.release_time || ''
   data.createTime = meta.create_time || ''
@@ -284,24 +283,44 @@ export async function handleGetSongLyric(request, env) {
 
   // 先取 (歌手, 歌名)，歌词缓存按该键共享，命中即返回、跳过读库与 B2
   const song = await env.DB.prepare(
-    'SELECT id, artist, title FROM songs WHERE id = ?',
+    'SELECT id, artist, title, source, source_song_id FROM songs WHERE id = ?',
   ).bind(id).first()
   if (!song)
     return jsonResp({ code: 404, msg: '歌曲不存在' }, 404)
 
-  const key = lyricCacheKey(song.artist, song.title)
+  // (歌手, 歌名) 统一 trim 后匹配，避免历史数据前后空格导致查不到歌词
+  const artist = String(song.artist || '').trim()
+  const title = String(song.title || '').trim()
+  const key = lyricCacheKey(artist, title)
   const cached = songLyricCache.get(key)
   if (cached && cached.expireAt > Date.now())
     return jsonResp({ code: 200, data: { lrc: cached.lyric } })
 
   const lrow = await env.DB.prepare(
     'SELECT lyric FROM song_lyric WHERE artist = ? AND title = ?',
-  ).bind(song.artist, song.title).first()
+  ).bind(artist, title).first()
   let lyric = lrow?.lyric || ''
+
+  // 先解析 B2 对象键为真实歌词；对象丢失 / 读取失败按无词处理
   if (isValidObjectKey(lyric)) {
     const text = await b2GetText(env, lyric, SONG_LYRIC_TTL / 1000)
     if (text != null)
       lyric = text
+    else
+      lyric = ''
+  }
+
+  // 歌词缺失（无记录 / 首次抓取失败 / B2 对象丢失）时回源补抓一次并落库
+  if (!lyric && song.source && song.source_song_id) {
+    const fetched = await fetchUpstreamLyric(song.source, song.source_song_id)
+    if (fetched && artist && title) {
+      const lyricKey = await b2PutText(env, 'lyric', fetched, '.lrc')
+      await env.DB.prepare(
+        `INSERT INTO song_lyric (artist, title, lyric) VALUES (?, ?, ?)
+         ON CONFLICT(artist, title) DO UPDATE SET lyric = excluded.lyric, updated_at = DATETIME('now')`,
+      ).bind(artist, title, lyricKey || fetched).run()
+      lyric = fetched
+    }
   }
   if (songLyricCache.size >= SONG_LYRIC_MAX)
     songLyricCache.clear()

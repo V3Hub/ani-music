@@ -18,8 +18,6 @@ export interface Song {
   title: string
   /** 歌曲来源（后端下发的播放源标识） */
   source?: PlaybackSource
-  /** 播放源展示名称（歌曲详情接口返回） */
-  sourceName?: string
   /** 曲风（歌曲详情接口返回） */
   genre?: string
   /** 发行时间（歌曲详情接口返回） */
