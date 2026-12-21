@@ -152,7 +152,7 @@
             拉黑 IP：{{ target.last_login_ip }}
           </button>
           <button
-            v-if="!target.is_admin"
+            v-if="!target.is_admin && !target.vip_level"
             type="button"
             class="action-item danger"
             @click="confirmDelete(target)"

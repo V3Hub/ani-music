@@ -96,6 +96,11 @@ const router = createRouter({
       component: () => import('@/views/AdminIpBlacklistView.vue'),
     },
     {
+      path: '/admin/sessions',
+      name: 'adminSessions',
+      component: () => import('@/views/AdminSessionView.vue'),
+    },
+    {
       path: '/admin/song-sources',
       name: 'adminSongSources',
       component: () => import('@/views/AdminSongSourceView.vue'),

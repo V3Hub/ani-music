@@ -36,6 +36,91 @@ export function getDeviceTypeFromRequest(request, body?): DeviceType {
   return normalizeDeviceType(fromBody || fromHeader)
 }
 
+/** 登录时记录的客户端信息：机型 / 系统 / 浏览器（从 User-Agent 解析，解析不出时留空） */
+export interface ClientInfo {
+  deviceModel: string
+  os: string
+  browser: string
+}
+
+/** 从 User-Agent 解析操作系统（含版本），解析不出时留空 */
+function parseOS(ua: string): string {
+  if (/Windows NT 10\.0/.test(ua))
+    return 'Windows 10/11'
+  let m = ua.match(/Windows NT ([\d.]+)/)
+  if (m)
+    return `Windows NT ${m[1]}`
+  m = ua.match(/Windows Phone(?: OS)? ([\d.]+)/)
+  if (m)
+    return `Windows Phone ${m[1]}`
+  m = ua.match(/(?:iPhone|CPU) OS ([\d_]+)/)
+  if (m)
+    return `iOS ${m[1].replace(/_/g, '.')}`
+  m = ua.match(/Mac OS X ([\d_]+)/)
+  if (m)
+    return `macOS ${m[1].replace(/_/g, '.')}`
+  m = ua.match(/Android ([\d.]+)/)
+  if (m)
+    return `Android ${m[1]}`
+  if (/CrOS/.test(ua))
+    return 'ChromeOS'
+  if (/Linux/.test(ua))
+    return 'Linux'
+  return ''
+}
+
+/** 从 User-Agent 解析浏览器（含版本），优先识别微信 / QQ 等内置浏览器 */
+function parseBrowser(ua: string): string {
+  const rules: Array<[RegExp, string]> = [
+    [/MicroMessenger\/([\d.]+)/, '微信'],
+    [/MQQBrowser\/([\d.]+)/, 'QQ浏览器'],
+    [/\bQQ\/([\d.]+)/, 'QQ'],
+    [/Edg(?:A|iOS)?\/([\d.]+)/, 'Edge'],
+    [/OPR\/([\d.]+)/, 'Opera'],
+    [/SamsungBrowser\/([\d.]+)/, '三星浏览器'],
+    [/FxiOS\/([\d.]+)/, 'Firefox'],
+    [/Firefox\/([\d.]+)/, 'Firefox'],
+    [/CriOS\/([\d.]+)/, 'Chrome'],
+    [/Chrome\/([\d.]+)/, 'Chrome'],
+    [/Version\/([\d.]+).*Safari/, 'Safari'],
+  ]
+  for (const [re, name] of rules) {
+    const m = ua.match(re)
+    if (m)
+      return `${name} ${m[1]}`
+  }
+  return ''
+}
+
+/** 从 User-Agent 解析机型：移动端尽量取具体型号，桌面端统一为 Desktop */
+function parseDeviceModel(ua: string): string {
+  if (/iPhone/.test(ua))
+    return 'iPhone'
+  if (/iPad/.test(ua))
+    return 'iPad'
+  if (/iPod/.test(ua))
+    return 'iPod'
+  if (/Android/.test(ua)) {
+    // Android 机型通常形如 "; Android 14; Pixel 8 Pro;" 或 "; SM-S918B Build/"
+    const m = ua.match(/Android [\d.]+;\s*([^;)]+?)\s*(?=;|\)|Build)/)
+    const model = m?.[1]?.trim() || ''
+    if (model && !/^wv$/i.test(model))
+      return model
+    return 'Android'
+  }
+  if (/Windows|Macintosh|Linux|CrOS/.test(ua))
+    return 'Desktop'
+  return ''
+}
+
+/** 汇总解析登录客户端信息 */
+export function parseUserAgent(ua: string): ClientInfo {
+  const raw = String(ua || '').trim()
+  if (!raw)
+    return { deviceModel: '', os: '', browser: '' }
+  return { deviceModel: parseDeviceModel(raw), os: parseOS(raw), browser: parseBrowser(raw) }
+}
+
 /** 未来某个时刻的 UTC 19 位字符串，与 DATETIME('now') 格式一致，可直接字符串比较 */
 function utcStringAfter(ms: number) {
   return new Date(Date.now() + ms).toISOString().slice(0, 19).replace('T', ' ')
@@ -57,22 +142,27 @@ function rememberTokenUser(token: string, userId: number, tokenExpireAt?: string
  * 同账号同设备类型只保留一条：后登录覆盖前登录（踢掉同类型旧设备），不同设备类型互不影响。
  * access token 2 小时有效；refresh token 30 天有效（续期时滑动延长）。
  * 同时更新本实例缓存：清掉该账号旧 token，写入新 access token，后续请求无需再查库。
+ * ua 为用户请求头 User-Agent，解析出机型 / 系统 / 浏览器后一并落库，便于审计与设备识别。
  */
-export async function issueTokens(DB, userId, deviceType: DeviceType) {
+export async function issueTokens(DB, userId, deviceType: DeviceType, ua?: string) {
   const dt = normalizeDeviceType(deviceType)
+  const client = parseUserAgent(ua || '')
   const accessToken = generateRandomToken()
   const refreshToken = generateRandomToken()
   const accessExpire = utcStringAfter(ACCESS_TOKEN_TTL_MS)
   const refreshExpire = utcStringAfter(REFRESH_TOKEN_TTL_MS)
   // 库里只存摘要：数据库泄漏也无法直接冒用会话；ON CONFLICT 实现同类型互斥踢线
   await DB.prepare(
-    `INSERT INTO user_sessions (user_id, device_type, token, token_expires_at, refresh_token, refresh_expires_at)
-     VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO user_sessions (user_id, device_type, token, token_expires_at, refresh_token, refresh_expires_at, device_model, os, browser)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id, device_type) DO UPDATE SET
        token = excluded.token,
        token_expires_at = excluded.token_expires_at,
        refresh_token = excluded.refresh_token,
-       refresh_expires_at = excluded.refresh_expires_at`,
+       refresh_expires_at = excluded.refresh_expires_at,
+       device_model = excluded.device_model,
+       os = excluded.os,
+       browser = excluded.browser`,
   ).bind(
     userId,
     dt,
@@ -80,6 +170,9 @@ export async function issueTokens(DB, userId, deviceType: DeviceType) {
     accessExpire,
     await hashToken(refreshToken),
     refreshExpire,
+    client.deviceModel,
+    client.os,
+    client.browser,
   ).run()
   // 清掉该账号全部缓存：被踢掉的同类型旧 token 不能再命中，其它设备会因一次缓存未命中重新查库
   for (const [key, value] of tokenUserCache) {

@@ -31,9 +31,9 @@ export function invalidateSongMeta(id: number) {
   songMetaCache.delete(id)
 }
 
-/** 歌词被补充后清掉歌词缓存，避免继续返回空歌词 */
-export function invalidateSongLyric(id: number) {
-  songLyricCache.delete(id)
+/** 歌词缓存键：按 (歌手, 歌名) 归一，同名同歌手跨播放源共享同一份缓存 */
+function lyricCacheKey(artist: string, title: string) {
+  return `${artist}\u0000${title}`
 }
 
 export async function handleUpsertSong(request, env) {
@@ -186,13 +186,21 @@ export async function handleUpsertSong(request, env) {
     .run()
 
   const songId = Number(insertResult.meta.last_row_id)
-  // 歌词单独存表：上传 B2 只存对象键，避免大字段占库
-  if (fetchLrc) {
-    const lyricKey = await b2PutText(env, 'lyric', fetchLrc, '.lrc')
-    await DB.prepare(
-      `INSERT INTO song_lyric (song_id, lyric) VALUES (?, ?)
-       ON CONFLICT(song_id) DO UPDATE SET lyric = excluded.lyric, updated_at = DATETIME('now')`,
-    ).bind(songId, lyricKey || fetchLrc).run()
+  // 歌词按 (歌手, 歌名) 唯一存储：同名同歌手跨播放源只存一份，忽略播放源差异
+  const artist = String(singer).trim()
+  const titleTrimmed = String(title).trim()
+  if (fetchLrc && artist && titleTrimmed) {
+    // 已有歌词直接复用，避免重复上传 B2 与覆盖
+    const existing = await DB.prepare(
+      'SELECT 1 AS x FROM song_lyric WHERE artist = ? AND title = ?',
+    ).bind(artist, titleTrimmed).first()
+    if (!existing) {
+      const lyricKey = await b2PutText(env, 'lyric', fetchLrc, '.lrc')
+      await DB.prepare(
+        `INSERT INTO song_lyric (artist, title, lyric) VALUES (?, ?, ?)
+         ON CONFLICT(artist, title) DO NOTHING`,
+      ).bind(artist, titleTrimmed, lyricKey || fetchLrc).run()
+    }
   }
   const inserted = {
     id: songId,
@@ -263,10 +271,10 @@ export async function handleGetSongDetail(request, env) {
   return jsonResp({ code: 200, msg: '请求成功', data })
 }
 
-/** 歌词缓存：实例级 30 分钟，按歌曲 id 缓存，避免每次播放都读大字段 */
+/** 歌词缓存：实例级 30 分钟，按 (歌手, 歌名) 缓存，同名同歌手跨播放源共享 */
 const SONG_LYRIC_TTL = 30 * 60 * 1000
 const SONG_LYRIC_MAX = 1000
-const songLyricCache = new Map<number, { lyric: string, expireAt: number }>()
+const songLyricCache = new Map<string, { lyric: string, expireAt: number }>()
 
 /** 歌词 GET /api/song/lyric?id=xx（从歌曲详情拆出，仅播放时按需拉取） */
 export async function handleGetSongLyric(request, env) {
@@ -274,16 +282,22 @@ export async function handleGetSongLyric(request, env) {
   if (!id)
     return jsonResp({ code: 400, msg: '资源不存在' })
 
-  const cached = songLyricCache.get(id)
+  // 先取 (歌手, 歌名)，歌词缓存按该键共享，命中即返回、跳过读库与 B2
+  const song = await env.DB.prepare(
+    'SELECT id, artist, title FROM songs WHERE id = ?',
+  ).bind(id).first()
+  if (!song)
+    return jsonResp({ code: 404, msg: '歌曲不存在' }, 404)
+
+  const key = lyricCacheKey(song.artist, song.title)
+  const cached = songLyricCache.get(key)
   if (cached && cached.expireAt > Date.now())
     return jsonResp({ code: 200, data: { lrc: cached.lyric } })
 
-  const row = await env.DB.prepare(
-    `SELECT s.id, l.lyric FROM songs s LEFT JOIN song_lyric l ON l.song_id = s.id WHERE s.id = ?`,
-  ).bind(id).first()
-  if (!row)
-    return jsonResp({ code: 404, msg: '歌曲不存在' }, 404)
-  let lyric = row.lyric || ''
+  const lrow = await env.DB.prepare(
+    'SELECT lyric FROM song_lyric WHERE artist = ? AND title = ?',
+  ).bind(song.artist, song.title).first()
+  let lyric = lrow?.lyric || ''
   if (isValidObjectKey(lyric)) {
     const text = await b2GetText(env, lyric, SONG_LYRIC_TTL / 1000)
     if (text != null)
@@ -291,7 +305,7 @@ export async function handleGetSongLyric(request, env) {
   }
   if (songLyricCache.size >= SONG_LYRIC_MAX)
     songLyricCache.clear()
-  songLyricCache.set(id, { lyric, expireAt: Date.now() + SONG_LYRIC_TTL })
+  songLyricCache.set(key, { lyric, expireAt: Date.now() + SONG_LYRIC_TTL })
   return jsonResp({ code: 200, data: { lrc: lyric } })
 }
 

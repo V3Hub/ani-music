@@ -419,12 +419,12 @@ export async function reportSongMeta(
 }
 
 /**
- * VIP 补充歌曲未知信息（曲风 / 发行时间 / 歌词）
+ * VIP 补充歌曲未知信息（曲风 / 发行时间）
  * 后端仅允许 VIP 且只在字段为空时写入，失败会抛错（由 request 统一提示）
  */
 export async function updateSongExtra(
   id: number | string,
-  payload: { genre?: string, releaseTime?: string, lyric?: string },
+  payload: { genre?: string, releaseTime?: string },
 ): Promise<boolean> {
   await request.post('/api/song/meta', { id, ...payload })
   return true

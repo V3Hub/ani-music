@@ -100,7 +100,7 @@
         </ul>
 
         <div v-if="item.payment_screenshot" class="shot-row" @click="previewShot(item)">
-          <img :src="item.payment_screenshot" alt="付款截图">
+          <img :src="resolveShotUrl(item.payment_screenshot)" alt="付款截图">
           <span class="shot-tip">付款截图 · 点击放大</span>
         </div>
 
@@ -487,9 +487,21 @@ async function confirmReject() {
   }
 }
 
+/** 后端下发的相对地址（/api/file?key=...）补全 API 域名；旧 data URL / 外链原样返回 */
+function resolveShotUrl(raw?: string | null): string {
+  const value = (raw || '').trim()
+  if (!value)
+    return ''
+  if (/^(?:https?:|data:)/i.test(value))
+    return value
+  if (value.startsWith('/api/'))
+    return `${import.meta.env.VITE_API_BASE_URL || ''}${value}`
+  return value
+}
+
 function previewShot(item: RegistrationItem) {
   if (!item.payment_screenshot) return
-  previewImages.value = [item.payment_screenshot]
+  previewImages.value = [resolveShotUrl(item.payment_screenshot)]
   previewVisible.value = true
 }
 

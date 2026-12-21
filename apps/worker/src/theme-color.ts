@@ -1,8 +1,7 @@
 import { getRequestUserId } from './auth'
-import { b2PutText } from './b2'
 import { jsonResp } from './http'
 import { decodeId, encodeId, ID_KIND } from './id'
-import { invalidateSongLyric, invalidateSongMeta } from './song'
+import { invalidateSongMeta } from './song'
 
 export const themeColorCache = new Map()
 
@@ -89,9 +88,7 @@ export async function handleUpdateSongMeta(request, env) {
 
   const DB = env.DB
   const song = await DB.prepare(
-    `SELECT id, duration, genre, release_time,
-            (SELECT lyric FROM song_lyric WHERE song_id = songs.id) AS lyric
-     FROM songs WHERE id = ?`,
+    `SELECT id, duration, genre, release_time FROM songs WHERE id = ?`,
   ).bind(id).first()
   if (!song) return jsonResp({ code: 404, msg: '歌曲不存在' })
 
@@ -114,11 +111,10 @@ export async function handleUpdateSongMeta(request, env) {
     updated = true
   }
 
-  // 曲风 / 发行时间 / 歌词：只有 VIP 用户可补充，且仅补空值
+  // 曲风 / 发行时间：只有 VIP 用户可补充，且仅补空值
   const genre = typeof body.genre === 'string' ? body.genre.trim().slice(0, 20) : ''
   const releaseTime = typeof body.releaseTime === 'string' ? body.releaseTime.trim().slice(0, 10) : ''
-  const lyric = typeof body.lyric === 'string' ? body.lyric.trim().slice(0, 8000) : ''
-  if (genre || releaseTime || lyric) {
+  if (genre || releaseTime) {
     const userId = getRequestUserId(request)
     if (!userId) return jsonResp({ code: 401, msg: '请先登录' }, 401)
     const me = await DB.prepare('SELECT vip_level FROM users WHERE id = ?').bind(userId).first()
@@ -132,15 +128,6 @@ export async function handleUpdateSongMeta(request, env) {
     // 允许 年 / 年-月 / 年-月-日
     if (releaseTime && /^\d{4}(-\d{2}(-\d{2})?)?$/.test(releaseTime) && !String(song.release_time || '').trim()) {
       await DB.prepare('UPDATE songs SET release_time = ? WHERE id = ?').bind(releaseTime, id).run()
-      updated = true
-    }
-    if (lyric && !String(song.lyric || '').trim()) {
-      const lyricKey = await b2PutText(env, 'lyric', lyric, '.lrc')
-      await DB.prepare(
-        `INSERT INTO song_lyric (song_id, lyric) VALUES (?, ?)
-         ON CONFLICT(song_id) DO UPDATE SET lyric = excluded.lyric, updated_at = DATETIME('now')`,
-      ).bind(id, lyricKey || lyric).run()
-      invalidateSongLyric(id)
       updated = true
     }
     // 元信息缓存 10 分钟，补充后立即失效，详情页能马上看到

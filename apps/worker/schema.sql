@@ -93,10 +93,11 @@ CREATE TABLE IF NOT EXISTS "song_comment_like" (
 );
 
 CREATE TABLE IF NOT EXISTS song_lyric (
-  song_id INTEGER PRIMARY KEY,
+  artist TEXT NOT NULL,
+  title TEXT NOT NULL,
   lyric TEXT NOT NULL,
   updated_at DATETIME DEFAULT (DATETIME('now')),
-  FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE
+  PRIMARY KEY (artist, title)
 );
 
 CREATE TABLE IF NOT EXISTS song_source_fail (id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, song_id INTEGER NOT NULL, create_time DATETIME NOT NULL DEFAULT (DATETIME('now')));
@@ -221,16 +222,19 @@ CREATE TABLE IF NOT EXISTS users (
   status TEXT DEFAULT 'active' CHECK (status IN ('active', 'banned')),
   ban_reason TEXT DEFAULT '',
   ban_until TEXT DEFAULT NULL,               -- 统一 19 位 UTC 字符串比较
-  token TEXT,                                -- 兼容保留：历史 access token 摘要（新会话已迁移至 user_sessions）
   id_card TEXT
 );
 
 -- 多设备会话：access token 2 小时 + refresh token 30 天滑动续期；
--- 同账号按设备类型互斥（user_id + device_type 唯一），同类型后登录踢前登录
+-- 同账号按设备类型互斥（user_id + device_type 唯一），同类型后登录踢前登录；
+-- 登录时从 User-Agent 解析并记录机型 / 系统 / 浏览器，便于审计与设备识别
 CREATE TABLE IF NOT EXISTS user_sessions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL,
   device_type TEXT NOT NULL,                 -- phone / tablet / desktop / tv
+  device_model TEXT,                         -- 机型（iPhone / Pixel 8 Pro / Desktop 等）
+  os TEXT,                                   -- 系统及版本（iOS 17.2 / Android 14 / Windows 10/11）
+  browser TEXT,                              -- 浏览器及版本（Chrome 120 / 微信 8.0.47 / Safari 17）
   token TEXT NOT NULL,                       -- access token，存 sha256$摘要
   token_expires_at TEXT NOT NULL,            -- access token 过期时间（UTC 19 位字符串）
   refresh_token TEXT NOT NULL,               -- 存 sha256$摘要
@@ -355,8 +359,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_users_finger_id ON users(finger_id);
 
 CREATE INDEX IF NOT EXISTS idx_users_id_card ON users(id_card) WHERE id_card IS NOT NULL AND id_card <> '';
 
-CREATE INDEX IF NOT EXISTS idx_users_token ON users(token);
-
 CREATE INDEX IF NOT EXISTS idx_user_sessions_token ON user_sessions(token);
 
 CREATE INDEX IF NOT EXISTS idx_user_sessions_refresh_token ON user_sessions(refresh_token);
@@ -390,6 +392,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS uniq_users_email ON users(email) WHERE email I
 CREATE UNIQUE INDEX IF NOT EXISTS uniq_users_phone ON users(phone) WHERE phone IS NOT NULL AND phone <> '';
 
 -- ============ 变更记录 ============
+-- 2026-12-21
+--   drop-users-token
+--     * 删除 users.token 兼容列及其索引 idx_users_token（新会话已迁移至 user_sessions）
+--   lyric-by-artist-title
+--     * song_lyric 由 song_id 1:1 改为 (artist, title) 唯一，同名同歌手跨播放源共享一份歌词
+--
 -- 2026-12-17
 --   fix-song-sources-enabled
 --     * song_sources.enabled 约束从 (0, 1) 放开为 (0, 1, 2)，支持自动禁用状态

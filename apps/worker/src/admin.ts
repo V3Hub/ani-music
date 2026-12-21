@@ -252,12 +252,68 @@ export async function handleAdminDeleteUser(request, env) {
   if (!id || id === Number(adminId))
     return jsonResp({ code: 400, msg: '不能删除自己' })
 
-  const row = await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(id).first()
+  const row = await env.DB.prepare('SELECT id, vip_level FROM users WHERE id = ?').bind(id).first()
   if (!row)
     return jsonResp({ code: 404, msg: '用户不存在' }, 404)
+  // VIP 用户不能删除只能禁用
+  if (Number(row.vip_level) > 0)
+    return jsonResp({ code: 400, msg: 'VIP 用户不能删除，只能禁用' })
 
   await deleteUserCascade(env.DB, id)
   return jsonResp({ code: 200, msg: '已删除' })
+}
+
+/** 管理员：登录会话 / 设备列表 GET /api/admin/user/sessions?page=&pageSize=&keyword= */
+export async function handleAdminListSessions(request, env) {
+  const adminId = await requireAdmin(request, env)
+  if (!adminId)
+    return jsonResp({ code: 403, msg: '无管理员权限' }, 403)
+
+  const url = new URL(request.url)
+  const page = Math.max(1, Number(url.searchParams.get('page')) || 1)
+  const pageSize = Math.min(50, Math.max(1, Number(url.searchParams.get('pageSize')) || 20))
+  const keyword = String(url.searchParams.get('keyword') || '').trim()
+
+  const where = []
+  const params = []
+  if (keyword) {
+    const like = `%${keyword}%`
+    where.push('(u.username LIKE ? OR u.nickname LIKE ? OR s.device_model LIKE ? OR s.os LIKE ? OR s.browser LIKE ?)')
+    params.push(like, like, like, like, like)
+  }
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : ''
+
+  const totalRow = await env.DB.prepare(
+    `SELECT COUNT(*) AS count FROM user_sessions s JOIN users u ON u.id = s.user_id ${whereSql}`,
+  ).bind(...params).first()
+  const { results } = await env.DB.prepare(
+    `SELECT s.id, s.user_id, s.device_type, s.device_model, s.os, s.browser,
+            s.token_expires_at, s.refresh_expires_at, s.created_at,
+            u.username, u.nickname, u.vip_level
+     FROM user_sessions s JOIN users u ON u.id = s.user_id
+     ${whereSql}
+     ORDER BY s.id DESC LIMIT ? OFFSET ?`,
+  ).bind(...params, pageSize, (page - 1) * pageSize).all()
+
+  const list = (results || []).map(row => ({
+    id: Number(row.id),
+    userId: encodeId(ID_KIND.user, row.user_id),
+    username: row.username || '',
+    nickname: row.nickname || '',
+    vipLevel: Number(row.vip_level) || 0,
+    deviceType: row.device_type || '',
+    deviceModel: row.device_model || '',
+    os: row.os || '',
+    browser: row.browser || '',
+    tokenExpiresAt: row.token_expires_at || '',
+    refreshExpiresAt: row.refresh_expires_at || '',
+    loginTime: row.created_at || '',
+  }))
+
+  return jsonResp({
+    code: 200,
+    data: { list, total: Number(totalRow?.count) || 0, page, pageSize },
+  })
 }
 
 /** 管理员：注册申请列表 GET /api/admin/registrations?status=pending|approved|rejected|all */

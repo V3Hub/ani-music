@@ -34,6 +34,8 @@ export async function handleAutoLogin(request, env) {
   const body = await request.json().catch(() => ({}))
   // 设备类型：同账号同类型互斥（后登录踢前登录），不同类型可同时在线
   const deviceType = getDeviceTypeFromRequest(request, body)
+  // 登录客户端信息：机型 / 系统 / 浏览器，随会话落库
+  const ua = request.headers.get('user-agent') || ''
   let fingerprint = body.fingerprint
   fingerprint = fingerprint?.trim() || null
   const clientIP = request.headers.get('cf-connecting-ip') || 'unknown_ip'
@@ -64,14 +66,14 @@ export async function handleAutoLogin(request, env) {
     )
     if (guestRow?.id) {
       // token 库里只存摘要，无法回读，命中游客时直接签发新的
-      const issued = await issueTokens(DB, guestRow.id, deviceType)
+      const issued = await issueTokens(DB, guestRow.id, deviceType, ua)
       return { token: issued.accessToken, refreshToken: issued.refreshToken, expiresIn: issued.expiresIn, isNew: false }
     }
     const used = new Set(rows.map(row => row.finger_id))
     const freeSlot = slots.find(slot => !used.has(slot)) || `${baseGuestId}~${Date.now()}`
     await DB.prepare(`INSERT INTO users (finger_id) VALUES (?)`).bind(freeSlot).run()
     const created = await DB.prepare(`SELECT last_insert_rowid() AS id`).first()
-    const issued = await issueTokens(DB, created.id, deviceType)
+    const issued = await issueTokens(DB, created.id, deviceType, ua)
     return { token: issued.accessToken, refreshToken: issued.refreshToken, expiresIn: issued.expiresIn, isNew: true }
   }
 
@@ -91,7 +93,7 @@ export async function handleAutoLogin(request, env) {
       // 已绑定 VIP / 注册账号：不自动登录账号，直接分配游客身份
       if (!isGuest)
         return jsonResp({ code: 200, data: await resolveGuest() })
-      const issued = await issueTokens(DB, row.id, deviceType)
+      const issued = await issueTokens(DB, row.id, deviceType, ua)
       return jsonResp({ code: 200, data: { token: issued.accessToken, refreshToken: issued.refreshToken, expiresIn: issued.expiresIn, isNew: false } })
     }
   }
@@ -99,7 +101,7 @@ export async function handleAutoLogin(request, env) {
   // 5. 新建游客并签发 token（isNew 用于前端首次进入播放页的欢迎提示）
   await DB.prepare(`INSERT INTO users (finger_id) VALUES (?)`).bind(fingerId).run()
   const row = await DB.prepare(`SELECT last_insert_rowid() AS id`).first()
-  const issued = await issueTokens(DB, row.id, deviceType)
+  const issued = await issueTokens(DB, row.id, deviceType, ua)
   return jsonResp({ code: 200, data: { token: issued.accessToken, refreshToken: issued.refreshToken, expiresIn: issued.expiresIn, isNew: true } })
 }
 
@@ -164,6 +166,8 @@ export async function handleUserLogin(request, env) {
   const body = await request.json().catch(() => ({}))
   // 设备类型：同账号同类型互斥（后登录踢前登录），不同类型可同时在线
   const deviceType = getDeviceTypeFromRequest(request, body)
+  // 登录客户端信息：机型 / 系统 / 浏览器，随会话落库
+  const ua = request.headers.get('user-agent') || ''
   const account = String(body.account || body.username || '').trim()
   const password = String(body.password || '')
   if (!account || !password) {
@@ -243,7 +247,7 @@ export async function handleUserLogin(request, env) {
     if (ip && env.HOT_KV)
       env.HOT_KV.put(`user_ip:${row.id}`, ip, { expirationTtl: 2_592_000 })
   } catch {}
-  const issued = await issueTokens(env.DB, row.id, deviceType)
+  const issued = await issueTokens(env.DB, row.id, deviceType, ua)
   return jsonResp({
     code: 200,
     msg: '登录成功',

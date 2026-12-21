@@ -69,6 +69,10 @@ export async function getUserVipLevel(DB, userId) {
 export async function deleteUserCascade(DB, userId) {
   const id = Number(userId) || 0
   const text = String(userId)
+  // VIP 用户不能删除只能禁用：任何删除入口（管理员 / 定时清理）都先校验等级再动手
+  const target = await DB.prepare('SELECT vip_level FROM users WHERE id = ?').bind(id).first()
+  if (!target || Number(target.vip_level) > 0)
+    return
   // 先清掉该用户收到 / 发出的站内通知
   await clearNotifications(DB, {
     sql: 'DELETE FROM user_notification WHERE user_id IN (?, ?) OR sender_id IN (?, ?)',
@@ -105,9 +109,9 @@ export async function deleteUserCascade(DB, userId) {
           OR wish_id IN (SELECT id FROM wish WHERE user_id IN (?, ?))`,
     ).bind(id, text, id, text),
     DB.prepare('DELETE FROM wish WHERE user_id IN (?, ?)').bind(id, text),
-    // VIP 记录、注册申请
-    DB.prepare('DELETE FROM vip_record WHERE user_id = ?').bind(id),
-    DB.prepare('DELETE FROM registration_request WHERE user_id = ?').bind(id),
+    // VIP 记录、注册申请通过记录永久保留（审计与追溯需要），不随用户删除；
+    // 仅清理仍在待审批队列里的申请，避免留下孤儿待办
+    DB.prepare(`DELETE FROM registration_request WHERE user_id = ? AND status = 'pending'`).bind(id),
     // 多设备登录会话
     DB.prepare('DELETE FROM user_sessions WHERE user_id = ?').bind(id),
     // 最后删除用户本体

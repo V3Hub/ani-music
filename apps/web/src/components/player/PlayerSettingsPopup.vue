@@ -91,6 +91,12 @@
                 <AppIcon name="caret-right" size="14" class="item-arrow" />
               </span>
             </li>
+            <li class="section-item" @click="emit('adminSessions')">
+              <span class="item-label">登录会话</span>
+              <span class="item-value">
+                <AppIcon name="caret-right" size="14" class="item-arrow" />
+              </span>
+            </li>
             <li class="section-item" @click="emit('adminUserAnalysis')">
               <span class="item-label">用户分析</span>
               <span class="item-value">
@@ -312,6 +318,7 @@ const emit = defineEmits<{
   (e: 'adminSongTags'): void
   (e: 'adminMessages'): void
   (e: 'adminUsers'): void
+  (e: 'adminSessions'): void
   (e: 'adminUserAnalysis'): void
   (e: 'adminUsage'): void
   (e: 'adminUserReports'): void

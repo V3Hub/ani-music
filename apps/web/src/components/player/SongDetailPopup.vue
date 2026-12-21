@@ -55,22 +55,11 @@
           </li>
         </ul>
 
-        <div v-if="lyricText || isVip" class="lyric-block">
+        <div v-if="lyricText" class="lyric-block">
           <div class="lyric-title">
             <span>歌词</span>
-            <button
-              v-if="isVip && !lyricText"
-              type="button"
-              class="lyric-edit-btn"
-              @click="openLyricEdit"
-            >
-              补充歌词
-            </button>
           </div>
-          <pre v-if="lyricText" class="lyric-body">{{ lyricText }}</pre>
-          <p v-else class="lyric-empty" @click="openLyricEdit">
-            暂无歌词，VIP 用户可点击补充
-          </p>
+          <pre class="lyric-body">{{ lyricText }}</pre>
         </div>
       </template>
 
@@ -95,26 +84,6 @@
       >
       <p class="edit-hint">
         {{ editField === 'genre' ? '如：流行、摇滚、民谣、古风' : '支持 年 / 年-月 / 年-月-日，如 2023-05-01' }}
-      </p>
-    </div>
-  </van-dialog>
-
-  <van-dialog
-    v-model:show="lyricVisible"
-    title="补充歌词"
-    show-cancel-button
-    :before-close="onSaveLyric"
-  >
-    <div class="edit-form">
-      <textarea
-        v-model="lyricInput"
-        class="edit-input lyric-input"
-        rows="8"
-        maxlength="8000"
-        placeholder="粘贴 LRC 歌词，如：[00:12.34]第一句歌词"
-      />
-      <p class="edit-hint">
-        支持标准 LRC 格式，带时间轴可在播放页同步滚动
       </p>
     </div>
   </van-dialog>
@@ -272,35 +241,6 @@ const rows = computed<DetailRow[]>(() => {
 })
 
 const lyricText = computed(() => lyric.value.trim())
-
-/** VIP 补充歌词 */
-const lyricVisible = ref(false)
-const lyricInput = ref('')
-
-function openLyricEdit() {
-  lyricInput.value = ''
-  lyricVisible.value = true
-}
-
-async function onSaveLyric(action: string) {
-  if (action !== 'confirm')
-    return true
-  const text = lyricInput.value.trim()
-  if (!text) {
-    showToast('请输入歌词')
-    return false
-  }
-  if (!props.song?.id)
-    return true
-  try {
-    await updateSongExtra(props.song.id, { lyric: text })
-    lyric.value = text
-    showToast('已补充歌词')
-    return true
-  } catch {
-    return false
-  }
-}
 </script>
 
 <style lang="scss" scoped>
@@ -482,13 +422,6 @@ async function onSaveLyric(action: string) {
     line-height: 1.5;
     opacity: 0.45;
   }
-
-  .lyric-input {
-    height: auto;
-    padding: 10px 12px;
-    line-height: 1.6;
-    resize: vertical;
-  }
 }
 
 .lyric-block {
@@ -501,28 +434,6 @@ async function onSaveLyric(action: string) {
     margin-bottom: 8px;
     font-size: 12px;
     opacity: 0.45;
-  }
-
-  .lyric-edit-btn {
-    padding: 2px 10px;
-    border: 1px solid rgba(128, 128, 128, 0.3);
-    border-radius: 999px;
-    background: transparent;
-    color: var(--theme-primary, #ffd166);
-    font-family: inherit;
-    font-size: 11px;
-    cursor: pointer;
-  }
-
-  .lyric-empty {
-    margin: 0;
-    padding: 18px 12px;
-    border-radius: 12px;
-    background: rgba(128, 128, 128, 0.08);
-    text-align: center;
-    font-size: 12px;
-    opacity: 0.55;
-    cursor: pointer;
   }
 
   .lyric-body {

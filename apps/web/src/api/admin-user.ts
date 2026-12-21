@@ -69,6 +69,34 @@ export function deleteUser(id: string) {
   return request.post<void>('/api/admin/user/delete', { id })
 }
 
+/** 登录会话/设备信息 */
+export interface AdminSessionItem {
+  id: number
+  userId: string
+  username: string
+  nickname: string
+  vipLevel: number
+  deviceType: string
+  deviceModel: string
+  os: string
+  browser: string
+  tokenExpiresAt: string
+  refreshExpiresAt: string
+  loginTime: string
+}
+
+export interface AdminSessionListResp {
+  list: AdminSessionItem[]
+  total: number
+  page: number
+  pageSize: number
+}
+
+/** 管理员：登录会话 / 设备列表 */
+export function getAdminSessions(filter: { page?: number; pageSize?: number; keyword?: string } = {}) {
+  return request.get<AdminSessionListResp>('/api/admin/user/sessions', { params: filter })
+}
+
 /** 管理员：IP 黑名单列表 */
 export function getIpBlacklist(keyword = '') {
   return request.get<AdminIpItem[]>('/api/admin/ip-blacklist', {

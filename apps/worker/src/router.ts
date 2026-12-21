@@ -1,6 +1,6 @@
 import type { Env } from './config'
 import { handleAddAdminMessage, handleAdminInboxList, handleAdminMessageDetail, handleAdminReplyMessage, handleDeleteAdminMessage, handleGetAdminMessages } from './admin-message'
-import { handleAdminAddIpBlacklist, handleAdminBanUser, handleAdminDeleteUser, handleAdminListIpBlacklist, handleAdminListRegistrations, handleAdminListUsers, handleAdminRemoveIpBlacklist, handleAdminResetPassword, handleAdminReviewRegistration, handleAdminSetVipLevel, handleAdminUnbanUser, handleAdminVipRecords } from './admin'
+import { handleAdminAddIpBlacklist, handleAdminBanUser, handleAdminDeleteUser, handleAdminListIpBlacklist, handleAdminListRegistrations, handleAdminListSessions, handleAdminListUsers, handleAdminRemoveIpBlacklist, handleAdminResetPassword, handleAdminReviewRegistration, handleAdminSetVipLevel, handleAdminUnbanUser, handleAdminVipRecords } from './admin'
 import { handleAdminStats } from './admin-stats'
 import { handleAdminUsage } from './admin-usage'
 import { handleBlockUser, handleUnblockUser } from './blacklist'
@@ -74,6 +74,7 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/admin/user/unban': { POST: handleAdminUnbanUser },
   '/api/admin/user/reset-password': { POST: handleAdminResetPassword },
   '/api/admin/user/delete': { POST: handleAdminDeleteUser },
+  '/api/admin/user/sessions': { GET: handleAdminListSessions },
   '/api/admin/ip-blacklist': { GET: handleAdminListIpBlacklist },
   '/api/admin/ip-blacklist/add': { POST: handleAdminAddIpBlacklist },
   '/api/admin/ip-blacklist/remove': { POST: handleAdminRemoveIpBlacklist },

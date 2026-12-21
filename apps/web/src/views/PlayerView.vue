@@ -150,6 +150,7 @@
       @admin-song-tags="openAdminSongTags"
       @admin-messages="openAdminMessages"
       @admin-users="openAdminUsers"
+      @admin-sessions="openAdminSessions"
       @admin-user-analysis="openAdminUserAnalysis"
       @admin-usage="openAdminUsage"
       @admin-user-reports="openAdminUserReports"
@@ -591,6 +592,11 @@ function openAdminMessages() {
 /** 打开用户管理页 */
 function openAdminUsers() {
   leaveSettingsFor('/admin/users')
+}
+
+/** 打开登录会话 / 设备列表页 */
+function openAdminSessions() {
+  leaveSettingsFor('/admin/sessions')
 }
 
 /** 打开用户分析页 */
