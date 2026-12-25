@@ -61,8 +61,25 @@ function sourceStatus(enabled: number): 'enabled' | 'admin_disabled' | 'auto_dis
   return 'enabled'
 }
 
-/** 全部播放源 GET /api/song/sources（含禁用的，前端置灰不可选；管理员管理页复用此接口） */
+/** 全部播放源 GET /api/song/sources（含禁用的，前端置灰不可选；不返回名称） */
 export async function handleGetSongSources(_request, env) {
+  const { results } = await env.DB.prepare(
+    'SELECT source, enabled, sort FROM song_sources ORDER BY sort ASC, source ASC',
+  ).all()
+  const data = (results || []).map(row => ({
+    source: row.source,
+    enabled: row.enabled,
+    sort: row.sort,
+    status: sourceStatus(Number(row.enabled)),
+  }))
+  return jsonResp({ code: 200, data })
+}
+
+/** 管理员：全部播放源列表 GET /api/admin/song-sources（含名称，供管理页展示） */
+export async function handleAdminListSongSources(request, env) {
+  const adminId = await requireAdmin(request, env)
+  if (!adminId)
+    return jsonResp({ code: 403, msg: '无管理员权限' }, 403)
   const { results } = await env.DB.prepare(
     'SELECT source, name, enabled, sort FROM song_sources ORDER BY sort ASC, source ASC',
   ).all()

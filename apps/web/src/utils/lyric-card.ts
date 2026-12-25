@@ -173,7 +173,8 @@ async function renderCard(song: Song, currentTime: number, qrDataUrl = ''): Prom
   const veil = ctx.createLinearGradient(0, 0, 0, CARD_HEIGHT)
   veil.addColorStop(0, 'rgba(0, 0, 0, 0.1)')
   veil.addColorStop(0.5, 'rgba(0, 0, 0, 0.38)')
-  veil.addColorStop(1, 'rgba(0, 0, 0, 0.6)')
+  veil.addColorStop(0.85, 'rgba(0, 0, 0, 0.72)')
+  veil.addColorStop(1, 'rgba(0, 0, 0, 0.85)')
   ctx.fillStyle = veil
   ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT)
 
@@ -260,7 +261,7 @@ async function renderCard(song: Song, currentTime: number, qrDataUrl = ''): Prom
     ctx.globalAlpha = 0.92
     ctx.font = `600 26px ${FONT_FAMILY}`
     ctx.fillText(label, textX, footerY - 2)
-    ctx.globalAlpha = 0.5
+    ctx.globalAlpha = 0.92
     ctx.font = `400 20px ${FONT_FAMILY}`
     ctx.fillText(SITE, textX, footerY + 26)
     ctx.globalAlpha = 1
@@ -268,7 +269,7 @@ async function renderCard(song: Song, currentTime: number, qrDataUrl = ''): Prom
   else {
     // 二维码生成失败时只保留网址
     ctx.textAlign = 'center'
-    ctx.globalAlpha = 0.5
+    ctx.globalAlpha = 0.92
     ctx.fillStyle = ink
     ctx.font = `400 24px ${FONT_FAMILY}`
     ctx.fillText(`♪ ${SITE}`, CARD_WIDTH / 2, footerY)

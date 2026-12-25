@@ -15,9 +15,14 @@ export interface SongSourceOption {
   status: SongSourceStatus
 }
 
-/** 前台：全部播放源（含禁用，管理员管理页复用） */
+/** 前台：全部播放源（含禁用，不返回名称） */
 export function getSongSources() {
   return request.get<SongSourceOption[]>('/api/song/sources')
+}
+
+/** 管理员：全部播放源（含名称，供管理页展示） */
+export function getAdminSongSources() {
+  return request.get<SongSourceOption[]>('/api/admin/song-sources')
 }
 
 /** 管理员：启用 / 禁用播放源 */

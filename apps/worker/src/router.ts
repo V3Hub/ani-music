@@ -15,7 +15,7 @@ import { handleGetHotKeywords, handleSearchMusic, handleSongDirectUrl } from './
 import { handleReportPlayFail } from './play-fail'
 import { handleCreateShareToken, handleGetPlaylistShareCount, handleGetSongShareCount, handleReportPlaylistShare, handleReportSongShare, handleResolveShareToken } from './share'
 import { handleGetSongDetail, handleGetSongLyric, handleGetSongStats, handleUpsertSong } from './song'
-import { handleAdminToggleSongSource, handleGetSongSources } from './source'
+import { handleAdminListSongSources, handleAdminToggleSongSource, handleGetSongSources } from './source'
 import { handleAddSongTag, handleAdminDeleteSongTag, handleAdminDeleteSongTagByName, handleAdminListSongTags, handleDeleteSongTag, handleGetHotSongTags, handleGetSongTags } from './tag'
 import { handleGetSongThemeColor, handleUpdateSongMeta } from './theme-color'
 import { handleHealthCheck, handleServerStatus } from './status'
@@ -81,6 +81,7 @@ export const ROUTES: Record<string, Partial<Record<'GET' | 'POST', RouteHandler>
   '/api/song/add': { POST: handleUpsertSong },
   '/api/song/sources': { GET: handleGetSongSources },
   '/api/song/play-fail': { POST: handleReportPlayFail },
+  '/api/admin/song-sources': { GET: handleAdminListSongSources },
   '/api/admin/song-source/toggle': { POST: handleAdminToggleSongSource },
   '/api/recommend/hot': { GET: handleGetHotList },
   '/api/recommend/daily': { GET: handleGetDailyRecommend },

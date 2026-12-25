@@ -41,7 +41,7 @@
 
 <script setup lang="ts">
 import type { SongSourceOption } from '@/api/song-source'
-import { getSongSources, toggleSongSource } from '@/api/song-source'
+import { getAdminSongSources, toggleSongSource } from '@/api/song-source'
 import { LOGIN_RETURN_OWNER_KEY } from '@/constants/auth'
 import { showToast } from 'vant'
 import { useRouter } from 'vue-router'
@@ -57,7 +57,7 @@ const busySource = ref('')
 async function loadList() {
   loading.value = true
   try {
-    list.value = await getSongSources()
+    list.value = await getAdminSongSources()
   } catch {
     // request 层统一 Toast
   } finally {
