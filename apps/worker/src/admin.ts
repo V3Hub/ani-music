@@ -1,4 +1,4 @@
-import { isBanActive, requireAdmin } from './auth'
+import { clearTokenUserCache, isBanActive, requireAdmin } from './auth'
 import { b2Delete, isValidObjectKey, toFileUrl } from './b2'
 import { APP_CONFIG } from './config'
 import { deleteUserCascade } from './db'
@@ -123,6 +123,7 @@ export async function handleAdminBanUser(request, env) {
   await env.DB.prepare(
     `UPDATE users SET status = 'banned', ban_reason = ?, ban_until = ? WHERE id = ?`,
   ).bind(reason, banUntil, id).run()
+  clearTokenUserCache(id)
   return jsonResp({ code: 200, msg: days > 0 ? `已封禁 ${days} 天` : '已永久封禁' })
 }
 
@@ -143,6 +144,7 @@ export async function handleAdminUnbanUser(request, env) {
   await env.DB.prepare(
     `UPDATE users SET status = 'active', ban_reason = '', ban_until = NULL WHERE id = ?`,
   ).bind(id).run()
+  clearTokenUserCache(id)
   return jsonResp({ code: 200, msg: '已解封' })
 }
 

@@ -10,6 +10,7 @@
  */
 import type { AxiosError } from 'axios'
 import { useUserStore } from '@/stores/user'
+import { getDeviceType } from '@/utils/device'
 
 const REPORT_PATH = '/api/error-log/report'
 const API_BASE = import.meta.env.VITE_API_BASE_URL || ''
@@ -132,6 +133,7 @@ export function reportApiError(input: ApiErrorReport) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      'X-Device-Type': getDeviceType(),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify(payload),

@@ -10,6 +10,12 @@ export interface UserProfile {
   vipLevel?: number
   /** 身份证号：允许重复，仅用于登录匹配 */
   idCard?: string
+  /** 账号状态：active 正常 / banned 已封禁 */
+  status?: 'active' | 'banned'
+  /** 封禁原因（仅封禁账号有值） */
+  banReason?: string
+  /** 封禁截止时间（UTC 字符串，空串表示永久封禁） */
+  banUntil?: string
 }
 
 /** 登录成功返回：token + 用户资料 */

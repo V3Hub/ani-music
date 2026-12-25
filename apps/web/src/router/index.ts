@@ -31,6 +31,11 @@ const router = createRouter({
       component: () => import('@/views/RegisterView.vue'),
     },
     {
+      path: '/banned',
+      name: 'banned',
+      component: () => import('@/views/BannedView.vue'),
+    },
+    {
       path: '/vip',
       name: 'vip',
       component: () => import('@/views/VipView.vue'),

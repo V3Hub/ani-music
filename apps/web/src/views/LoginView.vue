@@ -142,6 +142,11 @@ async function continueAsGuest() {
       showToast('游客身份获取失败，请稍后重试')
       return
     }
+    // 被封禁账号不进入游客模式，直接展示封禁详情
+    if (userStore.isBanned) {
+      router.replace('/banned')
+      return
+    }
     profileStore.applyProfile(null)
     sessionStorage.setItem(LOGIN_RETURN_OWNER_KEY, '1')
     router.replace('/')
@@ -179,8 +184,9 @@ async function doLogin(userId?: string) {
       return
     }
     userStore.setTokens(result.token, result.refreshToken, result.expiresIn)
-    // 手动登录成功：解除主动退出标记
+    // 手动登录成功：解除主动退出标记与封禁态
     userStore.setLoggedOut(false)
+    userStore.clearBanInfo()
     profileStore.applyProfile(result.user)
     userStore.saveAccount(result.user)
     sessionStorage.setItem(LOGIN_RETURN_OWNER_KEY, '1')
@@ -199,8 +205,12 @@ function loginAs(userId: string) {
   doLogin(userId)
 }
 
-/** 返回首页时切回「我的」页 */
+/** 返回首页时切回「我的」页；被封禁账号返回封禁详情页 */
 function goBack() {
+  if (userStore.isBanned) {
+    router.replace('/banned')
+    return
+  }
   sessionStorage.setItem(LOGIN_RETURN_OWNER_KEY, '1')
   router.replace('/')
 }

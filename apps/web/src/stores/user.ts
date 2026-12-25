@@ -15,6 +15,13 @@ const REFRESH_TOKEN_KEY = 'AIN_MUSIC_REFRESH_TOKEN'
 const TOKEN_EXPIRES_AT_KEY = 'AIN_MUSIC_TOKEN_EXPIRES_AT'
 const ACCOUNTS_KEY = 'AIN_MUSIC_ACCOUNTS'
 const LOGGED_OUT_KEY = 'AIN_MUSIC_LOGGED_OUT'
+const BAN_INFO_KEY = 'AIN_MUSIC_BAN_INFO'
+
+/** 封禁信息：被封禁账号的封禁原因与截止时间（banUntil 空串表示永久封禁） */
+export interface BanInfo {
+  reason: string
+  banUntil: string
+}
 
 function tryReadLocal(): string | null {
   try {
@@ -103,6 +110,28 @@ function writeLoggedOut(value: boolean) {
   } catch { /* 忽略写入失败 */ }
 }
 
+/** 读取本地保存的封禁信息 */
+function readBanInfo(): BanInfo | null {
+  try {
+    const raw = localStorage.getItem(BAN_INFO_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object') return null
+    return { reason: String((parsed as BanInfo).reason || ''), banUntil: String((parsed as BanInfo).banUntil || '') }
+  } catch {
+    return null
+  }
+}
+
+function writeBanInfo(info: BanInfo | null) {
+  try {
+    if (info === null)
+      localStorage.removeItem(BAN_INFO_KEY)
+    else
+      localStorage.setItem(BAN_INFO_KEY, JSON.stringify(info))
+  } catch { /* 忽略写入失败 */ }
+}
+
 export const useUserStore = defineStore('user', () => {
   // ------- state -------
   const token = ref<string | null>(tryReadLocal())
@@ -116,9 +145,12 @@ export const useUserStore = defineStore('user', () => {
   const newUserWelcome = ref(false)
   /** 主动退出登录：为 true 时跳过自动登录，需手动登录或进入游客模式 */
   const loggedOut = ref(readLoggedOut())
+  /** 封禁信息：非 null 表示当前会话属于被封禁账号，前端跳转封禁详情页 */
+  const banInfo = ref<BanInfo | null>(readBanInfo())
 
   // ------- getters -------
   const isLoggedIn = computed(() => !!token.value)
+  const isBanned = computed(() => !!banInfo.value)
 
   // ------- actions -------
 
@@ -199,6 +231,18 @@ export const useUserStore = defineStore('user', () => {
     writeLoggedOut(value)
   }
 
+  /** 记录封禁信息（被封禁账号的自动登录 / 封禁 403 / 封禁详情页共用） */
+  function setBanInfo(info: BanInfo) {
+    banInfo.value = { reason: info.reason || '', banUntil: info.banUntil || '' }
+    writeBanInfo(banInfo.value)
+  }
+
+  /** 清除封禁信息（解封 / 正常登录 / 正常会话） */
+  function clearBanInfo() {
+    banInfo.value = null
+    writeBanInfo(null)
+  }
+
   return {
     // state
     token,
@@ -207,8 +251,10 @@ export const useUserStore = defineStore('user', () => {
     savedAccounts,
     newUserWelcome,
     loggedOut,
+    banInfo,
     // getters
     isLoggedIn,
+    isBanned,
     // actions
     setToken,
     setTokens,
@@ -221,5 +267,7 @@ export const useUserStore = defineStore('user', () => {
     removeAccount,
     setNewUserWelcome,
     setLoggedOut,
+    setBanInfo,
+    clearBanInfo,
   }
 })

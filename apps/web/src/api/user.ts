@@ -7,6 +7,7 @@
  *   - 拿到 token 写入 user store，后续 request 拦截器自动带上
  */
 import { getThumbmark } from '@thumbmarkjs/thumbmarkjs'
+import type { AxiosRequestConfig } from 'axios'
 import { useUserStore } from '@/stores/user'
 import type { LoginResponse, RegisterPayload, RegistrationItem, RegistrationProgress, UserProfile } from '@/types/user'
 import { refreshSession, request } from '@/utils/request'
@@ -18,16 +19,17 @@ export function login(account: string, password: string, userId?: string) {
   return request.post<LoginResponse>('/api/user/login', { account, password, userId })
 }
 
-/** 提交会员注册申请（含付款截图 base64），待管理员审批 */
+/** 提交会员注册申请（含付款截图 base64），待管理员审批；被禁账号提交时后端会为其创建新指纹用户行 */
 export function register(payload: RegisterPayload) {
   return request.post<null>('/api/user/register', payload)
 }
 
 /** 查询注册审批进度：默认按当前 userToken，传入 username 时按用户名查询 */
 export function getRegisterStatus(username?: string) {
-  return request.get<RegistrationProgress | null>('/api/user/register/status', {
-    params: username ? { username } : {},
-  })
+  return request.get<RegistrationProgress | null>(
+    '/api/user/register/status',
+    { params: username ? { username } : {} },
+  )
 }
 
 /** 管理员：注册申请列表 */
@@ -165,12 +167,53 @@ export function deleteUserMessage(id: string) {
   return request.post<null>('/api/user/message/delete', { id })
 }
 
+/** 指纹采集失败 / 格式异常时的本地降级指纹持久化键，保证同一浏览器稳定复用游客身份 */
+const FALLBACK_FINGERPRINT_KEY = 'ain-music:fallback-fingerprint'
+const FINGERPRINT_RE = /^[0-9a-f]{32}$/i
+
+/** 生成 32 位十六进制随机指纹（16 字节） */
+function randomFingerprint(): string {
+  const bytes = new Uint8Array(16)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** thumbmark 正常返回 32 位 hex；为空 / 异常时用 localStorage 持久化的随机值兜底 */
+function resolveFingerprint(raw: unknown): string {
+  const value = String(raw || '').trim()
+  if (FINGERPRINT_RE.test(value))
+    return value.toLowerCase()
+  try {
+    let saved = localStorage.getItem(FALLBACK_FINGERPRINT_KEY) || ''
+    if (!FINGERPRINT_RE.test(saved)) {
+      saved = randomFingerprint()
+      localStorage.setItem(FALLBACK_FINGERPRINT_KEY, saved)
+    }
+    return saved
+  } catch {
+    return randomFingerprint()
+  }
+}
+
+/** /api/user/auto 响应：被禁账号同样正常返回 token，并额外携带 banned / banReason / banUntil（用户资料从 profile 获取） */
+interface AutoLoginResult {
+  token: string | null
+  refreshToken?: string
+  expiresIn?: number
+  isNew?: boolean
+  banned?: boolean
+  banReason?: string
+  banUntil?: string
+}
+
 /**
  * 自动登录
- * - 默认：指纹命中游客则复用；命中 VIP / 注册账号时由后端改发游客 token，不强制登录
- * - asGuest：从登录页主动进入游客模式，分配 / 复用游客专属身份
+ * - 默认：指纹命中游客则复用；命中 VIP / 注册账号时由后端改发游客 token，不强制登录；
+ *   被封禁账号正常返回该账号 token + 封禁信息，由 main.ts / 拦截器引导跳转封禁详情页
+ * - asGuest：从登录页 / 退出后主动进入游客模式，仅用于绕过 loggedOut 标记（后端不再区分 guest 参数）
+ * - silent：静默请求，出错时不弹 toast
  */
-export async function ensureAutoToken(options: { asGuest?: boolean } = {}): Promise<string | null> {
+export async function ensureAutoToken(options: { asGuest?: boolean, silent?: boolean } = {}): Promise<string | null> {
   const userStore = useUserStore()
   const asGuest = !!options.asGuest
 
@@ -198,10 +241,18 @@ export async function ensureAutoToken(options: { asGuest?: boolean } = {}): Prom
 
   pendingBootstrap = (async () => {
     try {
-      const { thumbmark } = await getThumbmark()
-      const res = await request.post<{ token: string | null, refreshToken?: string, expiresIn?: number, isNew: boolean }>(
+      // thumbmark 致命错误时可能 resolve 空串或直接 reject：两种情况都降级为本地持久化随机指纹
+      let thumbmark = ''
+      try {
+        ({ thumbmark } = await getThumbmark())
+      } catch {
+        thumbmark = ''
+      }
+      const fingerprint = resolveFingerprint(thumbmark)
+      const res = await request.post<AutoLoginResult>(
         '/api/user/auto',
-        asGuest ? { fingerprint: thumbmark, guest: true } : { fingerprint: thumbmark },
+        { fingerprint },
+        { _silent: !!options.silent } as AxiosRequestConfig,
       )
       if (!res?.token)
         return null
@@ -210,6 +261,12 @@ export async function ensureAutoToken(options: { asGuest?: boolean } = {}): Prom
       else
         userStore.setToken(res.token)
       userStore.setLoggedOut(false)
+      if (res.banned) {
+        // 被封禁账号：保存封禁信息，main.ts / 业务接口 403 会跳转封禁详情页
+        userStore.setBanInfo({ reason: res.banReason || '', banUntil: res.banUntil || '' })
+      } else {
+        userStore.clearBanInfo()
+      }
       // 新建游客：进入播放页后弹一次欢迎提示
       if (res.isNew)
         userStore.setNewUserWelcome(true)

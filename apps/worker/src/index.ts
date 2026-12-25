@@ -3,9 +3,12 @@ import { applyEnvOverrides, headers } from './config'
 import { b2Delete, isValidObjectKey } from './b2'
 import {
   findIpBan,
+  formatBanUntil,
   getClientIp,
-  getUserIdFromToken,
+  getDeviceTypeHeader,
+  getTokenSession,
   isAllowedReferer,
+  isBanActive,
   isHumanRequest,
   isRateLimited,
   requestUserIds,
@@ -19,6 +22,21 @@ import { isPublicPath, matchRoute } from './router'
 const lastUserIpWrite = new Map<string, { ip: string, ts: number }>()
 const USER_IP_WRITE_INTERVAL = 24 * 3600 * 1000
 
+/** 设备类型请求头强制校验豁免：<img> 等浏览器原生资源请求无法自定义请求头 */
+const DEVICE_TYPE_EXEMPT_PATHS = new Set(['/api/img/proxy', '/api/file'])
+
+/**
+ * 被封禁账号仍可访问的非公开接口白名单：
+ * 登录 / 注册 / 注册进度 / 续期 / 自动登录等公开路径在 PUBLIC_PATHS 中已放行，
+ * 这里额外放行「个人信息查询」与「注册付款截图上传」，其余业务接口一律拒绝。
+ */
+function isBannedAllowedPath(path: string, method: string) {
+  if (path === '/api/user/profile' && method === 'GET') return true
+  // 注册付款截图上传：handler 内会进一步限制被封账号仅可上传 payment 分类
+  if (path === '/api/file/upload' && method === 'POST') return true
+  return false
+}
+
 /**
  * 先做爬虫与来源校验、token 校验，再按 path + method 分发到各业务方法。
  * 独立出来便于最外层统一记录响应状态与耗时。
@@ -29,8 +47,11 @@ async function dispatchRequest(request: Request, env: Env) {
     if (request.method === 'OPTIONS') {
       return new Response(null, { headers })
     }
-    if (!isHumanRequest(request)) return jsonResp({ code: 403, msg: '禁止爬虫访问' }, 403)
     const path = new URL(request.url).pathname
+    // 所有用户请求必须携带合法的设备类型请求头（图片代理 / 文件下载由 <img> 等原生请求加载，无法自定义请求头，豁免）
+    if (!DEVICE_TYPE_EXEMPT_PATHS.has(path) && !getDeviceTypeHeader(request))
+      return jsonResp({ code: 400, msg: '缺少或无效的设备类型请求头' }, 400)
+    if (!isHumanRequest(request)) return jsonResp({ code: 403, msg: '禁止爬虫访问' }, 403)
     if (!isAllowedReferer(request)) return jsonResp({ code: 403, msg: '非法请求来源' }, 403)
     // 全局限流：同一 IP 每分钟超过上限直接拒绝，避免批量抓取与刷接口
     if (await isRateLimited(request, env)) {
@@ -56,8 +77,32 @@ async function dispatchRequest(request: Request, env: Env) {
     try {
       // 除免 token 接口外，其余接口都必须携带有效 token，且用户仍然存在
       if (!publicPath) {
-        userId = await getUserIdFromToken(request, env)
-        if (!userId) return jsonResp({ code: 401, msg: '登录状态已失效，请重新登录' }, 401)
+        const session = await getTokenSession(request, env)
+        if (!session?.userId) return jsonResp({ code: 401, msg: '登录状态已失效，请重新登录' }, 401)
+        // 被封禁账号：仅可访问登录、注册、个人信息，其余接口一律返回封禁 403（触发前端跳转封禁详情页）
+        let bannedActive = session.status === 'banned' && isBanActive(session.banUntil)
+        // 会话缓存可能仍标记为 banned，但管理员已解封：被禁会话实时核对一次，避免解封延迟
+        if (bannedActive) {
+          try {
+            const live = await env.DB.prepare(
+              `SELECT COALESCE(status, 'active') AS status, ban_reason, ban_until FROM users WHERE id = ?`,
+            ).bind(session.userId).first<{ status: string | null, ban_reason: string | null, ban_until: string | null }>()
+            if (live) {
+              session.status = live.status || 'active'
+              session.banReason = live.ban_reason || ''
+              session.banUntil = live.ban_until || null
+              bannedActive = session.status === 'banned' && isBanActive(session.banUntil)
+            }
+          } catch {}
+        }
+        if (bannedActive && !isBannedAllowedPath(path, request.method)) {
+          return jsonResp({
+            code: 403,
+            msg: `账号已被封禁${formatBanUntil(session.banUntil)}`,
+            data: { reason: session.banReason || '', banUntil: session.banUntil || '' },
+          }, 403)
+        }
+        userId = session.userId
         // 写入当前请求上下文，业务方法用 getRequestUserId 直接读取
         requestUserIds.set(request, userId)
 

@@ -1,5 +1,5 @@
 import type { Env } from './config'
-import { requireActiveUser } from './auth'
+import { getRequestUserId, requireActiveUser } from './auth'
 import { jsonResp } from './http'
 import { b2Delete, b2Get, b2Put, buildObjectKey, getMaxFileBytes, isValidObjectKey } from './b2'
 
@@ -52,14 +52,16 @@ export function parseFileData(raw: string, filename = ''): { bytes: Uint8Array, 
  * 返回 { key, url, size, contentType }
  */
 export async function handleFileUpload(request: Request, env: Env) {
-  const { userId, errResp } = await requireActiveUser(request, env)
-  if (!userId)
-    return errResp
-
   const body = await request.json().catch(() => ({})) as { data?: string, category?: string, filename?: string }
   const raw = String(body.data || '')
   const category = String(body.category || 'general').trim().toLowerCase().slice(0, 20)
   const filename = String(body.filename || '').trim()
+
+  const { userId, errResp } = await requireActiveUser(request, env)
+  // 被封禁账号允许上传注册付款截图（category=payment），其余分类仍按封禁拦截
+  const uploaderId = userId || (category === 'payment' ? getRequestUserId(request) : 0)
+  if (!uploaderId)
+    return errResp
   if (!raw)
     return jsonResp({ code: 400, msg: '缺少文件数据' }, 400)
 

@@ -1,4 +1,4 @@
-import { formatBanUntil, getClientIp, getDeviceTypeFromRequest, getUserIdFromToken, isBanActive, issueTokens, refreshAccessToken, requireActiveUser } from './auth'
+import { formatBanUntil, getClientIp, getDeviceTypeFromRequest, getRequestUserId, getTokenSession, getUserIdFromToken, isBanActive, issueTokens, refreshAccessToken, requireActiveUser } from './auth'
 import { b2Delete, b2Put, buildObjectKey, getMaxFileBytes, isValidObjectKey, toFileUrl } from './b2'
 import { APP_CONFIG } from './config'
 import { parseFileData } from './file'
@@ -8,106 +8,289 @@ import { hashPassword, isLegacyPasswordHash, sha256Hex, verifyPassword } from '.
 
 export { sha256Hex }
 
+/** 游客新建限频：同一 IP 每个窗口内最多新建的游客数，超出后拒绝（防批量刷号） */
+const GUEST_CREATE_LIMIT = 10
+const GUEST_CREATE_WINDOW_SEC = 3600
+
+/** 浏览器 UA 特征校验：真实浏览器 UA 均以 Mozilla/5.0 开头且含内核标识 */
+function isBrowserLikeUserAgent(ua) {
+  const v = String(ua || '').trim()
+  if (!/^Mozilla\/5\.0/i.test(v))
+    return false
+  return /AppleWebKit|Gecko|Chrome|Safari|Firefox|Edg|OPR|CriOS|FxiOS|MicroMessenger|QQ/i.test(v)
+}
+
+/** 指纹格式校验：thumbmark 生成 32 位十六进制 */
+function isValidFingerprint(fingerprint) {
+  return /^[0-9a-f]{32}$/i.test(String(fingerprint || ''))
+}
+
+/** 游客新建前检查配额：超限返回 false；KV 不可用时放行，避免误伤 */
+async function checkGuestCreateQuota(env, ip) {
+  const kv = env.HOT_KV
+  if (!kv)
+    return true
+  try {
+    const count = Number(await kv.get(`guest-create:${ip}`)) || 0
+    return count < GUEST_CREATE_LIMIT
+  } catch {
+    return true
+  }
+}
+
+/** 游客行真正插入成功后再计数，避免 INSERT 失败 / 唯一键冲突也消耗配额 */
+async function bumpGuestCreateQuota(env, ip) {
+  const kv = env.HOT_KV
+  if (!kv)
+    return
+  const key = `guest-create:${ip}`
+  try {
+    const count = Number(await kv.get(key)) || 0
+    await kv.put(key, String(count + 1), { expirationTtl: GUEST_CREATE_WINDOW_SEC })
+  } catch {
+    // 计数是尽力而为的限频，KV 异常不影响登录主流程
+  }
+}
+
+/**
+ * 检查命中用户的封禁状态：
+ *  - 封禁生效中：返回该行，调用方按被封账号处理（正常返回 token + 封禁信息，前端跳转封禁详情页）
+ *  - 限时封禁已到期：顺手恢复为 active 并返回 null
+ *  - 正常用户：返回 null
+ */
+async function resolveBanState(DB, row) {
+  if (!row || row.status !== 'banned')
+    return null
+  if (isBanActive(row.ban_until))
+    return row
+  await DB.prepare(
+    `UPDATE users SET status = 'active', ban_reason = '', ban_until = NULL WHERE id = ?`,
+  ).bind(row.id).run().catch(() => {})
+  return null
+}
+
+/** IP + 指纹 + salt → 22 位 finger_id；不同 salt 隔离主身份 / 游客槽位，避免互相命中 */
+async function makeFingerId(clientIP: string, fingerprint: string, salt = '') {
+  const raw = `${clientIP}###${fingerprint}${salt}`
+  return hashToFingerId(raw)
+}
+
+/** 任意字符串 → 22 位 finger_id（SHA-256 + base64url） */
+async function hashToFingerId(raw: string) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw))
+  return btoa(String.fromCharCode(...new Uint8Array(buf)))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=/g, '')
+    .slice(0, 22)
+}
+
+/** /auto 需要返回给前端的完整用户字段（含封禁信息） */
+const AUTO_USER_FIELDS = `id, username, nickname, avatar_url, id_card, is_admin, vip_level,
+  COALESCE(status, 'active') AS status, ban_reason, ban_until, finger_id`
+
+/**
+ * 被禁账号提交注册时分配的新指纹：由旧账号 id 与原 finger_id 确定性派生，
+ * 与封禁指纹完全隔离；同一被封账号重复申请复用同一干净用户行。
+ */
+async function makeRebornFingerId(row: { id: number, finger_id?: string | null }) {
+  return hashToFingerId(`reborn###${row.id}###${row.finger_id || ''}`)
+}
+
+/** 确保被禁账号重新注册用的干净用户行（全新指纹、active 状态）存在，返回该行 id；失败返回 0 */
+async function ensureRebornUserRow(DB, bannedRow: { id: number, finger_id?: string | null }) {
+  const rebornFingerId = await makeRebornFingerId(bannedRow)
+  const inserted = await DB.prepare(
+    `INSERT OR IGNORE INTO users (finger_id, status) VALUES (?, 'active')`,
+  ).bind(rebornFingerId).run()
+  let cleanId = Number(inserted?.meta?.last_row_id) || 0
+  const isNew = Number(inserted?.meta?.changes) > 0
+  if (!isNew || !cleanId) {
+    const existing = await DB.prepare(`SELECT id FROM users WHERE finger_id = ?`).bind(rebornFingerId).first()
+    cleanId = Number(existing?.id) || 0
+  }
+  return cleanId
+}
+
+/** 查找被禁账号重新注册用的干净用户行 id（不存在时返回 0，不创建） */
+async function findRebornUserRowId(DB, bannedRow: { id: number, finger_id?: string | null }) {
+  const rebornFingerId = await makeRebornFingerId(bannedRow)
+  const existing = await DB.prepare(`SELECT id FROM users WHERE finger_id = ?`).bind(rebornFingerId).first()
+  return Number(existing?.id) || 0
+}
+
+/**
+ * 被封禁账号的 /auto 响应：正常返回 token（不返回 403，除登录 / 注册 / 个人信息外其余接口会被中间件拒绝），
+ * 同时附带封禁原因 / 截止时间，前端据此跳转到封禁详情页；用户资料统一由 GET /api/user/profile 获取。
+ */
+async function bannedAutoData(DB, row, deviceType, ua) {
+  const issued = await issueTokens(DB, row.id, deviceType, ua)
+  return {
+    token: issued.accessToken,
+    refreshToken: issued.refreshToken,
+    expiresIn: issued.expiresIn,
+    isNew: false,
+    banned: true,
+    banReason: row.ban_reason || '',
+    banUntil: row.ban_until || '',
+  }
+}
+
 /**
  * 自动登录 POST /api/user/auto
  * 规则：
- *  - 带有效 token：直接复用（同一浏览器刷新不会换身份）
- *  - guest=true（游客入口）：用游客专属指纹复用 / 新建游客身份，不会命中已登录账号
- *  - 指纹命中纯游客：复用该游客及其 token
+ *  - 带有效 token：校验封禁状态后重签双 token 复用（同一浏览器刷新不会换身份）
+ *  - 指纹命中纯游客：校验封禁状态后复用该游客及其 token
  *  - 指纹命中 VIP / 已注册账号：不返回账号身份，改为分配游客 token（不强制登录）
+ *  - 命中的账号 / 游客处于封禁生效中：正常返回该被封身份的 token + 封禁信息，前端跳转封禁详情页
  *  - 全部未命中：新建游客并签发 token
  */
 export async function handleAutoLogin(request, env) {
   const DB = env.DB
 
-  // 1. 请求已带 token：查库校验并复用
+  // 浏览器特征校验：非浏览器 UA 直接拒绝，抬高脚本模拟门槛
+  const ua = request.headers.get('user-agent') || ''
+  if (!isBrowserLikeUserAgent(ua))
+    return jsonResp({ code: 403, msg: '请使用浏览器访问' }, 403)
+
+  const body = await request.json().catch(() => ({}))
+  // 设备类型：来自 X-Device-Type 请求头（全局中间件已强制校验）
+  const deviceType = getDeviceTypeFromRequest(request, body)
+  const clientIP = getClientIp(request) || 'unknown_ip'
+  const fingerprint = String(body.fingerprint || '').trim()
+
+  // 1. 请求已带 token：查库校验；被封禁则正常返回该账号 token + 封禁信息，有效则重签双 token
   const authHeader = request.headers.get('Authorization') || ''
   if (authHeader.startsWith('Bearer ')) {
-    const token = authHeader.replace('Bearer ', '').trim()
-    const tokenUserId = await getUserIdFromToken(request, env)
-    if (tokenUserId) {
-      return jsonResp({ code: 200, data: { token, isNew: false } })
+    const session = await getTokenSession(request, env)
+    if (session?.userId) {
+      const row = await DB.prepare(`SELECT ${AUTO_USER_FIELDS} FROM users WHERE id = ?`).bind(session.userId).first()
+      if (row?.id) {
+        const banned = await resolveBanState(DB, row)
+        if (banned)
+          return jsonResp({ code: 200, data: await bannedAutoData(DB, row, deviceType, ua) })
+        const issued = await issueTokens(DB, session.userId, deviceType, ua)
+        return jsonResp({
+          code: 200,
+          data: { token: issued.accessToken, refreshToken: issued.refreshToken, expiresIn: issued.expiresIn, isNew: false },
+        })
+      }
     }
   }
 
-  // 2. 没有有效 token：按 IP + 指纹匹配已有用户
-  const body = await request.json().catch(() => ({}))
-  // 设备类型：同账号同类型互斥（后登录踢前登录），不同类型可同时在线
-  const deviceType = getDeviceTypeFromRequest(request, body)
-  // 登录客户端信息：机型 / 系统 / 浏览器，随会话落库
-  const ua = request.headers.get('user-agent') || ''
-  let fingerprint = body.fingerprint
-  fingerprint = fingerprint?.trim() || null
-  const clientIP = request.headers.get('cf-connecting-ip') || 'unknown_ip'
-  /** IP + 指纹 → 22 位标识；salt 用于区分账号指纹与游客指纹，避免互相命中 */
-  const buildFingerId = async (salt = '') => {
-    const raw = `${clientIP}###${fingerprint}${salt}`
-    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw))
-    return btoa(String.fromCharCode(...new Uint8Array(buf)))
-      .replace(/\+/g, '-')
-      .replace(/\//g, '_')
-      .replace(/=/g, '')
-      .slice(0, 22)
-  }
+  // 2. 没有有效 token：按 IP + 指纹匹配已有用户（fingerprint / clientIP 已在前面解析）
+  // 指纹格式校验：非法值视为脚本伪造，直接拒绝
+  if (!isValidFingerprint(fingerprint))
+    return jsonResp({ code: 400, msg: '无效的设备指纹' })
+  /** salt 用于区分账号指纹与游客槽位，避免互相命中 */
+  const buildFingerId = (salt = '') => makeFingerId(clientIP, fingerprint, salt)
 
-  /** 复用或新建游客身份：游客指纹用独立槽位，避免和已升级为账号的旧行互相占用 */
+  /**
+   * 复用或新建游客身份：游客指纹用独立槽位，避免和已升级为账号的旧行互相占用。
+   * 返回判别结构：
+   *  - { kind: 'ok', data }   成功复用 / 新建游客
+   *  - { kind: 'limited' }    游客新建配额用尽
+   *  - { kind: 'banned', row } 槽位命中封禁中的用户，不再分配新游客，改发该被封身份 token 并跳转封禁详情页
+   */
   const resolveGuest = async () => {
     const baseGuestId = await buildFingerId('###guest')
     // 游客指纹按槽位递增：同一浏览器「游客 → 注册 → 退出」后不会撞上已升级为账号的旧行
     const slots = [baseGuestId, ...Array.from({ length: 9 }, (_, i) => `${baseGuestId}~${i + 1}`)]
     const placeholders = slots.map(() => '?').join(', ')
     const { results } = await DB.prepare(
-      `SELECT id, username, vip_level, is_admin, finger_id FROM users
+      `SELECT ${AUTO_USER_FIELDS}
+       FROM users
        WHERE finger_id IN (${placeholders}) ORDER BY id DESC`,
     ).bind(...slots).all()
     const rows = results || []
+    // 任一槽位命中生效中的封禁：整台浏览器不再分配游客身份，防止换槽位绕过封禁
+    const bannedRow = rows.find(row => row.status === 'banned' && isBanActive(row.ban_until))
+    if (bannedRow)
+      return { kind: 'banned', row: bannedRow }
     const guestRow = rows.find(
       row => !String(row.username || '').trim() && !Number(row.vip_level) && !row.is_admin,
     )
     if (guestRow?.id) {
+      // 限时封禁已到期：顺手恢复后再签发
+      const banned = await resolveBanState(DB, guestRow)
+      if (banned)
+        return { kind: 'banned', row: banned }
       // token 库里只存摘要，无法回读，命中游客时直接签发新的
       const issued = await issueTokens(DB, guestRow.id, deviceType, ua)
-      return { token: issued.accessToken, refreshToken: issued.refreshToken, expiresIn: issued.expiresIn, isNew: false }
+      return { kind: 'ok', data: { token: issued.accessToken, refreshToken: issued.refreshToken, expiresIn: issued.expiresIn, isNew: false } }
     }
     const used = new Set(rows.map(row => row.finger_id))
     const freeSlot = slots.find(slot => !used.has(slot)) || `${baseGuestId}~${Date.now()}`
-    await DB.prepare(`INSERT INTO users (finger_id) VALUES (?)`).bind(freeSlot).run()
-    const created = await DB.prepare(`SELECT last_insert_rowid() AS id`).first()
-    const issued = await issueTokens(DB, created.id, deviceType, ua)
-    return { token: issued.accessToken, refreshToken: issued.refreshToken, expiresIn: issued.expiresIn, isNew: true }
+    if (!(await checkGuestCreateQuota(env, clientIP)))
+      return { kind: 'limited' }
+    // INSERT OR IGNORE + 回查：并发首访撞 finger_id 唯一索引时复用已建游客，不返回 500
+    const inserted = await DB.prepare(`INSERT OR IGNORE INTO users (finger_id) VALUES (?)`).bind(freeSlot).run()
+    let guestId = Number(inserted?.meta?.last_row_id) || 0
+    let isNew = Number(inserted?.meta?.changes) > 0
+    if (!isNew || !guestId) {
+      const existing = await DB.prepare(`SELECT id FROM users WHERE finger_id = ?`).bind(freeSlot).first()
+      guestId = Number(existing?.id) || 0
+      isNew = false
+    }
+    if (!guestId)
+      throw new Error('游客创建失败')
+    // 仅在真正插入新行后消耗配额
+    if (isNew)
+      await bumpGuestCreateQuota(env, clientIP)
+    const issued = await issueTokens(DB, guestId, deviceType, ua)
+    return { kind: 'ok', data: { token: issued.accessToken, refreshToken: issued.refreshToken, expiresIn: issued.expiresIn, isNew } }
   }
 
-  // 3. 游客入口：VIP 退出登录后仍可用游客身份浏览，不会复用账号 token
-  if (body.guest === true) {
-    return jsonResp({ code: 200, data: await resolveGuest() })
-  }
-
-  // 4. 账号自动登录：命中游客则复用；命中 VIP / 注册账号则改发游客 token，不强制登录
+  // 3. 按指纹自动判断身份：命中游客则复用；命中 VIP / 注册账号则改发游客 token，不强制登录
   const fingerId = await buildFingerId()
   if (fingerId) {
     const row = await DB.prepare(
-      `SELECT id, username, vip_level, is_admin FROM users WHERE finger_id = ?`,
+      `SELECT ${AUTO_USER_FIELDS} FROM users WHERE finger_id = ?`,
     ).bind(fingerId).first()
     if (row?.id) {
+      // 命中的身份仍在封禁中：正常返回该被封身份 token + 封禁信息，前端跳转封禁详情页
+      const banned = await resolveBanState(DB, row)
+      if (banned)
+        return jsonResp({ code: 200, data: await bannedAutoData(DB, row, deviceType, ua) })
       const isGuest = !String(row.username || '').trim() && !Number(row.vip_level) && !row.is_admin
       // 已绑定 VIP / 注册账号：不自动登录账号，直接分配游客身份
-      if (!isGuest)
-        return jsonResp({ code: 200, data: await resolveGuest() })
+      if (!isGuest) {
+        const guest = await resolveGuest()
+        if (guest.kind === 'limited')
+          return jsonResp({ code: 429, msg: '操作过于频繁，请稍后再试' }, 429)
+        if (guest.kind === 'banned')
+          return jsonResp({ code: 200, data: await bannedAutoData(DB, guest.row, deviceType, ua) })
+        return jsonResp({ code: 200, data: guest.data })
+      }
       const issued = await issueTokens(DB, row.id, deviceType, ua)
       return jsonResp({ code: 200, data: { token: issued.accessToken, refreshToken: issued.refreshToken, expiresIn: issued.expiresIn, isNew: false } })
     }
   }
 
-  // 5. 新建游客并签发 token（isNew 用于前端首次进入播放页的欢迎提示）
-  await DB.prepare(`INSERT INTO users (finger_id) VALUES (?)`).bind(fingerId).run()
-  const row = await DB.prepare(`SELECT last_insert_rowid() AS id`).first()
-  const issued = await issueTokens(DB, row.id, deviceType, ua)
-  return jsonResp({ code: 200, data: { token: issued.accessToken, refreshToken: issued.refreshToken, expiresIn: issued.expiresIn, isNew: true } })
+  // 4. 新建游客并签发 token（isNew 用于前端首次进入播放页的欢迎提示）
+  if (!(await checkGuestCreateQuota(env, clientIP)))
+    return jsonResp({ code: 429, msg: '操作过于频繁，请稍后再试' }, 429)
+  // INSERT OR IGNORE + 回查：同指纹并发首访撞唯一索引时复用已建游客，不返回 500
+  const inserted = await DB.prepare(`INSERT OR IGNORE INTO users (finger_id) VALUES (?)`).bind(fingerId).run()
+  let guestId = Number(inserted?.meta?.last_row_id) || 0
+  let isNew = Number(inserted?.meta?.changes) > 0
+  if (!isNew || !guestId) {
+    const existing = await DB.prepare(`SELECT id FROM users WHERE finger_id = ?`).bind(fingerId).first()
+    guestId = Number(existing?.id) || 0
+    isNew = false
+  }
+  if (!guestId)
+    return jsonResp({ code: 500, msg: '自动登录失败，请稍后再试' }, 500)
+  // 仅在真正插入新行后消耗配额
+  if (isNew)
+    await bumpGuestCreateQuota(env, clientIP)
+  const issued = await issueTokens(DB, guestId, deviceType, ua)
+  return jsonResp({ code: 200, data: { token: issued.accessToken, refreshToken: issued.refreshToken, expiresIn: issued.expiresIn, isNew } })
 }
 
 /**
  * 用 refresh token 换取新的 access token POST /api/user/refresh
- * 免登录接口（PUBLIC_PATHS），refresh token 无效 / 过期 / 用户被封禁时返回 401
+ * 免登录接口（PUBLIC_PATHS），refresh token 无效 / 过期时返回 401
  */
 export async function handleRefreshToken(request, env) {
   const body = await request.json().catch(() => ({}))
@@ -137,7 +320,10 @@ export function mapUserProfile(row) {
     /** 身份证号：允许重复，仅用于登录匹配 */
     idCard: row.id_card || '',
     /** 账号状态：active 正常 / banned 已封禁 */
-    status: row.status || 'active',
+    status: row.status === 'banned' ? 'banned' : 'active',
+    /** 封禁原因与截止时间（仅封禁账号有值，空串表示未封禁；banUntil 空为永久封禁） */
+    banReason: row.status === 'banned' ? (row.ban_reason || '') : '',
+    banUntil: row.status === 'banned' ? (row.ban_until || '') : '',
   }
 }
 
@@ -239,6 +425,9 @@ export async function handleUserLogin(request, env) {
     await env.DB.prepare(
       `UPDATE users SET status = 'active', ban_reason = '', ban_until = NULL WHERE id = ?`,
     ).bind(row.id).run()
+    row.status = 'active'
+    row.ban_reason = ''
+    row.ban_until = null
   }
   await touchLastLogin(env, row.id)
   // 登录时写 KV 记录 IP（登录走 PUBLIC_PATHS，index.js 里那步不执行）
@@ -255,19 +444,27 @@ export async function handleUserLogin(request, env) {
   })
 }
 
-/** 当前登录用户信息 GET /api/user/profile */
+/** 当前登录用户信息 GET /api/user/profile（被封禁账号也可查询，用于封禁详情页展示用户信息） */
 export async function handleGetUserProfile(request, env) {
-  const { userId, errResp } = await requireActiveUser(request, env)
-  if (errResp) return errResp
+  const userId = getRequestUserId(request)
+  if (!userId)
+    return jsonResp({ code: 401, msg: '请先登录' }, 401)
   const row = await env.DB.prepare(
-    `SELECT id, username, nickname, avatar_url, id_card, is_admin, vip_level FROM users WHERE id = ?`,
+    `SELECT id, username, nickname, avatar_url, id_card, is_admin, vip_level,
+            COALESCE(status, 'active') AS status, ban_reason, ban_until
+     FROM users WHERE id = ?`,
   )
     .bind(userId)
     .first()
   if (!row?.id) {
     return jsonResp({ code: 401, msg: '账号不存在' }, 401)
   }
-  return jsonResp({ code: 200, msg: '请求成功', data: mapUserProfile(row) })
+  // 限时封禁已到期：顺手恢复后再返回正常资料
+  const banned = await resolveBanState(env.DB, row)
+  const profileRow = banned
+    ? { ...row, status: 'banned' }
+    : { ...row, status: 'active', ban_reason: '', ban_until: null }
+  return jsonResp({ code: 200, msg: '请求成功', data: mapUserProfile(profileRow) })
 }
 
 /**
@@ -465,15 +662,30 @@ export async function handleRegister(request, env) {
   }
 
   const DB = env.DB
-  // user_id 必填：注册必须绑定当前 userToken
+  // user_id 必填：注册必须绑定当前 userToken（普通游客 / 被封禁账号均可）
   const submitterId = await getUserIdFromToken(request, env)
   if (!submitterId)
     return jsonResp({ code: 401, msg: '登录状态已失效，请刷新页面后重试' })
-  // 同一 userToken 已有审批中 / 已通过的申请时，不允许再次提交（被拒绝的可以重新申请）
+  const submitterRow = await DB.prepare(
+    `SELECT id, finger_id, COALESCE(status, 'active') AS status, ban_reason, ban_until
+     FROM users WHERE id = ?`,
+  ).bind(submitterId).first()
+  if (!submitterRow?.id)
+    return jsonResp({ code: 401, msg: '登录状态已失效，请刷新页面后重试' })
+  // 被禁账号提交注册：为其创建一个全新指纹的干净用户行（active），申请绑定到该新行，
+  // 审批通过后升级的是这个新账号，不继承原被封账号的封禁状态。
+  let bindUserId = submitterId
+  if (await resolveBanState(DB, submitterRow)) {
+    const cleanId = await ensureRebornUserRow(DB, submitterRow)
+    if (!cleanId)
+      return jsonResp({ code: 500, msg: '注册申请提交失败，请稍后重试' }, 500)
+    bindUserId = cleanId
+  }
+  // 同一账号（被封账号按其新指纹用户行）已有审批中 / 已通过的申请时，不允许再次提交（被拒绝的可以重新申请）
   const mine = await DB.prepare(
     `SELECT status FROM registration_request
      WHERE user_id = ? AND status IN ('pending', 'approved') ORDER BY id DESC LIMIT 1`,
-  ).bind(submitterId).first()
+  ).bind(bindUserId).first()
   if (mine) {
     return jsonResp({
       code: 400,
@@ -518,7 +730,7 @@ export async function handleRegister(request, env) {
     `INSERT INTO registration_request
        (user_id, username, nickname, password, phone, email, payment_screenshot, status, create_time)
      VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', DATETIME('now'))`,
-  ).bind(submitterId, username, nickname, hashed, phone, email, screenshotKey).run()
+  ).bind(bindUserId, username, nickname, hashed, phone, email, screenshotKey).run()
   return jsonResp({ code: 200, msg: '注册申请已提交，请等待管理员审批' })
 }
 
@@ -546,9 +758,21 @@ export async function handleRegisterStatus(request, env) {
   if (!userId) {
     return jsonResp({ code: 400, msg: '请输入用户名' })
   }
+  // 被禁账号的注册申请绑定在其「新指纹」干净用户行上，查询时一并匹配
+  let queryUserId = userId
+  try {
+    const submitter = await env.DB.prepare(
+      `SELECT id, finger_id, COALESCE(status, 'active') AS status, ban_reason, ban_until
+       FROM users WHERE id = ?`,
+    ).bind(userId).first()
+    if (submitter && await resolveBanState(env.DB, submitter)) {
+      const rebornId = await findRebornUserRowId(env.DB, submitter)
+      if (rebornId) queryUserId = rebornId
+    }
+  } catch { /* 回退按 token 用户查询 */ }
   const row = await env.DB.prepare(
     `SELECT ${FIELDS} FROM registration_request WHERE user_id = ? ORDER BY id DESC LIMIT 1`,
-  ).bind(userId).first()
+  ).bind(queryUserId).first()
   // 当前账号没有申请时返回 null，前端静默展示「暂无申请」
   return jsonResp({ code: 200, data: row || null })
 }

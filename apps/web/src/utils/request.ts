@@ -3,8 +3,9 @@
  *
  * 约定：
  *  - 响应结构统一为 { code, message, data }，code === 0 视为成功
- *  - 请求自动携带 Bearer Token（来自 stores/user）
+ *  - 请求自动携带 Bearer Token（来自 stores/user）与 X-Device-Type 设备类型请求头
  *  - 401 清理登录态并回到开屏页重新自动登录，其余错误统一 toast 提示
+ *  - 403 封禁响应（data 中带 banUntil）保留 token、记录封禁信息并跳转封禁详情页 /banned
  *  - 服务端返回的错误（HTTP 异常状态 / 业务 code 非成功）自动上报错误日志，
  *    断网 / 超时等用户自身网络问题不上报
  */
@@ -37,7 +38,8 @@ function relogin() {
   }
   reloginPending = true
   sessionStorage.setItem(RELOGIN_KEY, String(Date.now()))
-  showToast('登录已过期，正在重新登录…')
+  // 刷新失败后重载会走指纹自动登录（可能以游客身份进入），不能提示“重新登录”误导用户
+  showToast('登录状态已失效，正在重新加载…')
   window.setTimeout(() => window.location.reload(), 300)
 }
 
@@ -93,7 +95,7 @@ export async function refreshSession(): Promise<string | null> {
 
 http.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
   const userStore = useUserStore()
-  // 每个请求都带上设备类型，后端据此做同类型互斥登录（手机 / 平板 / 电脑 / 电视各限一台）
+  // 每个请求都带上设备类型请求头（后端强制要求，缺失直接拒绝），同时用于同类型互斥登录
   config.headers.set('X-Device-Type', getDeviceType())
   // access token 已过期或临近过期（剩余 5 分钟内）：先无感续期再发请求，避免先吃一个 401
   // refresh 请求自身标记 _skipAuthRefresh，跳过此处避免递归
@@ -142,6 +144,32 @@ http.interceptors.response.use(
         requestPayload: error.config?.params ?? error.config?.data,
         responseBody: error.response?.data,
       })
+    }
+
+    // 封禁 403：接口封禁响应统一带 data.banUntil 标记。
+    // 被禁账号正常持有 token（仅登录 / 注册 / 个人信息可用），这里保留 token、记录封禁信息并跳转封禁详情页。
+    const banData = error.response?.data?.data as Record<string, unknown> | undefined
+    const isBanned = status === 403
+      && !!banData
+      && typeof banData === 'object'
+      && 'banUntil' in banData
+    if (isBanned) {
+      const reqUrl = String(error.config?.url || '')
+      // 登录接口的封禁 403 属于「尝试登录被封账号」，只提示原因、不跳转封禁详情页
+      const isLoginRequest = reqUrl.startsWith('/api/user/login')
+      if (!isLoginRequest) {
+        userStore.setBanInfo({
+          reason: String(banData?.reason || ''),
+          banUntil: String(banData?.banUntil || ''),
+        })
+        const pathname = window.location.pathname
+        const onBannedPage = pathname.startsWith('/banned')
+        const onRegisterPage = pathname.startsWith('/register')
+        if (!onBannedPage && !onRegisterPage) {
+          window.location.replace('/banned')
+          return Promise.reject(error)
+        }
+      }
     }
 
     if (status === 401) {
