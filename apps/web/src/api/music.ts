@@ -396,7 +396,8 @@ export interface SongThemeColor {
 /** 取歌曲封面主题色；失败返回 null，由调用方自行兜底 */
 export async function getSongThemeColor(id: string | number): Promise<SongThemeColor | null> {
   try {
-    return await request.get<SongThemeColor>('/api/song/theme-color', { params: { id } })
+    // 后端需要下载并解码封面，放宽超时避免慢图被前端提前中断
+    return await request.get<SongThemeColor>('/api/song/theme-color', { params: { id }, timeout: 20000 })
   } catch {
     return null
   }
@@ -415,6 +416,23 @@ export async function reportSongMeta(
     return true
   } catch {
     return false
+  }
+}
+
+/**
+ * 上报浏览器端提取的封面主题色（后端无法解码 WebP 等格式时的兜底）。
+ * 后端会归一化到内置调色板并入库，返回归一化后的颜色；失败返回空串。
+ */
+export async function reportSongThemeColor(id: number | string, themeColor: string): Promise<string> {
+  try {
+    const data = await request.post<{ themeColor?: string }>(
+      '/api/song/meta',
+      { id, themeColor },
+      { _silent: true } as AxiosRequestConfig,
+    )
+    return data?.themeColor || ''
+  } catch {
+    return ''
   }
 }
 

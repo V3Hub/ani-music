@@ -14,8 +14,18 @@
         <div class="slide-content">
           <div class="cover-box">
             <!-- 原生 img：切歌只换 src，浏览器会保留旧画面直到新图解码完成；
-                 用 van-image 会先切到 loading 占位，表现为切歌时封面闪一下 -->
-            <img class="cover-img" :src="song.pic ?? ''" alt="" draggable="false">
+                 加载失败时先改走图片代理重试，仍失败展示占位图，避免整块空白 -->
+            <img
+              v-if="song.pic && !coverStates[coverKey(song)]?.failed"
+              class="cover-img"
+              :src="coverSrc(song)"
+              alt=""
+              draggable="false"
+              @error="onCoverError(song)"
+            >
+            <div v-else class="cover-fallback">
+              <AppIcon name="music-notes" size="56" />
+            </div>
           </div>
 
           <div
@@ -107,7 +117,7 @@
               :readonly="!isCurrent(song)"
               bar-height="3"
               button-size="14"
-              active-color="#fff"
+              :active-color="sliderActiveColor"
               inactive-color="transparent"
               @update:model-value="onSliderUpdate"
               @drag-end="onSliderDragEnd"
@@ -128,7 +138,9 @@ import { useSongCarousel } from '@/composables/player/useSongCarousel'
 import { usePlayerStore } from '@/stores/player'
 import { Swiper, SwiperSlide } from 'swiper/vue'
 import 'swiper/css'
-import { ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
+import { usePlayerSkin } from '@/composables/usePlayerSkin'
+import AppIcon from '@/components/common/AppIcon.vue'
 
 const props = defineProps<{
   favoriteSongs: Song[]
@@ -152,6 +164,48 @@ function visibleTags(song: Song): SongTagItem[] {
 }
 
 const player = usePlayerStore()
+const { skin } = usePlayerSkin()
+/** 黑金皮肤下进度条高亮色为金色，其余皮肤保持白色 */
+const sliderActiveColor = computed(() => (skin.value.id === 'noir' ? '#d4af37' : '#fff'))
+
+/** 封面加载兜底：直连失败先改用图片代理重试，仍失败展示占位图 */
+const API_BASE = import.meta.env.VITE_API_BASE_URL || ''
+interface CoverState {
+  proxy?: boolean
+  failed?: boolean
+}
+const coverStates = reactive<Record<string, CoverState>>({})
+function coverKey(song: Song) {
+  return `${song.id}|${song.pic || ''}`
+}
+function toAbsoluteUrl(url: string) {
+  try {
+    return new URL(url, window.location.origin).href
+  } catch {
+    return url
+  }
+}
+function coverSrc(song: Song) {
+  const pic = song.pic || ''
+  if (!pic)
+    return ''
+  const state = coverStates[coverKey(song)]
+  if (!state?.proxy)
+    return pic
+  if (/^(data|blob):/i.test(pic))
+    return pic
+  return `${API_BASE}/api/img/proxy?url=${encodeURIComponent(toAbsoluteUrl(pic))}`
+}
+function onCoverError(song: Song) {
+  const key = coverKey(song)
+  const state = coverStates[key] || (coverStates[key] = {})
+  if (!state.proxy && song.pic && !/^(data|blob):/i.test(song.pic)) {
+    state.proxy = true
+    return
+  }
+  state.failed = true
+}
+
 const { slots, onSwiperReady, onSlideChange } = useSongCarousel()
 const { currentLine, registerLyricContainer } = useLyricSync()
 const { onSeekEnd, onSeeking } = usePlaybackControl()
@@ -261,6 +315,16 @@ function onSliderDragEnd() {
       object-fit: cover;
       // 封面未加载完时露出主题底色，避免白闪
       background-color: var(--theme-background, #0a0b16);
+    }
+
+    .cover-fallback {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 100%;
+      color: rgba(255, 255, 255, 0.32);
+      background: rgba(255, 255, 255, 0.06);
     }
   }
 
@@ -469,5 +533,28 @@ function onSliderDragEnd() {
       box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.22);
     }
   }
+}
+
+/* 黑金皮肤：活跃歌词、缓存进度条与歌曲标签统一做金色强调 */
+:global(html.player-skin-noir) .player-stage .lyric-line.active {
+  color: #d4af37;
+}
+
+:global(html.player-skin-noir) .player-stage .buffer-bar {
+  background: rgba(212, 175, 55, 0.38);
+}
+
+:global(html.player-skin-noir) .player-stage .tag-outline {
+  color: #d4af37;
+  border-color: rgba(212, 175, 55, 0.55);
+}
+
+:global(html.player-skin-noir) .player-stage .tag-solid {
+  color: #d4af37;
+  background: rgba(212, 175, 55, 0.16);
+}
+
+:global(html.player-skin-noir) .player-stage :deep(.van-slider__button) {
+  box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.35);
 }
 </style>

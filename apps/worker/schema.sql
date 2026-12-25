@@ -394,6 +394,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS uniq_users_phone ON users(phone) WHERE phone I
 -- 2026-12-25
 --   drop-users-updated-at
 --     * 删除 users.updated_at 无用列（代码中无任何读写，长期为 NULL）
+--   normalize-cover-url
+--     * songs.cover_url 历史 http:// / // 统一升级为 https://，避免 HTTPS 页面混合内容拦截
 --
 -- 2026-12-21
 --   drop-users-token

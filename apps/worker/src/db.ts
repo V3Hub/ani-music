@@ -1,5 +1,18 @@
 import { encodeId, ID_KIND } from './id'
 import { clearNotifications } from './notify'
+import { nearestThemeColor } from './theme-palette'
+
+/**
+ * 统一封面地址协议：http:// 与协议相对 // 一律升级为 https://。
+ * 生产页面是 HTTPS，http 封面会被浏览器当作混合内容拦截或升级失败，导致封面不显示。
+ */
+export function normalizeCoverUrl(raw: unknown): string {
+  let url = String(raw ?? '').trim()
+  if (!url) return ''
+  if (url.startsWith('//')) url = `https:${url}`
+  else if (/^http:\/\//i.test(url)) url = `https://${url.slice(7)}`
+  return url
+}
 
 /** 歌曲行映射选项 */
 export interface MapSongRowOptions {
@@ -14,7 +27,7 @@ export function mapSongRow(item: any, options: MapSongRowOptions = {}) {
     id: encodeId(ID_KIND.song, item.id),
     singer: item.artist || '',
     title: item.title || '',
-    pic: item.cover_url || '',
+    pic: normalizeCoverUrl(item.cover_url),
     duration: item.duration || 0,
     album: item.album || '',
     publishTime: item.publish_time || '',
@@ -23,8 +36,8 @@ export function mapSongRow(item: any, options: MapSongRowOptions = {}) {
     song.favorite = Boolean(item.favorite)
     song.favoriteCount = Number(item.favorite_count) || 0
   }
-  // 客户端上报过主题色时才带上，避免列表里出现空字段
-  if (item.theme_color) song.themeColor = item.theme_color
+  // 客户端上报过主题色时才带上，避免列表里出现空字段；历史原始色统一收敛到调色板
+  if (item.theme_color) song.themeColor = nearestThemeColor(item.theme_color)
   if (options.unavailable) song.unavailable = true
   return song
 }

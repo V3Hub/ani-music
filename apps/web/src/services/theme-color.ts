@@ -8,9 +8,10 @@ import type { Song } from '@/types/music'
  *  3. 历史数据（库里旧的任意色）→ 读取时归一化后返回
  * 因此前端不再做本地取色，也不再上报主题色。
  */
-import { getSongThemeColor } from '@/api/music'
+import { getSongThemeColor, reportSongThemeColor } from '@/api/music'
 
 const DEFAULT_COLOR = '#000000'
+const API_BASE = import.meta.env.VITE_API_BASE_URL || ''
 
 /** 当前已应用的主题色，皮肤覆盖变化时需要重算 */
 let lastApplied = DEFAULT_COLOR
@@ -72,14 +73,106 @@ export function applyThemeColor(hex: string) {
   root.style.setProperty('--theme-primary-text', primaryLuminance > 0.55 ? '#1a1a2e' : '#ffffff')
 }
 
-/** 从后端获取主题色：后端入库时已归一化，取色失败时回退默认色 */
-async function fetchThemeColor(song: Song): Promise<string> {
-  const theme = await getSongThemeColor(song.id)
-  return theme && !theme.fallback ? theme.color : DEFAULT_COLOR
+/** 相对地址补成绝对地址：canvas 绘制远程图片需要完整 URL */
+function toAbsolute(url: string) {
+  try {
+    return new URL(url, window.location.origin).href
+  } catch {
+    return url
+  }
 }
+
+/** 远程封面统一走 Worker 图片代理取色：带 CORS 不污染画布，且支持 https 失败回退 http */
+function toProxyUrl(url: string) {
+  if (!url)
+    return ''
+  if (/^(data|blob):/i.test(url))
+    return url
+  return `${API_BASE}/api/img/proxy?url=${encodeURIComponent(toAbsolute(url))}`
+}
+
+/** 浏览器 canvas 提取封面平均色：用于后端无法解码（如 WebP）时的兜底 */
+function extractCoverColor(pic?: string): Promise<string> {
+  return new Promise((resolve) => {
+    if (!pic || typeof document === 'undefined') {
+      resolve('')
+      return
+    }
+    const img = new Image()
+    let settled = false
+    const done = (color: string) => {
+      if (settled)
+        return
+      settled = true
+      resolve(color)
+    }
+    img.crossOrigin = 'anonymous'
+    img.onload = () => {
+      try {
+        const size = 24
+        const canvas = document.createElement('canvas')
+        canvas.width = size
+        canvas.height = size
+        const ctx = canvas.getContext('2d')
+        if (!ctx) {
+          done('')
+          return
+        }
+        ctx.drawImage(img, 0, 0, size, size)
+        const { data } = ctx.getImageData(0, 0, size, size)
+        let r = 0
+        let g = 0
+        let b = 0
+        let count = 0
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] < 16)
+            continue
+          r += data[i]
+          g += data[i + 1]
+          b += data[i + 2]
+          count++
+        }
+        if (!count) {
+          done('')
+          return
+        }
+        const hex = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0')
+        done(`#${hex(r / count)}${hex(g / count)}${hex(b / count)}`)
+      } catch {
+        done('')
+      }
+    }
+    img.onerror = () => done('')
+    img.src = toProxyUrl(pic)
+  })
+}
+
+/**
+ * 解析歌曲主题色：
+ * 1. 优先后端返回的已归一化颜色
+ * 2. 后端取色失败（如 WebP 封面、上游慢图）时用浏览器 canvas 经图片代理取色并上报入库
+ * 3. 都失败时使用后端兜底调色板色，避免固定回退成纯黑
+ */
+async function resolveThemeColor(song: Song): Promise<string> {
+  const theme = await getSongThemeColor(song.id)
+  if (theme && !theme.fallback)
+    return theme.color
+  const localColor = await extractCoverColor(song.pic)
+  if (localColor) {
+    const saved = await reportSongThemeColor(song.id, localColor)
+    if (saved)
+      return saved
+    return localColor
+  }
+  return theme?.color || DEFAULT_COLOR
+}
+
+/** 同步请求序号：快速切歌时丢弃旧请求的颜色结果，避免覆盖当前歌曲 */
+let syncSeq = 0
 
 /** 把主题色写入 song 对象并应用到全局 */
 export async function syncThemeColor(song: Song) {
+  const seq = ++syncSeq
   if (song.themeColor) {
     applyThemeColor(song.themeColor)
     return
@@ -87,8 +180,10 @@ export async function syncThemeColor(song: Song) {
   if (!song.pic)
     return
 
-  song.themeColor = await fetchThemeColor(song)
-  applyThemeColor(song.themeColor)
+  const color = await resolveThemeColor(song)
+  song.themeColor = color
+  if (seq === syncSeq)
+    applyThemeColor(color)
 }
 
 /**
@@ -98,7 +193,7 @@ export async function syncThemeColor(song: Song) {
 export async function prefetchThemeColor(song?: Song | null) {
   if (!song?.pic || song.themeColor)
     return
-  song.themeColor = await fetchThemeColor(song)
+  song.themeColor = await resolveThemeColor(song)
 }
 
 // ========== 颜色工具 ==========

@@ -2,77 +2,11 @@ import { getRequestUserId } from './auth'
 import { jsonResp } from './http'
 import { decodeId, encodeId, ID_KIND } from './id'
 import { invalidateSongMeta } from './song'
+import { hexToRgb, nearestThemeColor, THEME_PALETTE } from './theme-palette'
+
+export { hexToRgb, nearestThemeColor, rgbToHsl, THEME_PALETTE } from './theme-palette'
 
 export const themeColorCache = new Map()
-
-/**
- * 内置主题色调色板（唯一来源，前端 constants/theme-palette.ts 需保持同步）。
- * 12 个色相均匀分布的低饱和中间调：在暗色毛玻璃/半透明背景上做光晕、描边与强调色
- * 都不会刺眼，白色文字也保持足够对比度。
- * 取色结果一律收敛到其中最接近的一个，保证全站主题观感统一。
- */
-export const THEME_PALETTE = [
-  '#a34a4a', // 红
-  '#9c6a3e', // 橙
-  '#9c8a3e', // 金
-  '#7d9c3e', // 黄绿
-  '#4e9c4e', // 绿
-  '#3e9c72', // 青绿
-  '#3e8f9c', // 青
-  '#3e6e9c', // 蓝
-  '#4a55a3', // 靛
-  '#6f4aa3', // 紫
-  '#9c4a9c', // 品红
-  '#a34a72', // 玫红
-]
-
-/**
- * 把任意颜色收敛到调色板中视觉最接近的一个。
- * 用色相环距离 + 饱和度/亮度差打分；采样色饱和度低时色相不可靠，自动降低色相权重。
- */
-export function nearestThemeColor(hex) {
-  const rgb = hexToRgb(hex)
-  if (!rgb) return THEME_PALETTE[0]
-  const src = rgbToHsl(rgb[0], rgb[1], rgb[2])
-  let best = THEME_PALETTE[0]
-  let bestScore = Number.POSITIVE_INFINITY
-  for (const color of THEME_PALETTE) {
-    const c = hexToRgb(color)
-    const target = rgbToHsl(c[0], c[1], c[2])
-    let dh = Math.abs(src.h - target.h)
-    if (dh > 180) dh = 360 - dh
-    const ds = Math.abs(src.s - target.s)
-    const dl = Math.abs(src.l - target.l)
-    const hueWeight = Math.min(src.s, target.s) * 2.2
-    const score = (dh / 180) * hueWeight + ds * 0.9 + dl * 1.4
-    if (score < bestScore) {
-      bestScore = score
-      best = color
-    }
-  }
-  return best
-}
-
-/** RGB → HSL（h: 0-360, s/l: 0-1） */
-export function rgbToHsl(r, g, b) {
-  r /= 255
-  g /= 255
-  b /= 255
-  const max = Math.max(r, g, b)
-  const min = Math.min(r, g, b)
-  const l = (max + min) / 2
-  const d = max - min
-  let h = 0
-  let s = 0
-  if (d !== 0) {
-    s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
-    if (max === r) h = (g - b) / d + (g < b ? 6 : 0)
-    else if (max === g) h = (b - r) / d + 2
-    else h = (r - g) / d + 4
-    h *= 60
-  }
-  return { h, s, l }
-}
 
 /**
  * 上报歌曲缺失元信息 POST /api/song/meta
@@ -101,13 +35,19 @@ export async function handleUpdateSongMeta(request, env) {
   }
 
   const themeColor = typeof body.themeColor === 'string' ? body.themeColor.trim() : ''
+  let savedThemeColor = ''
   if (/^#[0-9a-f]{6}$/i.test(themeColor)) {
     // 统一收敛到内置调色板，保证全站主题色观感一致
     const normalizedColor = nearestThemeColor(themeColor)
     await DB.prepare('UPDATE songs SET theme_color = ? WHERE id = ?').bind(normalizedColor, id).run()
-    // 同步刷新 isolate 缓存，避免旧颜色继续命中
+    // 同步刷新 isolate 缓存与歌曲详情缓存，避免旧颜色继续命中
     const cached = themeColorCache.get(String(id))
-    if (cached) cached.color = normalizedColor
+    if (cached) {
+      cached.color = normalizedColor
+      cached.rgb = hexToRgb(normalizedColor)
+    }
+    invalidateSongMeta(id)
+    savedThemeColor = normalizedColor
     updated = true
   }
 
@@ -134,7 +74,11 @@ export async function handleUpdateSongMeta(request, env) {
     if (updated) invalidateSongMeta(id)
   }
 
-  return jsonResp({ code: 200, msg: updated ? '上报成功' : '无需更新', data: { id: encodeId(ID_KIND.song, id) } })
+  return jsonResp({
+    code: 200,
+    msg: updated ? '上报成功' : '无需更新',
+    data: { id: encodeId(ID_KIND.song, id), themeColor: savedThemeColor || undefined },
+  })
 }
 
 /**
@@ -159,6 +103,9 @@ export async function handleGetSongThemeColor(request, env) {
   // 库里已有客户端上报的主题色：收敛到内置调色板后直接复用，省掉封面下载 + 解码
   if (row.theme_color) {
     const color = nearestThemeColor(row.theme_color)
+    // 历史数据可能存的是未归一化的原始色，命中时顺手回写为调色板色
+    if (color !== String(row.theme_color).toLowerCase())
+      await env.DB.prepare('UPDATE songs SET theme_color = ? WHERE id = ?').bind(color, id).run().catch(() => null)
     const data = { id: encodeId(ID_KIND.song, row.id), pic, color, rgb: hexToRgb(color), fallback: false }
     if (themeColorCache.size > 500) themeColorCache.clear()
     themeColorCache.set(String(id), data)
@@ -189,15 +136,44 @@ export async function handleGetSongThemeColor(request, env) {
 /** 取封面平均色：直接下载原图，在 Worker 内解码（JPEG / PNG），不依赖任何外部服务 */
 export async function extractThemeColor(picUrl) {
   if (!picUrl) throw new Error('缺少封面地址')
-  let source = picUrl
+  let source = String(picUrl)
   if (source.startsWith('//')) source = `https:${source}`
-  source = source.replace(/^http:\/\//, 'https://')
 
-  const res = await fetch(source, {
-    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; AinMusicWorker/1.0)' },
-    signal: AbortSignal.timeout(10000),
-  })
-  if (!res.ok) throw new Error(`封面请求失败 ${res.status}`)
+  // 与图片代理一致：http / 协议相对地址优先尝试 https，失败再回退原协议
+  const candidates: string[] = []
+  if (/^http:\/\//i.test(source) || /^https:\/\//i.test(source)) {
+    const target = new URL(source)
+    if (target.protocol === 'http:') {
+      const secure = new URL(target.href)
+      secure.protocol = 'https:'
+      candidates.push(secure.href)
+    }
+    candidates.push(target.href)
+  } else {
+    throw new Error('封面地址格式不支持')
+  }
+
+  let res: Response | null = null
+  let lastError: any = null
+  for (const candidate of candidates) {
+    try {
+      const current = await fetch(candidate, {
+        headers: {
+          Accept: 'image/avif,image/webp,image/*,*/*;q=0.8',
+          'User-Agent': 'Mozilla/5.0 (compatible; AinMusicWorker/1.0)',
+        },
+        signal: AbortSignal.timeout(6000),
+      })
+      if (!current.ok)
+        throw new Error(`封面请求失败 ${current.status}`)
+      res = current
+      break
+    } catch (e) {
+      lastError = e
+    }
+  }
+  if (!res)
+    throw lastError || new Error('封面请求失败')
 
   const buffer = await res.arrayBuffer()
   const bytes = new Uint8Array(buffer)
@@ -342,12 +318,6 @@ export function hashSeed(text) {
 /** RGB 转 #rrggbb（分量自动夹到 0-255） */
 export function rgbToHex(r, g, b) {
   return `#${[r, g, b].map(v => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0')).join('')}`
-}
-
-/** #rrggbb 转 [r, g, b]；非法输入返回黑色 */
-export function hexToRgb(hex) {
-  const match = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex)
-  return match ? [Number.parseInt(match[1], 16), Number.parseInt(match[2], 16), Number.parseInt(match[3], 16)] : [0, 0, 0]
 }
 
 /** 四舍五入并夹到 0-255 的整数 */

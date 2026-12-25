@@ -1,3 +1,4 @@
+import { normalizeCoverUrl } from './db'
 import { decodeId, ID_KIND } from './id'
 import { jsonResp } from './http'
 import { buildNeteaseSearchFallbackUrl, buildNeteaseSongFallbackUrl, buildSearchApiUrl, buildSongApiUrl } from './upstream'
@@ -12,7 +13,7 @@ export function normalizeSearchResults(source, data) {
           id: item.id,
           source,
           title: item.name || '',
-          pic: String(item.al?.picUrl || '').replace(/^http:\/\//, 'https://'),
+          pic: normalizeCoverUrl(item.al?.picUrl),
           singer: (item.ar || []).map(a => a.name).filter(Boolean).join(' / '),
           album: item.al?.name || '',
           duration: item.dt > 0 ? Math.round(item.dt / 1000) : 0,
@@ -24,7 +25,7 @@ export function normalizeSearchResults(source, data) {
             id: item.id,
             source,
             title: item.song || '',
-            pic: item.cover || '',
+            pic: normalizeCoverUrl(item.cover),
             singer: item.singer || '',
             album: item.album || '',
           }))
@@ -45,7 +46,7 @@ export function normalizeSearchResults(source, data) {
             id: item.rid || '',
             source,
             title: item.name || '',
-            pic: item.pic || '',
+            pic: normalizeCoverUrl(item.pic),
             singer: item.artist || '',
           }))
         : []
@@ -55,7 +56,7 @@ export function normalizeSearchResults(source, data) {
             id: String(item.id || ''),
             source,
             title: item.name || '',
-            pic: String(item.img || '').replace(/^http:\/\//, 'https://'),
+            pic: normalizeCoverUrl(item.img),
             singer: item.artist_name || '',
           }))
         : []

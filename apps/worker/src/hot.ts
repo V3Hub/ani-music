@@ -1,6 +1,6 @@
 import { requireActiveUser } from './auth'
 import { getHotCacheTtl, getVipTier } from './config'
-import { getUserVipLevel, mapSongRow } from './db'
+import { getUserVipLevel, mapSongRow, normalizeCoverUrl } from './db'
 import { jsonResp } from './http'
 import { decodeId, decodeIdList, encodeId, ID_KIND } from './id'
 import { filterEnabledSourceRows, getEnabledSourceKeys } from './source'
@@ -932,7 +932,7 @@ export async function handleGetYearReport(request, env) {
         id: encodeId(ID_KIND.song, row.song_id),
         title: row.title || '',
         artist: row.artist || '',
-        cover: row.cover_url || '',
+        cover: normalizeCoverUrl(row.cover_url),
         plays: Number(row.plays) || 0,
       })),
       topArtists: topEntries(artistScore, 6).map(([name, plays]) => ({ name, plays })),

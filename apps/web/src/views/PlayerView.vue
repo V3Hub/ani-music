@@ -281,11 +281,16 @@ watch(
         ? { background: current.background, primary: current.primary }
         : null,
     )
+    // 黑金皮肤在根节点打标，供播放器按钮、歌词、标签等做金色强调
+    document.documentElement.classList.toggle('player-skin-noir', current.id === 'noir')
   },
   { immediate: true },
 )
 // 离开播放页恢复正常跟随封面的取色，避免皮肤覆盖色带到其它页面
-onUnmounted(() => setThemeOverride(null))
+onUnmounted(() => {
+  setThemeOverride(null)
+  document.documentElement.classList.remove('player-skin-noir')
+})
 const router = useRouter()
 const userStore = useUserStore()
 const profileStore = useUserProfileStore()

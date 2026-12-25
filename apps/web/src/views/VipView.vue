@@ -113,7 +113,7 @@ const BENEFITS = [
   {
     icon: 'paint-brush',
     title: '专属播放皮肤',
-    desc: '极光、日落、深林与黑金四套播放页皮肤，会员专属可选',
+    desc: '黑金专属播放页皮肤：纯黑底搭配金色播放按钮、进度条与歌词高亮',
   },
   {
     icon: 'flower-lotus',

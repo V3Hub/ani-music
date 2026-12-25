@@ -19,11 +19,7 @@ export interface PlayerSkin {
 
 export const PLAYER_SKINS: PlayerSkin[] = [
   { id: 'default', name: '跟随封面', vip: false },
-  // 各皮肤统一「纯色底 + 高亮主色」：底色整屏铺满，不再用氛围渐变层
-  { id: 'aurora', name: '极光', vip: true, background: '#050b18', primary: '#60a5fa' },
-  { id: 'sunset', name: '日落', vip: true, background: '#160905', primary: '#fb923c' },
-  { id: 'forest', name: '深林', vip: true, background: '#03110c', primary: '#34d399' },
-  // 黑金：纯黑底 + 金色高亮
+  // 黑金：VIP 专属皮肤，纯黑底 + 金色高亮（播放按钮、进度条、活跃歌词等）
   { id: 'noir', name: '黑金', vip: true, background: '#000000', primary: '#d4af37' },
 ]
 

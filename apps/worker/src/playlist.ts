@@ -1,14 +1,20 @@
 import { requireActiveUser, requireAdmin } from './auth'
 import { toFileUrl } from './b2'
 import { getVipTier, MAX_PLAYLIST_COUNT } from './config'
-import { getUserVipLevel, mapSongRow } from './db'
+import { getUserVipLevel, mapSongRow, normalizeCoverUrl } from './db'
 import { jsonResp } from './http'
 import { decodeId, encodeId, ID_KIND } from './id'
 import { getEnabledSourceKeys } from './source'
 
 /** 歌单行统一编码：主键与作者 id 不对外暴露明文 */
 function encodePlaylistRow(row) {
-  return { ...row, id: encodeId(ID_KIND.playlist, row.id), user_id: encodeId(ID_KIND.user, row.user_id), avatar: toFileUrl(row.avatar) }
+  return {
+    ...row,
+    id: encodeId(ID_KIND.playlist, row.id),
+    user_id: encodeId(ID_KIND.user, row.user_id),
+    avatar: toFileUrl(row.avatar),
+    ...(row.pic !== undefined ? { pic: normalizeCoverUrl(row.pic) } : {}),
+  }
 }
 
 export async function handleGetFavorites(request, env) {
@@ -593,7 +599,7 @@ export async function handleImportNeteasePlaylist(request, env) {
         metaMap.set(Number(item.id), {
           title: String(item.name || '').trim(),
           artist: (item.ar || []).map((a: any) => a?.name).filter(Boolean).join(' / '),
-          cover: String(item.al?.picUrl || '').replace(/^http:\/\//, 'https://'),
+          cover: normalizeCoverUrl(item.al?.picUrl),
           album: item.al?.name || '',
           duration: item.dt > 0 ? Math.round(item.dt / 1000) : 0,
         })

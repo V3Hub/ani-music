@@ -1,6 +1,6 @@
 import { requireActiveUser } from './auth'
 import { b2GetText, b2PutText, isValidObjectKey } from './b2'
-import { mapSongRow, normalizeGenre } from './db'
+import { mapSongRow, normalizeCoverUrl, normalizeGenre } from './db'
 import { jsonResp } from './http'
 import { decodeId, ID_KIND } from './id'
 import { isSourceEnabled } from './source'
@@ -167,6 +167,7 @@ export async function handleUpsertSong(request, env) {
     }
   }
 
+  const normalizedPic = normalizeCoverUrl(fetchPic)
   const insertResult = await DB.prepare(`
     INSERT INTO songs
     (title, artist, cover_url, duration, album, genre, release_time, source_song_id, source)
@@ -175,7 +176,7 @@ export async function handleUpsertSong(request, env) {
     .bind(
       String(title).trim(),
       String(singer).trim(),
-      fetchPic,
+      normalizedPic,
       duration,
       fetchAlbum,
       normalizeGenre(genre),
@@ -206,7 +207,7 @@ export async function handleUpsertSong(request, env) {
     id: songId,
     title: String(title).trim(),
     artist: String(singer).trim(),
-    cover_url: fetchPic,
+    cover_url: normalizedPic,
     lyric: fetchLrc,
     duration,
     album: fetchAlbum,
