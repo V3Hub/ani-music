@@ -166,7 +166,7 @@ function visibleTags(song: Song): SongTagItem[] {
 const player = usePlayerStore()
 const { skin } = usePlayerSkin()
 /** 黑金皮肤下进度条高亮色为金色，其余皮肤保持白色 */
-const sliderActiveColor = computed(() => (skin.value.id === 'noir' ? '#d4af37' : '#fff'))
+const sliderActiveColor = computed(() => (skin.value.id === 'noir' ? '#f2c95c' : '#fff'))
 
 /** 封面加载兜底：直连失败先改用图片代理重试，仍失败展示占位图 */
 const API_BASE = import.meta.env.VITE_API_BASE_URL || ''
@@ -533,28 +533,5 @@ function onSliderDragEnd() {
       box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.22);
     }
   }
-}
-
-/* 黑金皮肤：活跃歌词、缓存进度条与歌曲标签统一做金色强调 */
-:global(html.player-skin-noir) .player-stage .lyric-line.active {
-  color: #d4af37;
-}
-
-:global(html.player-skin-noir) .player-stage .buffer-bar {
-  background: rgba(212, 175, 55, 0.38);
-}
-
-:global(html.player-skin-noir) .player-stage .tag-outline {
-  color: #d4af37;
-  border-color: rgba(212, 175, 55, 0.55);
-}
-
-:global(html.player-skin-noir) .player-stage .tag-solid {
-  color: #d4af37;
-  background: rgba(212, 175, 55, 0.16);
-}
-
-:global(html.player-skin-noir) .player-stage :deep(.van-slider__button) {
-  box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.35);
 }
 </style>

@@ -222,23 +222,4 @@ function onItemClick(tab: string) {
     }
   }
 }
-
-// 黑金皮肤：播放按钮改为金色实心，当前激活标签同步金色
-:global(html.player-skin-noir) .player-bottom-nav {
-  .play-trigger.original {
-    border-color: #d4af37;
-    background: linear-gradient(135deg, #f6e27a, #d4af37);
-    color: #1a1400;
-    box-shadow: 0 0 16px rgba(212, 175, 55, 0.35);
-
-    &.is-disabled {
-      opacity: 0.4;
-    }
-  }
-
-  .nav-item.is-active .nav-label,
-  .nav-item.is-mini.is-center.is-active .center-label {
-    color: #d4af37;
-  }
-}
 </style>

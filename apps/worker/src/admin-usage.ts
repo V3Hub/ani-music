@@ -124,7 +124,7 @@ async function getCloudflareUsage(env) {
       d1AnalyticsAdaptiveGroups(limit: 10000, filter: {
         databaseId: $databaseId, date_geq: $start, date_leq: $end
       }) {
-        sum { readQueries writeQueries queryBatchResponseBytes }
+        sum { readQueries writeQueries queryBatchResponseBytes rowsRead rowsWritten }
         quantiles { queryBatchTimeMsP90 }
         dimensions { date }
       }
@@ -166,7 +166,15 @@ async function getCloudflareUsage(env) {
     todayErrors: 0,
     trend: [...emptyDayMap(days).values()],
   }
-  const d1 = { readQueries: 0, writeQueries: 0, responseBytes: 0, p90Ms: 0, sizeBytes: 0, rowsRead24h: 0, rowsWritten24h: 0 }
+  const d1 = {
+    readQueries: 0,
+    writeQueries: 0,
+    responseBytes: 0,
+    p90Ms: 0,
+    sizeBytes: 0,
+    rowsReadToday: 0,
+    rowsWrittenToday: 0,
+  }
   const kv = {
     requests: 0,
     reads: 0,
@@ -210,10 +218,15 @@ async function getCloudflareUsage(env) {
 
   if (settled[1].status === 'fulfilled') {
     for (const row of settled[1].value.d1AnalyticsAdaptiveGroups || []) {
-      d1.readQueries += Number(row.sum?.readQueries) || 0
-      d1.writeQueries += Number(row.sum?.writeQueries) || 0
-      d1.responseBytes += Number(row.sum?.queryBatchResponseBytes) || 0
+      const sum = row.sum || {}
+      d1.readQueries += Number(sum.readQueries) || 0
+      d1.writeQueries += Number(sum.writeQueries) || 0
+      d1.responseBytes += Number(sum.queryBatchResponseBytes) || 0
       d1.p90Ms = Math.max(d1.p90Ms, Number(row.quantiles?.queryBatchTimeMsP90) || 0)
+      if (String(row.dimensions?.date || '').slice(0, 10) === todayUtc) {
+        d1.rowsReadToday += Number(sum.rowsRead) || 0
+        d1.rowsWrittenToday += Number(sum.rowsWritten) || 0
+      }
     }
     d1.p90Ms = Math.round(d1.p90Ms * 10) / 10
   } else errors.push(`D1：${settled[1].reason?.message || '查询失败'}`)
@@ -241,9 +254,8 @@ async function getCloudflareUsage(env) {
   if (settled[3].status === 'fulfilled') {
     const info: any = settled[3].value
     const result = info?.result || {}
-    d1.sizeBytes = Number(result.database_size) || 0
-    d1.rowsRead24h = Number(result.rows_read_24h) || 0
-    d1.rowsWritten24h = Number(result.rows_written_24h) || 0
+    // D1 REST 接口实际返回 file_size，旧字段 database_size 仅作兼容兜底
+    d1.sizeBytes = Number(result.file_size ?? result.database_size) || 0
     if (!info?.success) errors.push(`D1 存储：${info?.errors?.[0]?.message || '查询失败'}`)
   } else errors.push('D1 存储：查询失败')
 

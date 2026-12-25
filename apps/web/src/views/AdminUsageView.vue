@@ -53,7 +53,7 @@
             <div class="stat-grid official-grid">
               <div class="stat-card"><span>Workers 请求</span><strong>{{ formatNumber(cf.workers.requests) }}</strong><small>{{ cf.workers.errors }} 错误 · {{ cf.workers.subrequests }} 子请求</small></div>
               <div class="stat-card"><span>Worker CPU</span><strong>{{ cf.workers.cpuP50 }} μs</strong><small>P50 · P99 峰值 {{ cf.workers.cpuP99 }} μs / 上限 {{ cf.limits?.workersCpuMsPerInvocation || 10 }} ms</small></div>
-              <div class="stat-card"><span>D1 存储</span><strong>{{ formatBytes(cf.d1?.sizeBytes || 0) }}</strong><small>24h 读 {{ formatNumber(cf.d1?.rowsRead24h || 0) }} 行</small></div>
+              <div class="stat-card"><span>D1 存储</span><strong>{{ formatBytes(cf.d1?.sizeBytes || 0) }}</strong><small>今日读 {{ formatNumber(cf.d1?.rowsReadToday || 0) }} · 写 {{ formatNumber(cf.d1?.rowsWrittenToday || 0) }} 行</small></div>
               <div class="stat-card"><span>D1 查询</span><strong>{{ formatNumber((cf.d1?.readQueries || 0) + (cf.d1?.writeQueries || 0)) }}</strong><small>读 {{ formatNumber(cf.d1?.readQueries || 0) }} · 写 {{ formatNumber(cf.d1?.writeQueries || 0) }}</small></div>
               <div class="stat-card"><span>KV 操作</span><strong>{{ formatNumber(cf.kv?.requests || 0) }}</strong><small>读 {{ formatNumber(cf.kv?.reads || 0) }} · 写 {{ formatNumber(cf.kv?.writes || 0) }}</small></div>
               <div class="stat-card"><span>D1 响应 / P90</span><strong>{{ formatBytes(cf.d1?.responseBytes || 0) }}</strong><small>查询 P90 峰值 {{ cf.d1?.p90Ms || 0 }} ms</small></div>
@@ -150,8 +150,8 @@ const quotas = computed<QuotaItem[]>(() => {
   const kv = data.kv
   push('Workers 今日请求', w?.todayRequests ?? 0, limits.workersRequestsPerDay)
   push('D1 存储占用', d1?.sizeBytes ?? 0, limits.d1StorageBytes, formatBytes)
-  push('D1 读取行数（近 24h）', d1?.rowsRead24h ?? 0, limits.d1RowsReadPerDay)
-  push('D1 写入行数（近 24h）', d1?.rowsWritten24h ?? 0, limits.d1RowsWrittenPerDay)
+  push('D1 今日读取行数', d1?.rowsReadToday ?? 0, limits.d1RowsReadPerDay)
+  push('D1 今日写入行数', d1?.rowsWrittenToday ?? 0, limits.d1RowsWrittenPerDay)
   push('KV 今日读取', kv?.todayReads ?? 0, limits.kvReadsPerDay)
   push('KV 今日写入', kv?.todayWrites ?? 0, limits.kvWritesPerDay)
   push('KV 今日删除', kv?.todayDeletes ?? 0, limits.kvDeletesPerDay)

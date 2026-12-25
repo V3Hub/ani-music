@@ -269,7 +269,7 @@
             <span v-if="opt.vip" class="skin-vip">VIP</span>
           </button>
         </div>
-        <div class="skin-hint">黑金皮肤固定纯黑底与金色高亮，不跟随封面取色</div>
+        <div class="skin-hint">黑金皮肤固定暖黑底与金色高亮，不跟随封面取色</div>
       </div>
     </van-popup>
   </van-popup>

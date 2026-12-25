@@ -101,3 +101,70 @@
     background: transparent;
   }
 }
+
+/* ===== 黑金播放皮肤：金色强调 =====
+ * 必须放在全局样式：组件 scoped CSS 里混用 :global() 与后代选择器在构建时会被错误裁剪，
+ * 这里统一用 html.player-skin-noir 提升权重覆盖组件内 scoped 样式。
+ * 暖黑底 + 明亮金色，避免纯黑底整体过暗、金色不明显。 */
+html.player-skin-noir {
+  .player-layout {
+    background:
+      radial-gradient(130% 68% at 50% 0%, rgba(242, 201, 92, 0.16), transparent 62%),
+      radial-gradient(90% 55% at 50% 100%, rgba(242, 201, 92, 0.08), transparent 65%),
+      var(--theme-background, #16130c);
+  }
+
+  // 播放/暂停按钮：金色实心圆 + 深色图标 + 金色光晕
+  .player-bottom-nav .play-trigger.original {
+    border-color: #f2c95c;
+    background: linear-gradient(135deg, #fce7a0, #e8b93b);
+    color: #1a1400;
+    box-shadow: 0 0 18px rgba(242, 201, 92, 0.45);
+  }
+
+  .player-bottom-nav .play-trigger.original.is-disabled {
+    opacity: 0.4;
+  }
+
+  .player-bottom-nav .nav-item.is-active .nav-label,
+  .player-bottom-nav .nav-item.is-mini.is-center.is-active .center-label {
+    color: #f2c95c;
+  }
+
+  // 顶部工具栏图标与模式名同步金色
+  .player-toolbar .toolbar-icon,
+  .player-toolbar .mode-name {
+    color: #f2c95c;
+  }
+
+  // 封面金色描边与光晕
+  .player-stage .slide-content .cover-box {
+    box-shadow:
+      0 14px 36px rgba(0, 0, 0, 0.45),
+      0 0 0 1px rgba(242, 201, 92, 0.24),
+      0 0 34px rgba(242, 201, 92, 0.16);
+  }
+
+  // 活跃歌词、缓存进度、标签与进度条拖拽圆点金色强调
+  .player-stage .lyric-scroll .lyric-container .lyric-line.active {
+    color: #f2c95c;
+  }
+
+  .player-stage .slide-content .music-progress .buffer-bar {
+    background: rgba(242, 201, 92, 0.42);
+  }
+
+  .player-stage .song-title .tag-outline {
+    color: #f2c95c;
+    border-color: rgba(242, 201, 92, 0.55);
+  }
+
+  .player-stage .song-title .tag-solid {
+    color: #f2c95c;
+    background: rgba(242, 201, 92, 0.18);
+  }
+
+  .player-stage .slide-content .music-progress .van-slider__button {
+    box-shadow: 0 0 0 2px rgba(242, 201, 92, 0.38);
+  }
+}

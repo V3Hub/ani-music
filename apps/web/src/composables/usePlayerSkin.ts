@@ -19,8 +19,8 @@ export interface PlayerSkin {
 
 export const PLAYER_SKINS: PlayerSkin[] = [
   { id: 'default', name: '跟随封面', vip: false },
-  // 黑金：VIP 专属皮肤，纯黑底 + 金色高亮（播放按钮、进度条、活跃歌词等）
-  { id: 'noir', name: '黑金', vip: true, background: '#000000', primary: '#d4af37' },
+  // 黑金：VIP 专属皮肤，暖黑底 + 明亮金色高亮（播放按钮、进度条、活跃歌词等）
+  { id: 'noir', name: '黑金', vip: true, background: '#16130c', primary: '#f2c95c' },
 ]
 
 const STORAGE_KEY = 'ani-music:player-skin'

@@ -45,8 +45,9 @@ export interface CloudflareUsage {
     responseBytes: number
     p90Ms: number
     sizeBytes: number
-    rowsRead24h: number
-    rowsWritten24h: number
+    /** 今日（UTC）读取 / 写入的行数，对照 D1 每日免费限额 */
+    rowsReadToday: number
+    rowsWrittenToday: number
   }
   kv?: {
     requests: number
