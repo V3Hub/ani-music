@@ -20,6 +20,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-25',
     items: [
       { type: 'fix', text: '前台播放源隐藏名称，管理页改用管理员接口；增强歌词卡片文字可读性' },
+      { type: 'feat', text: '保留黑金皮肤并强化金色视觉，修复封面加载与主题色取色' },
     ],
   },
   {
