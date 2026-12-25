@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.38',
+    date: '2026-12-25',
+    items: [
+      { type: 'fix', text: '前台播放源隐藏名称，管理页改用管理员接口；增强歌词卡片文字可读性' },
+    ],
+  },
+  {
     version: '0.1.37',
     date: '2026-12-17',
     items: [
