@@ -1,6 +1,19 @@
 import { requireAdmin } from './auth'
 import { jsonResp } from './http'
 
+/** Cloudflare 免费版官方限额（每日 / 总量），用于展示已用占比 */
+const CF_FREE_LIMITS = {
+  workersRequestsPerDay: 100_000,
+  workersCpuMsPerInvocation: 10,
+  d1RowsReadPerDay: 5_000_000,
+  d1RowsWrittenPerDay: 100_000,
+  d1StorageBytes: 5 * 1024 ** 3,
+  kvReadsPerDay: 100_000,
+  kvWritesPerDay: 1_000,
+  kvDeletesPerDay: 1_000,
+  kvListsPerDay: 1_000,
+}
+
 /** 聚合达到 100 次或最早一条超过 30 秒就批量落库，避免每个请求都写 D1 */
 const FLUSH_CALLS = 100
 const FLUSH_AGE = 30_000
@@ -90,6 +103,7 @@ async function getCloudflareUsage(env) {
   start.setUTCHours(0, 0, 0, 0)
   const startDate = start.toISOString().slice(0, 10)
   const endDate = end.toISOString().slice(0, 10)
+  const todayUtc = endDate
   const days = Array.from({ length: 7 }, (_, i) => new Date(start.getTime() + i * 86400_000).toISOString().slice(0, 10))
   const accountTag = env.CF_ACCOUNT_ID
   const errors: string[] = []
@@ -142,9 +156,29 @@ async function getCloudflareUsage(env) {
     }).then(res => res.json()),
   ])
 
-  const workers = { requests: 0, errors: 0, subrequests: 0, cpuP50: 0, cpuP99: 0, trend: [...emptyDayMap(days).values()] }
+  const workers = {
+    requests: 0,
+    errors: 0,
+    subrequests: 0,
+    cpuP50: 0,
+    cpuP99: 0,
+    todayRequests: 0,
+    todayErrors: 0,
+    trend: [...emptyDayMap(days).values()],
+  }
   const d1 = { readQueries: 0, writeQueries: 0, responseBytes: 0, p90Ms: 0, sizeBytes: 0, rowsRead24h: 0, rowsWritten24h: 0 }
-  const kv = { requests: 0, reads: 0, writes: 0, deletes: 0, lists: 0 }
+  const kv = {
+    requests: 0,
+    reads: 0,
+    writes: 0,
+    deletes: 0,
+    lists: 0,
+    todayRequests: 0,
+    todayReads: 0,
+    todayWrites: 0,
+    todayDeletes: 0,
+    todayLists: 0,
+  }
 
   if (settled[0].status === 'fulfilled') {
     const trend = emptyDayMap(days)
@@ -169,6 +203,9 @@ async function getCloudflareUsage(env) {
     workers.cpuP50 = p50Weight ? Math.round(workers.cpuP50 / p50Weight) : 0
     workers.cpuP99 = Math.round(workers.cpuP99)
     workers.trend = [...trend.values()]
+    const todayBucket = trend.get(todayUtc)
+    workers.todayRequests = todayBucket?.requests || 0
+    workers.todayErrors = todayBucket?.errors || 0
   } else errors.push(`Workers：${settled[0].reason?.message || '查询失败'}`)
 
   if (settled[1].status === 'fulfilled') {
@@ -186,6 +223,14 @@ async function getCloudflareUsage(env) {
       const count = Number(row.sum?.requests) || 0
       kv.requests += count
       const action = String(row.dimensions?.actionType || '').toLowerCase()
+      const isToday = String(row.dimensions?.date || '').slice(0, 10) === todayUtc
+      if (isToday) {
+        kv.todayRequests += count
+        if (action === 'read') kv.todayReads += count
+        else if (action === 'write') kv.todayWrites += count
+        else if (action === 'delete') kv.todayDeletes += count
+        else if (action === 'list') kv.todayLists += count
+      }
       if (action === 'read') kv.reads += count
       else if (action === 'write') kv.writes += count
       else if (action === 'delete') kv.deletes += count
@@ -202,7 +247,7 @@ async function getCloudflareUsage(env) {
     if (!info?.success) errors.push(`D1 存储：${info?.errors?.[0]?.message || '查询失败'}`)
   } else errors.push('D1 存储：查询失败')
 
-  return { configured: true, days, workers, d1, kv, errors }
+  return { configured: true, plan: 'free', limits: CF_FREE_LIMITS, days, workers, d1, kv, errors }
 }
 
 /** 管理员：服务用量与逐接口统计 GET /api/admin/usage */

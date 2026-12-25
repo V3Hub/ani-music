@@ -52,11 +52,31 @@
           <template v-if="cf.configured && cf.workers">
             <div class="stat-grid official-grid">
               <div class="stat-card"><span>Workers 请求</span><strong>{{ formatNumber(cf.workers.requests) }}</strong><small>{{ cf.workers.errors }} 错误 · {{ cf.workers.subrequests }} 子请求</small></div>
-              <div class="stat-card"><span>Worker CPU</span><strong>{{ cf.workers.cpuP50 }} μs</strong><small>P50 · P99 峰值 {{ cf.workers.cpuP99 }} μs</small></div>
+              <div class="stat-card"><span>Worker CPU</span><strong>{{ cf.workers.cpuP50 }} μs</strong><small>P50 · P99 峰值 {{ cf.workers.cpuP99 }} μs / 上限 {{ cf.limits?.workersCpuMsPerInvocation || 10 }} ms</small></div>
               <div class="stat-card"><span>D1 存储</span><strong>{{ formatBytes(cf.d1?.sizeBytes || 0) }}</strong><small>24h 读 {{ formatNumber(cf.d1?.rowsRead24h || 0) }} 行</small></div>
               <div class="stat-card"><span>D1 查询</span><strong>{{ formatNumber((cf.d1?.readQueries || 0) + (cf.d1?.writeQueries || 0)) }}</strong><small>读 {{ formatNumber(cf.d1?.readQueries || 0) }} · 写 {{ formatNumber(cf.d1?.writeQueries || 0) }}</small></div>
               <div class="stat-card"><span>KV 操作</span><strong>{{ formatNumber(cf.kv?.requests || 0) }}</strong><small>读 {{ formatNumber(cf.kv?.reads || 0) }} · 写 {{ formatNumber(cf.kv?.writes || 0) }}</small></div>
               <div class="stat-card"><span>D1 响应 / P90</span><strong>{{ formatBytes(cf.d1?.responseBytes || 0) }}</strong><small>查询 P90 峰值 {{ cf.d1?.p90Ms || 0 }} ms</small></div>
+            </div>
+            <div class="quota-title">官方限额<span class="block-sub">免费版额度 · 今日按 UTC 自然日</span></div>
+            <div v-if="quotas.length" class="quota-list">
+              <div v-for="q in quotas" :key="q.label" class="quota-row">
+                <div class="quota-head">
+                  <span class="quota-label">{{ q.label }}</span>
+                  <span class="quota-text">
+                    <b :class="{ warn: q.warn, danger: q.danger }">{{ q.usedText }}</b>
+                    / {{ q.limitText }}
+                    <i class="quota-percent">{{ q.percent }}%</i>
+                  </span>
+                </div>
+                <div class="quota-track">
+                  <div
+                    class="quota-fill"
+                    :class="{ warn: q.warn, danger: q.danger }"
+                    :style="{ width: `${Math.min(100, q.ratio * 100)}%` }"
+                  />
+                </div>
+              </div>
             </div>
           </template>
           <p v-else-if="!cf.configured" class="empty-line setup-tip">
@@ -95,6 +115,49 @@ const testing = ref(false)
 const speedResult = ref<{ avg: number, min: number, max: number } | null>(null)
 const cf = computed(() => usage.value?.cloudflare || { configured: false })
 const trendMax = computed(() => Math.max(1, ...(usage.value?.trends.calls || [])))
+
+interface QuotaItem {
+  label: string
+  usedText: string
+  limitText: string
+  percent: number
+  ratio: number
+  warn: boolean
+  danger: boolean
+}
+
+/** 官方免费版限额使用情况：今日请求 / 近 24h 行读写 / 存储占用 / 今日 KV 操作 */
+const quotas = computed<QuotaItem[]>(() => {
+  const data = usage.value?.cloudflare
+  const limits = data?.limits
+  if (!data?.configured || !limits)
+    return []
+  const items: QuotaItem[] = []
+  const push = (label: string, used: number, limit: number, fmt: (n: number) => string = formatNumber) => {
+    const ratio = limit > 0 ? used / limit : 0
+    items.push({
+      label,
+      usedText: fmt(used),
+      limitText: fmt(limit),
+      percent: Math.round(ratio * 1000) / 10,
+      ratio,
+      warn: ratio >= 0.8,
+      danger: ratio >= 1,
+    })
+  }
+  const w = data.workers
+  const d1 = data.d1
+  const kv = data.kv
+  push('Workers 今日请求', w?.todayRequests ?? 0, limits.workersRequestsPerDay)
+  push('D1 存储占用', d1?.sizeBytes ?? 0, limits.d1StorageBytes, formatBytes)
+  push('D1 读取行数（近 24h）', d1?.rowsRead24h ?? 0, limits.d1RowsReadPerDay)
+  push('D1 写入行数（近 24h）', d1?.rowsWritten24h ?? 0, limits.d1RowsWrittenPerDay)
+  push('KV 今日读取', kv?.todayReads ?? 0, limits.kvReadsPerDay)
+  push('KV 今日写入', kv?.todayWrites ?? 0, limits.kvWritesPerDay)
+  push('KV 今日删除', kv?.todayDeletes ?? 0, limits.kvDeletesPerDay)
+  push('KV 今日列举', kv?.todayLists ?? 0, limits.kvListsPerDay)
+  return items
+})
 
 function formatNumber(n: number) {
   return new Intl.NumberFormat('zh-CN').format(n)
@@ -160,6 +223,20 @@ load()
 .stat-card strong { margin-top: 3px; font-size: 22px; font-weight: 600; line-height: 1.3; }
 .stat-card small { margin-top: 3px; font-size: 10px; opacity: .4; }
 .danger { color: #ff8da1; }
+.quota-title { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 8px; font-size: 12px; font-weight: 600; }
+.quota-list { display: flex; flex-direction: column; gap: 9px; }
+.quota-row { display: flex; flex-direction: column; gap: 5px; }
+.quota-head { display: flex; justify-content: space-between; gap: 10px; font-size: 11px; }
+.quota-label { opacity: .6; }
+.quota-text { flex-shrink: 0; opacity: .55; white-space: nowrap; }
+.quota-text b { color: #c4b5fd; font-weight: 600; }
+.quota-text b.warn { color: #fbbf67; }
+.quota-text b.danger { color: #ff8da1; }
+.quota-percent { margin-left: 4px; font-style: normal; opacity: .8; }
+.quota-track { height: 5px; overflow: hidden; border-radius: 999px; background: rgba(255,255,255,.08); }
+.quota-fill { height: 100%; border-radius: inherit; background: linear-gradient(90deg,#7f5af0,#a78bfa); transition: width .3s ease; }
+.quota-fill.warn { background: linear-gradient(90deg,#f59e0b,#fbbf24); }
+.quota-fill.danger { background: linear-gradient(90deg,#ef4444,#ff8da1); }
 .speed-block { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; }
 .speed-block .block-title { margin-bottom: 0; }
 .test-btn { padding: 8px 14px; border: 1px solid rgba(167,139,250,.45); border-radius: 999px; background: rgba(127,90,240,.22); color: #fff; font-size: 12px; cursor: pointer; }

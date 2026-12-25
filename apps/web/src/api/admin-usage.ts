@@ -9,8 +9,24 @@ export interface ApiRouteUsage {
   maxMs: number
 }
 
+/** Cloudflare 官方免费版限额（每日 / 总量） */
+export interface CloudflareLimits {
+  workersRequestsPerDay: number
+  workersCpuMsPerInvocation: number
+  d1RowsReadPerDay: number
+  d1RowsWrittenPerDay: number
+  d1StorageBytes: number
+  kvReadsPerDay: number
+  kvWritesPerDay: number
+  kvDeletesPerDay: number
+  kvListsPerDay: number
+}
+
 export interface CloudflareUsage {
   configured: boolean
+  /** 限额方案标识（目前按 free 免费版额度展示） */
+  plan?: string
+  limits?: CloudflareLimits
   days?: string[]
   workers?: {
     requests: number
@@ -18,6 +34,9 @@ export interface CloudflareUsage {
     subrequests: number
     cpuP50: number
     cpuP99: number
+    /** 今日（UTC）请求数 / 错误数，用于对照每日免费限额 */
+    todayRequests?: number
+    todayErrors?: number
     trend: Array<{ day: string, requests: number, errors: number }>
   }
   d1?: {
@@ -29,7 +48,19 @@ export interface CloudflareUsage {
     rowsRead24h: number
     rowsWritten24h: number
   }
-  kv?: { requests: number, reads: number, writes: number, deletes: number, lists: number }
+  kv?: {
+    requests: number
+    reads: number
+    writes: number
+    deletes: number
+    lists: number
+    /** 今日（UTC）KV 操作数，用于对照每日免费限额 */
+    todayRequests?: number
+    todayReads?: number
+    todayWrites?: number
+    todayDeletes?: number
+    todayLists?: number
+  }
   errors?: string[]
 }
 
