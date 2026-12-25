@@ -214,7 +214,6 @@ CREATE TABLE IF NOT EXISTS users (
   finger_id TEXT,
   create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
   last_login_time DATETIME,
-  updated_at DATETIME,                       -- 资料变更时间
   phone TEXT,
   email TEXT,
   is_admin INTEGER DEFAULT 0 CHECK (is_admin IN (0, 1)),
@@ -392,6 +391,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS uniq_users_email ON users(email) WHERE email I
 CREATE UNIQUE INDEX IF NOT EXISTS uniq_users_phone ON users(phone) WHERE phone IS NOT NULL AND phone <> '';
 
 -- ============ 变更记录 ============
+-- 2026-12-25
+--   drop-users-updated-at
+--     * 删除 users.updated_at 无用列（代码中无任何读写，长期为 NULL）
+--
 -- 2026-12-21
 --   drop-users-token
 --     * 删除 users.token 兼容列及其索引 idx_users_token（新会话已迁移至 user_sessions）
