@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.39',
+    date: '2026-12-30',
+    items: [
+      { type: 'feat', text: '新增歌单卡片分享功能' },
+    ],
+  },
+  {
     version: '0.1.38',
     date: '2026-12-25',
     items: [
