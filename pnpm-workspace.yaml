@@ -15,3 +15,6 @@ allowBuilds:
 
 # pnpm 12 供应链安全基线（.npmrc 的 trust-policy=off 会覆盖此项）
 minimumReleaseAgeExcludePrune: true
+
+# Windows 上用内置 POSIX shell 模拟器执行脚本，避免 cmd 无法正常拉起 dev 等命令
+shellEmulator: true

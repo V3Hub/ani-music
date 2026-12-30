@@ -48,6 +48,10 @@
           <AppIcon name="share-network" size="22" class="action-icon" />
           <span>分享歌单</span>
         </button>
+        <button type="button" class="action-item" @click="emit('card')">
+          <AppIcon name="image" size="22" class="action-icon" />
+          <span>歌单卡片</span>
+        </button>
       </div>
     </div>
   </van-popup>
@@ -77,6 +81,7 @@ const emit = defineEmits<{
   (e: 'unsubscribe'): void
   (e: 'delete'): void
   (e: 'share'): void
+  (e: 'card'): void
 }>()
 
 /** 管理员可删除任意歌单 */

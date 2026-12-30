@@ -26,6 +26,7 @@ declare module 'vue' {
     PlayerToolbar: typeof import('./src/components/player/PlayerToolbar.vue')['default']
     PlaylistActionSheet: typeof import('./src/components/playlist/PlaylistActionSheet.vue')['default']
     PlaylistCard: typeof import('./src/components/playlist/PlaylistCard.vue')['default']
+    PlaylistCardPopup: typeof import('./src/components/playlist/PlaylistCardPopup.vue')['default']
     PlaylistDetailDrawer: typeof import('./src/components/playlist/PlaylistDetailDrawer.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']

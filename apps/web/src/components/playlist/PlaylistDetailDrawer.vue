@@ -138,6 +138,13 @@
       @unsubscribe="onPlaylistAction('remove')"
       @delete="onPlaylistAction('delete')"
       @share="onPlaylistAction('share')"
+      @card="onPlaylistAction('card')"
+    />
+
+    <PlaylistCardPopup
+      v-model:visible="cardVisible"
+      :playlist="activePlaylist"
+      :songs="activeSongs"
     />
 
     <CreatePlaylistPopup
@@ -158,6 +165,7 @@ import { PlaylistSource } from '@/constants/playlist'
 import { playByIndex } from '@/services/audio-player'
 import { usePlayerStore } from '@/stores/player'
 import PlaylistActionSheet from '@/components/playlist/PlaylistActionSheet.vue'
+import PlaylistCardPopup from '@/components/playlist/PlaylistCardPopup.vue'
 import CreatePlaylistPopup from '@/components/playlist/CreatePlaylistPopup.vue'
 import VipBadge from '@/components/common/VipBadge.vue'
 import WaveBox from '@/components/waveBox/WaveBox.vue'
@@ -195,6 +203,7 @@ const isPlaying = computed(() => player.isPlaying)
 
 const visible = ref(false)
 const playlistActionVisible = ref(false)
+const cardVisible = ref(false)
 const editVisible = ref(false)
 const editField = ref<'name' | 'desc'>('name')
 const savingInfo = ref(false)
@@ -246,6 +255,8 @@ function onPlaylistAction(val: string) {
       if (typeof count === 'number')
         playlistShareCount.value = count
     })
+  } else if (val === 'card') {
+    cardVisible.value = true
   }
 }
 
