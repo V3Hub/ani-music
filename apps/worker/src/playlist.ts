@@ -4,7 +4,7 @@ import { getVipTier, MAX_PLAYLIST_COUNT } from './config'
 import { getUserVipLevel, mapSongRow, normalizeCoverUrl } from './db'
 import { jsonResp } from './http'
 import { decodeId, encodeId, ID_KIND } from './id'
-import { getEnabledSourceKeys } from './source'
+import { getEnabledSourceKeys, getSourceStatusMap } from './source'
 
 /** 歌单行统一编码：主键与作者 id 不对外暴露明文 */
 function encodePlaylistRow(row) {
@@ -255,10 +255,50 @@ export async function handleGetPlaylistDetail(request, env) {
   )
     .bind(id)
     .all()
-  const enabledSources = new Set(await getEnabledSourceKeys(DB))
-  const data = results.map(item =>
-    mapSongRow(item, { unavailable: !enabledSources.has(String(item.source || '')) }),
-  )
+  const sourceStatus = await getSourceStatusMap(DB)
+  // 自定义歌单里，自动禁用源 / 解析失败的歌曲若存在同名同歌手的启用源可替代，不标记为不可播放；
+  // 管理员手动禁用的播放源仍然不可播放
+  const fallbackPairs = new Set<string>()
+  const needFallbackPairs = new Set<string>()
+  for (const item of results) {
+    const status = sourceStatus.get(String(item.source || ''))
+    if (status === 1)
+      continue
+    if (status === 0)
+      continue
+    const artist = String(item.artist || '').trim()
+    const title = String(item.title || '').trim()
+    if (artist && title)
+      needFallbackPairs.add(`${artist}\u0000${title}`)
+  }
+  if (needFallbackPairs.size) {
+    const artists = [...new Set([...needFallbackPairs].map(pair => pair.split('\u0000')[0]))]
+    // 分批查询启用源中存在的同名同歌手歌曲，避免单条 SQL 变量过多
+    for (let i = 0; i < artists.length; i += 50) {
+      const chunk = artists.slice(i, i + 50)
+      const placeholders = chunk.map(() => '?').join(',')
+      const { results: altRows } = await DB.prepare(
+        `SELECT DISTINCT TRIM(s.artist) AS artist, TRIM(s.title) AS title
+         FROM songs s
+         JOIN song_sources ss ON ss.source = s.source AND ss.enabled = 1
+         WHERE TRIM(s.artist) IN (${placeholders})`,
+      ).bind(...chunk).all()
+      for (const row of altRows || []) {
+        const pair = `${String(row.artist || '').trim()}\u0000${String(row.title || '').trim()}`
+        if (needFallbackPairs.has(pair))
+          fallbackPairs.add(pair)
+      }
+    }
+  }
+  const data = results.map((item) => {
+    const status = sourceStatus.get(String(item.source || ''))
+    let unavailable = status !== 1
+    if (unavailable && status !== 0) {
+      const pair = `${String(item.artist || '').trim()}\u0000${String(item.title || '').trim()}`
+      unavailable = !fallbackPairs.has(pair)
+    }
+    return mapSongRow(item, { unavailable })
+  })
   return jsonResp({ code: 200, msg: '获取成功', data })
 }
 /** 歌单添加歌曲 POST /api/playlist/add-song：新歌追加到末尾，仅歌单拥有者可用 */

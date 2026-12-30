@@ -459,6 +459,18 @@ export async function getSongLyric(id: number | string): Promise<string> {
   }
 }
 
+/** 保存矫正后的歌词 */
+export async function saveSongLyric(id: number | string, lrc: string): Promise<string> {
+  const data = await request.post<{ lrc: string }>('/api/song/lyric', { id, lrc })
+  return data?.lrc || lrc
+}
+
+/** 远程重新拉取歌词并覆盖当前歌词 */
+export async function refetchSongLyric(id: number | string): Promise<string> {
+  const data = await request.post<{ lrc: string }>('/api/song/lyric/refetch', { id })
+  return data?.lrc || ''
+}
+
 /** 歌曲互动统计：仅详情页使用，与高频的歌曲详情接口分离 */
 export interface SongStats {
   /** 听过的去重用户数 */

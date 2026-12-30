@@ -11,7 +11,7 @@
       <div class="search-header">
         <div class="search-input-wrap">
           <AppIcon name="magnifying-glass" size="16" class="search-icon" />
-          <form action="#" @submit.prevent="submitSearch">
+          <form action="#" @submit.prevent="submitSearch()">
             <input
               v-model="keyword"
               type="search"

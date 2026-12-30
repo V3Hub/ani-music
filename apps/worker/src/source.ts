@@ -22,6 +22,17 @@ export async function getEnabledSourceKeys(DB) {
   return keys
 }
 
+/** 播放源状态表：source → enabled（1 启用 / 0 管理员禁用 / 2 自动禁用） */
+export async function getSourceStatusMap(DB) {
+  const { results } = await DB.prepare(
+    'SELECT source, enabled FROM song_sources',
+  ).all()
+  const map = new Map<string, number>()
+  for (const row of results || [])
+    map.set(String(row.source), Number(row.enabled))
+  return map
+}
+
 /** 仅保留启用播放源的歌曲行，用于后台计算的热歌 / 推荐 / 榜单等列表 */
 export function filterEnabledSourceRows(rows, enabledSources: Set<string>) {
   return (rows || []).filter(row => enabledSources.has(String(row?.source || '')))

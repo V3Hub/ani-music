@@ -156,7 +156,7 @@ export function useSongSearch(keyword: Ref<string>, visible: Ref<boolean>) {
     if (!kw)
       return
     keyword.value = kw
-    void submitSearch()
+    void submitSearch(kw)
   }
 
   watch(visible, (val) => {
@@ -164,9 +164,9 @@ export function useSongSearch(keyword: Ref<string>, visible: Ref<boolean>) {
       void loadHotKeywords()
   }, { immediate: true })
 
-  /** 提交搜索（仅键盘确认 / 点击搜索时触发） */
-  async function submitSearch() {
-    const kw = keyword.value.trim()
+  /** 提交搜索（键盘确认 / 点击搜索 / 点击历史词与热门词时触发） */
+  async function submitSearch(text?: string) {
+    const kw = (text ?? keyword.value).trim()
     if (!kw) {
       state.resultList = []
       state.searched = false
@@ -180,10 +180,16 @@ export function useSongSearch(keyword: Ref<string>, visible: Ref<boolean>) {
     state.page = 1
     const source = getPlaybackSource()
     state.searchSource = source
-    const list = await searchSongs(kw, source, 1, SEARCH_PAGE_SIZE)
-    state.resultList = list
-    state.hasMore = supportsPaging(source) && list.length >= SEARCH_PAGE_SIZE
-    state.loading = false
+    try {
+      const list = await searchSongs(kw, source, 1, SEARCH_PAGE_SIZE)
+      state.resultList = list
+      state.hasMore = supportsPaging(source) && list.length >= SEARCH_PAGE_SIZE
+    } catch {
+      state.resultList = []
+      state.hasMore = false
+    } finally {
+      state.loading = false
+    }
   }
 
   /** 滚动到底部时加载下一页（仅支持分页的音源） */

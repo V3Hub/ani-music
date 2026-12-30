@@ -17,6 +17,7 @@ declare module 'vue' {
     ListeningModeSidebar: typeof import('./src/components/player/ListeningModeSidebar.vue')['default']
     ListenReportPopup: typeof import('./src/components/owner/ListenReportPopup.vue')['default']
     LyricCardPopup: typeof import('./src/components/player/LyricCardPopup.vue')['default']
+    LyricCorrectPopup: typeof import('./src/components/player/LyricCorrectPopup.vue')['default']
     NotificationReplySheet: typeof import('./src/components/notification/NotificationReplySheet.vue')['default']
     OwnerPanel: typeof import('./src/components/owner/OwnerPanel.vue')['default']
     PlaybackQueuePopup: typeof import('./src/components/player/PlaybackQueuePopup.vue')['default']

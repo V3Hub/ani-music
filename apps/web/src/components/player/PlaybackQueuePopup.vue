@@ -39,6 +39,13 @@
           <span>歌词卡片</span>
         </div>
 
+        <div v-if="showPlaylistCard" class="quick-item" @click="emit('playlistCard')">
+          <div class="quick-circle">
+            <AppIcon name="music-notes" size="22" />
+          </div>
+          <span>歌单卡片</span>
+        </div>
+
         <div class="quick-item" @click="emit('similarRadio')">
           <div class="quick-circle">
             <AppIcon name="lightning" size="22" />
@@ -170,12 +177,15 @@ defineProps<{
   playMode: number
   /** 当前队列来源：歌单名 / 听歌模式名 */
   queueSource?: string
+  /** 当前队列来自真实歌单时展示歌单卡片入口，系统歌单不展示 */
+  showPlaylistCard?: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'togglePlayMode'): void
   (e: 'share'): void
   (e: 'lyricCard'): void
+  (e: 'playlistCard'): void
   (e: 'similarRadio'): void
   (e: 'download'): void
   (e: 'openDetail'): void

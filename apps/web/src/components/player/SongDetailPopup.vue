@@ -55,11 +55,18 @@
           </li>
         </ul>
 
-        <div v-if="lyricText" class="lyric-block">
+        <div v-if="song" class="lyric-block">
           <div class="lyric-title">
             <span>歌词</span>
+            <button type="button" class="correct-btn" @click="correctVisible = true">
+              <AppIcon name="pencil-simple" class="correct-icon" />
+              矫正
+            </button>
           </div>
-          <pre class="lyric-body">{{ lyricText }}</pre>
+          <pre v-if="lyricText" class="lyric-body">{{ lyricText }}</pre>
+          <p v-else class="lyric-empty">
+            暂无歌词
+          </p>
         </div>
       </template>
 
@@ -68,6 +75,13 @@
       </p>
     </div>
   </van-popup>
+
+  <LyricCorrectPopup
+    v-model:visible="correctVisible"
+    :song="song"
+    :lrc="lyric"
+    @updated="onLyricUpdated"
+  />
 
   <van-dialog
     v-model:show="editVisible"
@@ -99,6 +113,7 @@ import { deriveBackgroundColor } from '@/services/theme-color'
 import { useUserProfileStore } from '@/stores/userProfile'
 import { showToast } from 'vant'
 import { computed, ref, watch } from 'vue'
+import LyricCorrectPopup from './LyricCorrectPopup.vue'
 
 const props = defineProps<{
   visible: boolean
@@ -131,10 +146,17 @@ const detail = ref<Song | null>(null)
 /** 互动统计与歌词分别来自独立接口，打开时按需拉取 */
 const stats = ref<SongStats | null>(null)
 const lyric = ref('')
+const correctVisible = ref(false)
+
+function onLyricUpdated(lrc: string) {
+  lyric.value = lrc
+}
 
 watch([() => props.visible, () => props.song?.id], async ([visible]) => {
-  if (!visible)
+  if (!visible) {
+    correctVisible.value = false
     return
+  }
   detail.value = props.song ? { ...props.song } : null
   stats.value = null
   lyric.value = ''
@@ -433,6 +455,37 @@ const lyricText = computed(() => lyric.value.trim())
     justify-content: space-between;
     margin-bottom: 8px;
     font-size: 12px;
+
+    > span {
+      opacity: 0.45;
+    }
+  }
+
+  .correct-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 9px;
+    border: 1px solid rgba(var(--theme-rgb, 255, 209, 102), 0.6);
+    border-radius: 999px;
+    background: rgba(var(--theme-rgb, 255, 209, 102), 0.22);
+    color: rgba(255, 255, 255, 0.95);
+    font-size: 11px;
+    line-height: 1.5;
+    cursor: pointer;
+  }
+
+  .correct-icon {
+    font-size: 11px;
+  }
+
+  .lyric-empty {
+    margin: 0;
+    padding: 14px 12px;
+    border-radius: 12px;
+    background: rgba(128, 128, 128, 0.1);
+    font-size: 12px;
+    text-align: center;
     opacity: 0.45;
   }
 

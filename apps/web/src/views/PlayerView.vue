@@ -99,9 +99,11 @@
       v-model:visible="queueVisible"
       :play-mode="playMode"
       :queue-source="queueSourceText"
+      :show-playlist-card="!!queuePlaylistForCard"
       @toggle-play-mode="togglePlayMode"
       @share="onShareSong(player.currentSong)"
       @lyric-card="onShareLyricCard"
+      @playlist-card="onOpenQueuePlaylistCard"
       @similar-radio="onStartSimilarRadio"
       @download="onDownloadCurrent"
       @remove-song="removeSong"
@@ -189,6 +191,12 @@
       :current-time="player.currentTime"
     />
 
+    <PlaylistCardPopup
+      v-model:visible="playlistCardVisible"
+      :playlist="queuePlaylistForCard"
+      :songs="player.playList"
+    />
+
     <SongTagPopup
       v-model:visible="tagVisible"
       :song="tagSong"
@@ -249,6 +257,7 @@ import DiscoverPanel from '@/components/discover/DiscoverPanel.vue'
 import ListeningModeSidebar from '@/components/player/ListeningModeSidebar.vue'
 import PlaybackQueuePopup from '@/components/player/PlaybackQueuePopup.vue'
 import LyricCardPopup from '@/components/player/LyricCardPopup.vue'
+import PlaylistCardPopup from '@/components/playlist/PlaylistCardPopup.vue'
 import PlayerBottomNav from '@/components/player/PlayerBottomNav.vue'
 import PlayerSettingsPopup from '@/components/player/PlayerSettingsPopup.vue'
 import PlayerStage from '@/components/player/PlayerStage.vue'
@@ -384,6 +393,7 @@ const songDetail = ref<Song | null>(null)
 const reportVisible = ref(false)
 const importVisible = ref(false)
 const lyricCardVisible = ref(false)
+const playlistCardVisible = ref(false)
 
 /** 从歌曲更多操作打开详细页：收起操作面板，展示详情 */
 function onOpenSongDetail() {
@@ -1029,6 +1039,27 @@ function onShareLyricCard() {
   }
   queueVisible.value = false
   lyricCardVisible.value = true
+}
+
+/** 当前播放队列对应的真实歌单：系统歌单（我喜欢的、历史播放、排行榜等）不生成卡片 */
+const queuePlaylistForCard = computed(() => {
+  const source = player.queueSource
+  if (source?.type !== 'playlist')
+    return null
+  const playlist = source.playlist
+  if (!playlist.id || (playlist.source !== PlaylistSource.playlist && playlist.source !== PlaylistSource.discover))
+    return null
+  return playlist
+})
+
+/** 生成当前歌单卡片：关闭队列弹层后按队列歌曲展示 */
+function onOpenQueuePlaylistCard() {
+  if (!queuePlaylistForCard.value) {
+    showToast('系统歌单暂不支持生成卡片')
+    return
+  }
+  queueVisible.value = false
+  playlistCardVisible.value = true
 }
 
 /** 打开评论弹层 */

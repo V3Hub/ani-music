@@ -2,7 +2,7 @@ import { normalizeCoverUrl } from './db'
 import { decodeId, ID_KIND } from './id'
 import { jsonResp } from './http'
 import { buildNeteaseSearchFallbackUrl, buildNeteaseSongFallbackUrl, buildSearchApiUrl, buildSongApiUrl } from './upstream'
-import { isSourceEnabled } from './source'
+import { isSourceEnabled, getSourceStatusMap } from './source'
 
 export function normalizeSearchResults(source, data) {
   switch (source) {
@@ -166,30 +166,79 @@ export async function handleSongDirectUrl(request, env) {
     return jsonResp({ code: 400, msg: 'id 不合法' })
   }
   const row = await env.DB.prepare(
-    'SELECT source, source_song_id FROM songs WHERE id = ?',
+    'SELECT id, title, artist, source, source_song_id FROM songs WHERE id = ?',
   ).bind(songId).first()
   if (!row) {
     return jsonResp({ code: 404, msg: '资源不存在' })
   }
   const source = String(row.source || '')
   const sourceId = String(row.source_song_id || '')
-  if (!source || !sourceId) {
-    return jsonResp({ code: 400, msg: '资源不存在' })
-  }
-  if (!(await isSourceEnabled(env.DB, source))) {
+  const sourceStatus = await getSourceStatusMap(env.DB)
+  const currentStatus = sourceStatus.get(source)
+  // 管理员手动禁用的源不绕过；自动禁用 / 解析失败时尝试同名同歌手的其他启用源
+  if (currentStatus === 0) {
     return jsonResp({ code: 404, msg: '资源不存在' })
   }
-  if (!buildSongApiUrl(source, sourceId)) {
-    return jsonResp({ code: 400, msg: '不支持的 source' })
+  const candidates: Array<{ source: string, id: string }> = []
+  const seen = new Set<string>()
+  const addCandidate = (src: any, sid: any) => {
+    const s = String(src || '').trim()
+    const id = String(sid || '').trim()
+    if (!s || !id)
+      return
+    const key = `${s}\u0000${id}`
+    if (seen.has(key))
+      return
+    seen.add(key)
+    candidates.push({ source: s, id })
   }
-  const directUrl = await resolveDirectUrl(env, source, sourceId)
-  if (directUrl === null) {
-    return jsonResp({ code: 500, msg: '服务繁忙' })
+  if (currentStatus === 1)
+    addCandidate(source, sourceId)
+  const artist = String(row.artist || '').trim()
+  const title = String(row.title || '').trim()
+  if (artist && title) {
+    const { results } = await env.DB.prepare(
+      `SELECT source, source_song_id FROM songs
+       WHERE TRIM(artist) = ? AND TRIM(title) = ?
+         AND source IS NOT NULL AND source != ''
+         AND source_song_id IS NOT NULL AND source_song_id != ''
+       ORDER BY id ASC LIMIT 8`,
+    ).bind(artist, title).all()
+    for (const alt of results || []) {
+      const altSource = String(alt.source || '').trim()
+      // 只用启用中的源替代
+      if (sourceStatus.get(altSource) !== 1)
+        continue
+      addCandidate(altSource, alt.source_song_id)
+      if (candidates.length >= 5)
+        break
+    }
   }
-  if (!directUrl) {
+  let hasError = false
+  // 并发解析候选源，谁先成功用谁，避免逐个等待导致前端超时
+  const attempts = candidates
+    .filter(candidate => !!buildSongApiUrl(candidate.source, candidate.id))
+    .map(async (candidate) => {
+      const directUrl = await resolveDirectUrl(env, candidate.source, candidate.id)
+      if (!directUrl) {
+        if (directUrl === null)
+          hasError = true
+        throw new Error('no direct url')
+      }
+      return directUrl
+    })
+  if (!attempts.length) {
     return jsonResp({ code: 404, msg: '资源不存在' })
   }
-  return jsonResp({ code: 200, data: { url: directUrl } })
+  try {
+    const directUrl = await Promise.any(attempts)
+    return jsonResp({ code: 200, data: { url: directUrl } })
+  } catch {
+    if (hasError) {
+      return jsonResp({ code: 500, msg: '服务繁忙' })
+    }
+    return jsonResp({ code: 404, msg: '资源不存在' })
+  }
 }
 
 /**

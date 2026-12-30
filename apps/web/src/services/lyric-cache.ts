@@ -85,6 +85,17 @@ export function prefetchLyric(song?: Song | null) {
   fetchLyric(song).catch(() => {})
 }
 
+/** 矫正后的歌词立即写回歌曲对象与缓存，播放页无需重新拉取即可生效 */
+export function applyLyricText(song: Song | null | undefined, lrc: string) {
+  if (!song)
+    return []
+  const lines = getLyricList(lrc)
+  song.lrc = lrc
+  song.lyricList = lines
+  lyricCache.set(song.id, lines)
+  return lines
+}
+
 /** 清空缓存（切换账号 / 退出时调用） */
 export function clearLyricCache() {
   lyricCache.clear()

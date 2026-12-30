@@ -36,6 +36,56 @@ function lyricCacheKey(artist: string, title: string) {
   return `${artist}\u0000${title}`
 }
 
+const LYRIC_MAX_LENGTH = 100000
+
+/**
+ * 按当前歌曲上游拉取歌词；失败时尝试同名同歌手的其他播放源。
+ * @param noCache 远程重新拉取时绕过上游缓存
+ */
+async function fetchLyricFromSongSources(env, song: any, artist: string, title: string, noCache = false) {
+  const candidates: Array<{ source: string, id: string }> = []
+  const seen = new Set<string>()
+  const add = (source: any, id: any) => {
+    const s = String(source || '').trim()
+    const sid = String(id || '').trim()
+    if (!s || !sid)
+      return
+    const key = `${s}\u0000${sid}`
+    if (seen.has(key))
+      return
+    seen.add(key)
+    candidates.push({ source: s, id: sid })
+  }
+  add(song?.source, song?.source_song_id)
+  if (artist && title) {
+    const rows = await env.DB.prepare(
+      `SELECT source, source_song_id FROM songs
+       WHERE TRIM(artist) = ? AND TRIM(title) = ?
+         AND source IS NOT NULL AND source != ''
+         AND source_song_id IS NOT NULL AND source_song_id != ''
+       ORDER BY id ASC LIMIT 12`,
+    ).bind(artist, title).all()
+    for (const row of rows.results || [])
+      add(row.source, row.source_song_id)
+  }
+  for (const candidate of candidates) {
+    const lrc = String(await fetchUpstreamLyric(candidate.source, candidate.id, noCache) || '').trim()
+    if (lrc)
+      return lrc
+  }
+  return ''
+}
+
+/** 保存歌词并写入 (artist, title) 唯一记录，同时清理实例级缓存 */
+async function saveSongLyricRow(env, artist: string, title: string, lrc: string) {
+  const lyricKey = await b2PutText(env, 'lyric', lrc, '.lrc')
+  await env.DB.prepare(
+    `INSERT INTO song_lyric (artist, title, lyric) VALUES (?, ?, ?)
+     ON CONFLICT(artist, title) DO UPDATE SET lyric = excluded.lyric, updated_at = DATETIME('now')`,
+  ).bind(artist, title, lyricKey || lrc).run()
+  songLyricCache.delete(lyricCacheKey(artist, title))
+}
+
 export async function handleUpsertSong(request, env) {
   const body = await request.json().catch(() => ({}))
   const { lrc = '', pic = '', singer = '', title = '', source = '', id = '', album = '' } = body
@@ -312,14 +362,11 @@ export async function handleGetSongLyric(request, env) {
   }
 
   // 歌词缺失（无记录 / 首次抓取失败 / B2 对象丢失）时回源补抓一次并落库
-  if (!lyric && song.source && song.source_song_id) {
-    const fetched = await fetchUpstreamLyric(song.source, song.source_song_id)
-    if (fetched && artist && title) {
-      const lyricKey = await b2PutText(env, 'lyric', fetched, '.lrc')
-      await env.DB.prepare(
-        `INSERT INTO song_lyric (artist, title, lyric) VALUES (?, ?, ?)
-         ON CONFLICT(artist, title) DO UPDATE SET lyric = excluded.lyric, updated_at = DATETIME('now')`,
-      ).bind(artist, title, lyricKey || fetched).run()
+  // 当前播放源拿不到歌词时，会继续尝试同名同歌手的其他播放源
+  if (!lyric && artist && title) {
+    const fetched = await fetchLyricFromSongSources(env, song, artist, title)
+    if (fetched) {
+      await saveSongLyricRow(env, artist, title, fetched)
       lyric = fetched
     }
   }
@@ -327,6 +374,71 @@ export async function handleGetSongLyric(request, env) {
     songLyricCache.clear()
   songLyricCache.set(key, { lyric, expireAt: Date.now() + SONG_LYRIC_TTL })
   return jsonResp({ code: 200, data: { lrc: lyric } })
+}
+
+/** 保存矫正后的歌词 POST /api/song/lyric */
+export async function handleSaveSongLyric(request, env) {
+  const { errResp } = await requireActiveUser(request, env)
+  if (errResp)
+    return errResp
+  const body = await request.json().catch(() => ({}))
+  const id = decodeId(ID_KIND.song, body.id)
+  if (!id)
+    return jsonResp({ code: 400, msg: 'id不能为空' })
+  const lrc = typeof body.lrc === 'string' ? body.lrc.trim() : ''
+  if (!lrc)
+    return jsonResp({ code: 400, msg: '歌词内容不能为空' })
+  if (lrc.length > LYRIC_MAX_LENGTH)
+    return jsonResp({ code: 400, msg: '歌词内容过长' })
+  const song = await env.DB.prepare(
+    'SELECT id, artist, title FROM songs WHERE id = ?',
+  ).bind(id).first()
+  if (!song)
+    return jsonResp({ code: 404, msg: '歌曲不存在' }, 404)
+  const artist = String(song.artist || '').trim()
+  const title = String(song.title || '').trim()
+  if (!artist || !title)
+    return jsonResp({ code: 400, msg: '歌曲信息不完整，无法保存歌词' })
+  await saveSongLyricRow(env, artist, title, lrc)
+  return jsonResp({ code: 200, msg: '歌词已保存', data: { lrc } })
+}
+
+/** 远程重新拉取歌词并覆盖 POST /api/song/lyric/refetch */
+export async function handleRefetchSongLyric(request, env) {
+  const { errResp } = await requireActiveUser(request, env)
+  if (errResp)
+    return errResp
+  const body = await request.json().catch(() => ({}))
+  const id = decodeId(ID_KIND.song, body.id)
+  if (!id)
+    return jsonResp({ code: 400, msg: 'id不能为空' })
+  const song = await env.DB.prepare(
+    'SELECT id, artist, title, source, source_song_id FROM songs WHERE id = ?',
+  ).bind(id).first()
+  if (!song)
+    return jsonResp({ code: 404, msg: '歌曲不存在' }, 404)
+  const artist = String(song.artist || '').trim()
+  const title = String(song.title || '').trim()
+  if (!artist || !title)
+    return jsonResp({ code: 400, msg: '歌曲信息不完整，无法保存歌词' })
+  if (!song.source && !song.source_song_id) {
+    const other = await env.DB.prepare(
+      `SELECT 1 AS x FROM songs
+       WHERE TRIM(artist) = ? AND TRIM(title) = ?
+         AND source IS NOT NULL AND source != ''
+         AND source_song_id IS NOT NULL AND source_song_id != ''
+       LIMIT 1`,
+    ).bind(artist, title).first()
+    if (!other)
+      return jsonResp({ code: 400, msg: '该歌曲缺少上游信息，无法重新拉取歌词' })
+  }
+  const fetched = await fetchLyricFromSongSources(env, song, artist, title, true)
+  if (!fetched)
+    return jsonResp({ code: 400, msg: '当前播放源及其他同名同歌手播放源均未拉取到可用歌词' })
+  if (fetched.length > LYRIC_MAX_LENGTH)
+    return jsonResp({ code: 400, msg: '歌词内容过长' })
+  await saveSongLyricRow(env, artist, title, fetched)
+  return jsonResp({ code: 200, msg: '歌词已重新拉取并覆盖', data: { lrc: fetched } })
 }
 
 /** 歌曲互动统计 GET /api/song/stats?id=xx（从歌曲详情拆出，仅详情页使用） */
