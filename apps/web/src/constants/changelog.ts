@@ -20,6 +20,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-30',
     items: [
       { type: 'feat', text: '新增歌单卡片分享功能' },
+      { type: 'feat', text: '分享改为纯链接并保留分享人数统计' },
     ],
   },
   {
