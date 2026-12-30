@@ -1,5 +1,6 @@
 import type { Song } from '@/types/music'
 import { createShareToken, reportPlaylistShare, reportSongShare } from '@/api/music'
+import { getDeviceType } from '@/utils/device'
 import { showToast } from 'vant'
 
 /** 分享链接固定使用线上站点域名 */
@@ -25,28 +26,37 @@ export async function copyText(text: string) {
   }
 }
 
-/** 调起系统分享纯链接；不支持时返回 false 交由调用方复制链接 */
-async function nativeShareUrl(url: string): Promise<boolean> {
+/** 调起系统分享纯链接：把完整链接放进 text，兼容只读取文本的分享目标 */
+async function nativeShareUrl(url: string): Promise<'shared' | 'cancelled' | 'unsupported'> {
+  // 电脑端系统分享面板不可控且不会复制链接，统一走复制链接
+  const deviceType = getDeviceType()
+  if (deviceType === 'desktop' || deviceType === 'tv')
+    return 'unsupported'
   const nav = navigator as Navigator & {
-    share?: (data: { url?: string }) => Promise<void>
+    share?: (data: { text?: string }) => Promise<void>
   }
   if (typeof nav.share !== 'function')
-    return false
+    return 'unsupported'
   try {
-    await nav.share({ url })
-    return true
+    await nav.share({ text: url })
+    return 'shared'
   } catch (err) {
-    // 用户主动取消不算失败
-    return err instanceof Error && err.name === 'AbortError'
+    // 用户主动取消：不提示成功、也不上报分享人数
+    if (err instanceof Error && err.name === 'AbortError')
+      return 'cancelled'
+    return 'unsupported'
   }
 }
 
-/** 分享纯链接：能用系统分享就用系统分享，否则复制链接；返回 false 表示复制也失败 */
+/** 分享纯链接：能用系统分享就用系统分享，否则复制链接；返回 false 表示未完成分享 */
 async function shareUrl(url: string): Promise<boolean> {
-  if (await nativeShareUrl(url)) {
+  const result = await nativeShareUrl(url)
+  if (result === 'shared') {
     showToast('已分享')
     return true
   }
+  if (result === 'cancelled')
+    return false
   const copied = await copyText(url)
   showToast(copied ? '分享链接已复制' : url)
   return copied
