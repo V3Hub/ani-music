@@ -21,6 +21,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     items: [
       { type: 'feat', text: '新增歌单卡片分享功能' },
       { type: 'feat', text: '分享改为纯链接并保留分享人数统计' },
+      { type: 'fix', text: '修复系统分享缺少完整链接并改为电脑端复制链接' },
     ],
   },
   {
